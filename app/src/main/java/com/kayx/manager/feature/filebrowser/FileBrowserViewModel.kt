@@ -587,16 +587,51 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
 
     fun moveToPrivate(ctx: Context) {
-        if (_s.value.selected.any { locationOf(it) is StorageLocation.Saf }) {
+        val selected = _s.value.selected.toList()
+        if (selected.any { locationOf(it) is StorageLocation.Saf }) {
             notify("Move from SAF to Private space is not supported yet")
             return
         }
+        if (selected.isEmpty()) { notify("Select files first"); return }
         if (!com.kayx.manager.data.storage.PrivateSpace.hasPin(ctx)) { notify("Open Private space on Home and create a PIN first"); return }
         if (!com.kayx.manager.data.storage.PrivateSpace.isUnlocked()) { notify("Unlock Private space before moving files into it"); return }
-        val files = _s.value.selected.map(::File)
+        val files = selected.map(::File)
         val dst = com.kayx.manager.data.storage.PrivateSpace.dir(ctx)
-        run({ FileOps.transfer(files, dst, true, Conflict.KEEP_BOTH).map { } }, "Moved ${files.size} to Private space", FileActionSound.MOVE)
-        com.kayx.manager.data.storage.StorageScanner.invalidate()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val root = dst.canonicalFile
+                    val targets = files.map { source ->
+                        val canonical = source.canonicalFile
+                        require(canonical.exists() && canonical.path != root.path &&
+                            !canonical.path.startsWith(root.path.trimEnd(File.separatorChar) + File.separator)) {
+                            "A selected item is missing or is already inside Private space: ${source.name}"
+                        }
+                        val candidate = File(root, source.name)
+                        if (candidate.exists()) FileOps.uniqueName(root, source.name) else candidate
+                    }
+                    FileOps.transfer(files, root, true, Conflict.KEEP_BOTH).getOrThrow()
+                    // The vault staging directory is stable across lock/unlock: the encrypted
+                    // vault restores the same paths on unlock, so these entries remain undoable.
+                    targets.zip(files).forEach { (target, source) ->
+                        operationJournal?.recordMove(source, target)
+                            ?: error("Undo journal is not ready")
+                    }
+                    files.size
+                }
+            }
+            val count = result.getOrNull()
+            if (count != null) {
+                FileOperationSounds.play(ctx, FileActionSound.MOVE)
+                notify("Moved $count item(s) to Private space · undo available")
+                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+            } else {
+                notify(result.exceptionOrNull()?.message ?: "Could not move files to Private space")
+            }
+            com.kayx.manager.data.storage.StorageScanner.invalidate()
+            repo.invalidateSearchCache()
+            reload()
+        }
     }
 
     fun toggleSearch() { _s.update { it.copy(searching = !it.searching, query = "", searchCategory = FileSearchCategory.ALL) }; reload() }
