@@ -357,7 +357,11 @@ object FileOps {
      * Rename [files] in one go. If [find] is blank, [replace] is a template: {n} counter, {name} base name, {ext} extension with dot.
      * Otherwise [find] is replaced by [replace] (literal or regex); {n}/{name}/{ext} also work in [replace].
      */
-    fun batchRename(files: List<File>, find: String, replace: String, regex: Boolean, start: Int): Result<Unit> = runCatching {
+    fun batchRename(files: List<File>, find: String, replace: String, regex: Boolean, start: Int): Result<Unit> =
+        batchRenameWithMapping(files, find, replace, regex, start).map { Unit }
+
+    /** Performs the same atomic two-phase rename and returns the exact original -> final paths. */
+    fun batchRenameWithMapping(files: List<File>, find: String, replace: String, regex: Boolean, start: Int): Result<List<Pair<File, File>>> = runCatching {
         require(replace.isNotEmpty() || find.isNotEmpty()) { "Nothing to do" }
         val rx = if (find.isNotEmpty() && regex) Regex(find) else null
         val plan = files.mapIndexed { i, f ->
@@ -392,6 +396,7 @@ object FileOps {
                 done.add(Triple(t, File(f.parentFile, nn), f))
             }
             for (x in done) { check(x.first.renameTo(x.second)) { "Rename failed: ${x.second.name}" }; finished.add(x.second) }
+            plan.map { (source, newName) -> source to File(source.parentFile, newName) }
         } catch (e: Exception) {
             // undo: nothing may stay behind under a temporary name
             for (x in done) if (x.second in finished) x.second.renameTo(x.first)
