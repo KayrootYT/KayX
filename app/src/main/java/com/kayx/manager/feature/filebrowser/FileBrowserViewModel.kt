@@ -938,10 +938,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             OfflineTransferRecoveryStore.State.INTERRUPTED -> "Interrupted"
             OfflineTransferRecoveryStore.State.NEEDS_REVIEW -> "Needs review"
         }
-        return state + " " + mode + " · " + record.completedItems + "/" + record.totalItems + " item(s) reported complete\\n" +
-            "Destination: " + record.destination + "\\nSources: " + record.sources.take(5).joinToString() +
+        return state + " " + mode + " · " + record.completedItems + "/" + record.totalItems + " item(s) reported complete\n" +
+            "Destination: " + record.destination + "\nSources: " + record.sources.take(5).joinToString() +
             (if (record.sources.size > 5) " and " + (record.sources.size - 5) + " more" else "") +
-            "\\nNo automatic retry is offered. Inspect source and destination before starting another transfer."
+            "\nNo automatic retry is offered. Inspect source and destination before starting another transfer."
     }
     fun acknowledgeTransferRecovery() {
         if (transferRecoveryStore?.load()?.state == OfflineTransferRecoveryStore.State.RUNNING) {
