@@ -27,6 +27,18 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
     @Synchronized fun recordMove(source: File, destination: File) =
         append(Entry(Kind.MOVE, source.absolutePath, destination.absolutePath, ""))
 
+    /** Append a related move batch in one journal commit, avoiding partially recorded undo history. */
+    @Synchronized fun recordMoves(moves: List<Pair<File, File>>) {
+        require(moves.isNotEmpty()) { "Move journal batch is empty" }
+        val entries = moves.map { (source, destination) ->
+            require(source.isAbsolute && destination.isAbsolute && source.absolutePath != destination.absolutePath) {
+                "Invalid move journal path"
+            }
+            Entry(Kind.MOVE, source.absolutePath, destination.absolutePath, "")
+        }
+        writeEntries((readEntries() + entries).takeLast(maxEntries))
+    }
+
     @Synchronized fun recordRename(source: File, destination: File) =
         append(Entry(Kind.RENAME, source.absolutePath, destination.absolutePath, ""))
 
