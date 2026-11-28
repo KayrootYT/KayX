@@ -997,7 +997,15 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun newFolder(n: String) {
         when (val location = activeLocation()) {
-            is StorageLocation.Local -> run({ repo.createFolder(location.directory, n) }, "Folder created: $n", FileActionSound.CREATE)
+            is StorageLocation.Local -> viewModelScope.launch {
+                val result = withContext(Dispatchers.IO) { repo.createFolder(location.directory, n) }
+                if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(File(location.directory, n)) } }
+                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
+                    message = result.fold({ "Folder created: $n" }, { it.message ?: "Could not create folder" })) }
+                if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
+                repo.invalidateSearchCache()
+                reload()
+            }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
                 val result = withContext(Dispatchers.IO) { SafRepository.createFolder(context, Uri.parse(location.treeUri), location.relativePath, n) }
@@ -1008,7 +1016,15 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun newFile(n: String) {
         when (val location = activeLocation()) {
-            is StorageLocation.Local -> run({ repo.createFile(location.directory, n) }, "File created: $n", FileActionSound.CREATE)
+            is StorageLocation.Local -> viewModelScope.launch {
+                val result = withContext(Dispatchers.IO) { repo.createFile(location.directory, n) }
+                if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(File(location.directory, n)) } }
+                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
+                    message = result.fold({ "File created: $n" }, { it.message ?: "Could not create file" })) }
+                if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
+                repo.invalidateSearchCache()
+                reload()
+            }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
                 val result = withContext(Dispatchers.IO) { SafRepository.createFile(context, Uri.parse(location.treeUri), location.relativePath, n) }
@@ -1059,9 +1075,18 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun zipSelected(name: String) {
         if (_s.value.selected.any { locationOf(it) is StorageLocation.Saf }) { notify("Archive creation from SAF is not supported yet"); return }
         val f = _s.value.selected.map(::File)
+        if (f.isEmpty()) { notify("Select files first"); return }
         val n = name.trim().replace('/', '_').ifEmpty { "archive" }.let { if (it.endsWith(".zip", true)) it else "$it.zip" }
         val out = File(activeDirectory(), n)
-        run({ archive.create(f, out) }, "Created $n", FileActionSound.SUCCESS)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { archive.create(f, out) }
+            if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(out) } }
+            _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
+                message = result.fold({ "Created $n · undo available" }, { it.message ?: "Archive creation failed" })) }
+            if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.SUCCESS)
+            repo.invalidateSearchCache()
+            reload()
+        }
     }
     /**
      * Recycle only verified local extras from SHA-256 duplicate groups. Mixed SAF groups are
@@ -1174,8 +1199,29 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun duplicateSelected() {
         if (_s.value.selected.any { locationOf(it) is StorageLocation.Saf }) { notify("Duplicate is not available for SAF items yet"); return }
-        val f = _s.value.selected.map(::File)
-        run({ FileOps.duplicate(f) }, "Duplicated ${f.size}", FileActionSound.COPY)
+        val files = _s.value.selected.map(::File)
+        if (files.isEmpty()) { notify("Select files first"); return }
+        val journal = operationJournal ?: return notify("Undo journal is not ready")
+        viewModelScope.launch {
+            var completed = 0
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    for (source in files) {
+                        require(source.exists()) { "Source not found: ${source.name}" }
+                        val target = FileOps.uniqueName(source.parentFile ?: source, source.name)
+                        FileOps.duplicate(listOf(source)).getOrThrow()
+                        journal.recordCopy(target)
+                        completed++
+                    }
+                }
+            }
+            _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty(),
+                message = if (result.isSuccess) "Duplicated $completed item(s) · undo available"
+                    else "Duplicated $completed item(s) before failure · undo available for completed copies. ${result.exceptionOrNull()?.message ?: "Duplicate failed"}") }
+            if (completed > 0) FileOperationSounds.play(appContext, FileActionSound.COPY)
+            repo.invalidateSearchCache()
+            reload()
+        }
     }
     fun batchRename(find: String, replace: String, regex: Boolean, start: Int) {
         if (_s.value.selected.any { locationOf(it) is StorageLocation.Saf }) { notify("Batch rename is not available for SAF items yet"); return }
@@ -1192,9 +1238,13 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch {
             notify("Extracting…")
             val r = withContext(Dispatchers.IO) { MultiExtract.extract(File(path)) }
+            if (r.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(r.getOrThrow().first) } }
             if (r.isSuccess) FileOperationSounds.play(appContext, FileActionSound.EXTRACT)
             repo.invalidateSearchCache()
-            _s.update { st -> st.copy(message = r.fold({ p -> "Extracted ${p.second} file(s) → ${p.first.name}" }, { e -> e.message ?: "Extraction failed" })) }
+            _s.update { st -> st.copy(
+                undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
+                message = r.fold({ p -> "Extracted ${p.second} file(s) → ${p.first.name} · undo available" }, { e -> e.message ?: "Extraction failed" })
+            ) }
             reload()
         }
     }
