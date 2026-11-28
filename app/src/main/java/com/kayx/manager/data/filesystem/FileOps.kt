@@ -174,15 +174,15 @@ object FileOps {
 
     private val compoundExts = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz")
 
-    fun uniqueName(dir: File, name: String): File {
+    fun uniqueName(dir: File, name: String, reservedPaths: Set<String> = emptySet()): File {
         var t = File(dir, name)
-        if (!t.exists()) return t
+        if (!t.exists() && t.absolutePath !in reservedPaths) return t
         val compound = compoundExts.firstOrNull { name.lowercase().endsWith(it) && name.length > it.length }
         val dot = if (compound != null) name.length - compound.length else name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
         var i = 1
-        while (t.exists()) { t = File(dir, "$base ($i)$ext"); i++ }
+        while (t.exists() || t.absolutePath in reservedPaths) { t = File(dir, "$base ($i)$ext"); i++ }
         return t
     }
 
