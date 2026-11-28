@@ -362,10 +362,10 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         }
                                         if (cached == null) vm.notify("No valid saved inventory is available. Say scan storage first.")
                                         else vm.notify(
-                                            "Last saved inventory\\nFiles: ${cached.entries.size} · Data: ${fmtSize(cached.totalBytes)} · Large: ${cached.largeFiles.size} · Old: ${cached.oldFiles.size}\\n" +
+                                            "Last saved inventory\nFiles: ${cached.entries.size} · Data: ${fmtSize(cached.totalBytes)} · Large: ${cached.largeFiles.size} · Old: ${cached.oldFiles.size}\n" +
                                                 "Roots: ${cached.scannedRoots} · Inaccessible: ${cached.inaccessibleRoots}" +
                                                 (if (cached.truncated) " · Scan was capped" else "") +
-                                                "\\nDuplicate hashes are not restored from the saved snapshot; say find duplicates to rescan and hash."
+                                                "\nDuplicate hashes are not restored from the saved snapshot; say find duplicates to rescan and hash."
                                         )
                                     }
                                     OfflineAssistantCommand.ScanStorage,
