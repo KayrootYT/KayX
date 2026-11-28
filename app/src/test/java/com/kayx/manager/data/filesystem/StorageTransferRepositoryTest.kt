@@ -16,6 +16,7 @@ class StorageTransferRepositoryTest {
             val second = FileOps.uniqueName(root, "report.txt", reserved)
             reserved += second.absolutePath
             val third = FileOps.uniqueName(root, "report.txt", reserved)
+            reserved += third.absolutePath
             assertEquals("report.txt", first.name)
             assertEquals("report (1).txt", second.name)
             assertEquals("report (2).txt", third.name)
