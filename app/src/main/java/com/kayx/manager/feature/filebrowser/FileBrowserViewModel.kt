@@ -999,9 +999,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         when (val location = activeLocation()) {
             is StorageLocation.Local -> viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFolder(location.directory, n) }
-                if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(File(location.directory, n)) } }
+                val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
+                    runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
+                }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                    message = result.fold({ "Folder created: $n" }, { it.message ?: "Could not create folder" })) }
+                    message = result.fold({ if (undoRecorded) "Folder created: $n · undo available" else "Folder created: $n · undo history could not be saved" }, { it.message ?: "Could not create folder" })) }
                 if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
                 repo.invalidateSearchCache()
                 reload()
@@ -1018,9 +1020,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         when (val location = activeLocation()) {
             is StorageLocation.Local -> viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFile(location.directory, n) }
-                if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(File(location.directory, n)) } }
+                val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
+                    runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
+                }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                    message = result.fold({ "File created: $n" }, { it.message ?: "Could not create file" })) }
+                    message = result.fold({ if (undoRecorded) "File created: $n · undo available" else "File created: $n · undo history could not be saved" }, { it.message ?: "Could not create file" })) }
                 if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
                 repo.invalidateSearchCache()
                 reload()
@@ -1080,9 +1084,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val out = File(activeDirectory(), n)
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { archive.create(f, out) }
-            if (result.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(out) } }
+            val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
+                runCatching { operationJournal?.recordCopy(out) == true }.getOrDefault(false)
+            }
             _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = result.fold({ "Created $n · undo available" }, { it.message ?: "Archive creation failed" })) }
+                message = result.fold({ if (undoRecorded) "Created $n · undo available" else "Created $n · undo history could not be saved" }, { it.message ?: "Archive creation failed" })) }
             if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.SUCCESS)
             repo.invalidateSearchCache()
             reload()
@@ -1210,7 +1216,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         require(source.exists()) { "Source not found: ${source.name}" }
                         val target = FileOps.uniqueName(source.parentFile ?: source, source.name)
                         FileOps.duplicate(listOf(source)).getOrThrow()
-                        journal.recordCopy(target)
+                        check(journal.recordCopy(target)) { "Duplicate created but its undo record could not be saved: ${source.name}" }
                         completed++
                     }
                 }
@@ -1238,12 +1244,14 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch {
             notify("Extracting…")
             val r = withContext(Dispatchers.IO) { MultiExtract.extract(File(path)) }
-            if (r.isSuccess) withContext(Dispatchers.IO) { runCatching { operationJournal?.recordCopy(r.getOrThrow().first) } }
+            val undoRecorded = r.isSuccess && withContext(Dispatchers.IO) {
+                runCatching { operationJournal?.recordCopy(r.getOrThrow().first) == true }.getOrDefault(false)
+            }
             if (r.isSuccess) FileOperationSounds.play(appContext, FileActionSound.EXTRACT)
             repo.invalidateSearchCache()
             _s.update { st -> st.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = r.fold({ p -> "Extracted ${p.second} file(s) → ${p.first.name} · undo available" }, { e -> e.message ?: "Extraction failed" })
+                message = r.fold({ p -> if (undoRecorded) "Extracted ${p.second} file(s) → ${p.first.name} · undo available" else "Extracted ${p.second} file(s) → ${p.first.name} · undo history could not be saved" }, { e -> e.message ?: "Extraction failed" })
             ) }
             reload()
         }
