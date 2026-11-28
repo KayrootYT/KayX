@@ -48,22 +48,20 @@ class FileOperationJournalTest {
     @Test fun batchRenameUndoRestoresSwappedNamesAtomically() {
         val root = createTempDir(prefix = "kayx-undo-rename-batch-")
         try {
-            val first = File(root, "first.txt").apply { writeText("FIRST") }
-            val second = File(root, "second.txt").apply { writeText("SECOND") }
-            val journal = FileOperationJournal(File(root, "private"))
-            val mapping = FileOps.batchRenameWithMapping(
-                listOf(first, second), "", "{name}", false, 1
-            )
-            // Use an explicit swap mapping through the journal API to exercise cyclic paths.
             val a = File(root, "a.txt").apply { writeText("A") }
             val b = File(root, "b.txt").apply { writeText("B") }
+            val temporary = File(root, "swap.tmp")
+            assertTrue(a.renameTo(temporary))
+            assertTrue(b.renameTo(a))
+            assertTrue(temporary.renameTo(b))
+
+            val journal = FileOperationJournal(File(root, "private"))
             journal.recordRenames(listOf(a to b, b to a))
 
-            assertEquals("RENAME", journal.undo().getOrThrow().kind.name)
+            assertEquals("BATCH_RENAME", journal.undo().getOrThrow().kind.name)
             assertEquals("A", a.readText())
             assertEquals("B", b.readText())
             assertTrue(journal.entries().isEmpty())
-            assertTrue(mapping.isSuccess)
         } finally { root.deleteRecursively() }
     }
 
