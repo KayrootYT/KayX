@@ -7,6 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StorageTransferRepositoryTest {
+    @Test fun uniqueNameRespectsReservedTargetsForSameNamedSources() {
+        val root = createTempDir(prefix = "kayx-reserved-target-")
+        try {
+            val reserved = linkedSetOf<String>()
+            val first = FileOps.uniqueName(root, "report.txt", reserved)
+            reserved += first.absolutePath
+            val second = FileOps.uniqueName(root, "report.txt", reserved)
+            reserved += second.absolutePath
+            val third = FileOps.uniqueName(root, "report.txt", reserved)
+            assertEquals("report.txt", first.name)
+            assertEquals("report (1).txt", second.name)
+            assertEquals("report (2).txt", third.name)
+            assertEquals(3, reserved.size)
+        } finally { root.deleteRecursively() }
+    }
+
+
     @Test
     fun skipConflictIsReportedWithoutCountingCopiedBytes() {
         val base = createTempDir(prefix = "kayx-storage-skip-")
