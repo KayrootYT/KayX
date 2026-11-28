@@ -16,7 +16,7 @@ import java.util.Base64
 class FileOperationJournal(private val directory: File, private val maxEntries: Int = 50) {
     init { require(maxEntries in 1..MAX_READ_ENTRIES) { "Undo journal entry limit is out of range" } }
 
-    enum class Kind { MOVE, COPY, RENAME, TRASH }
+    enum class Kind { MOVE, COPY, RENAME, BATCH_RENAME, TRASH }
     data class Entry(val kind: Kind, val source: String, val destination: String, val fingerprint: String)
 
     private val file = File(directory, "file-operations.undo")
@@ -47,13 +47,14 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
     @Synchronized fun recordRenames(renames: List<Pair<File, File>>) {
         require(renames.isNotEmpty()) { "Rename journal batch is empty" }
         require(renames.size <= maxEntries) { "Rename batch exceeds the undo journal capacity" }
-        val entries = renames.map { (source, destination) ->
-            require(source.isAbsolute && destination.isAbsolute && source.absolutePath != destination.absolutePath) {
-                "Invalid rename journal path"
-            }
-            Entry(Kind.RENAME, source.absolutePath, destination.absolutePath, "")
-        }
-        writeEntries((readEntries() + entries).takeLast(maxEntries))
+        require(renames.all { (source, destination) ->
+            source.isAbsolute && destination.isAbsolute && source.absolutePath != destination.absolutePath
+        }) { "Invalid rename journal path" }
+        // One journal record represents the whole two-phase rename. This is essential for
+        // swaps/cycles, where undoing individual path pairs would collide with another item.
+        val sources = encodePaths(renames.map { it.first.absolutePath })
+        val destinations = encodePaths(renames.map { it.second.absolutePath })
+        append(Entry(Kind.BATCH_RENAME, sources, destinations, ""))
     }
 
     @Synchronized fun recordTrash(recycleEntryId: String) {
@@ -74,11 +75,17 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         val destination = File(entry.destination)
         if (entry.kind == Kind.TRASH) {
             RecycleBin.restoreById(entry.destination).getOrThrow()
+        } else if (entry.kind == Kind.BATCH_RENAME) {
+            // The batch handler validates all source and destination paths together.
+            require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:")) {
+                "Invalid batch rename journal entry"
+            }
         } else {
             require(destination.isAbsolute && destination.exists()) { "The affected item no longer exists" }
         }
         when (entry.kind) {
             Kind.TRASH -> Unit
+            Kind.BATCH_RENAME -> undoBatchRename(entry)
             Kind.MOVE, Kind.RENAME -> {
                 require(source.isAbsolute && !source.exists()) { "Original location is no longer available" }
                 require(destination.canonicalFile != source.canonicalFile) { "Invalid undo path" }
@@ -100,8 +107,12 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Undo journal operation cancelled")
         require(maxEntries > 0)
         require(entry.destination.isNotBlank())
-        if (entry.kind != Kind.TRASH) require(File(entry.destination).isAbsolute)
-        if (entry.kind != Kind.COPY && entry.kind != Kind.TRASH) require(entry.source.isNotBlank() && File(entry.source).isAbsolute)
+        if (entry.kind == Kind.BATCH_RENAME) {
+            require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:"))
+        } else {
+            if (entry.kind != Kind.TRASH) require(File(entry.destination).isAbsolute)
+            if (entry.kind != Kind.COPY && entry.kind != Kind.TRASH) require(entry.source.isNotBlank() && File(entry.source).isAbsolute)
+        }
         writeEntries((readEntries() + entry).takeLast(maxEntries))
     }
 
@@ -175,10 +186,69 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
 
     private fun isValidEntry(kind: Kind, source: String, destination: String): Boolean =
         destination.isNotBlank() &&
-            (kind == Kind.TRASH && isSafeRecycleEntryId(destination) ||
-                kind != Kind.TRASH && File(destination).isAbsolute) &&
-            (kind == Kind.COPY || kind == Kind.TRASH ||
+            (kind == Kind.BATCH_RENAME && source.startsWith("b64:") && destination.startsWith("b64:") ||
+                kind == Kind.TRASH && isSafeRecycleEntryId(destination) ||
+                kind != Kind.TRASH && kind != Kind.BATCH_RENAME && File(destination).isAbsolute) &&
+            (kind == Kind.COPY || kind == Kind.TRASH || kind == Kind.BATCH_RENAME ||
                 source.isNotBlank() && File(source).isAbsolute)
+
+    private fun encodePaths(paths: List<String>): String =
+        "b64:" + paths.joinToString(".") {
+            Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
+        }
+
+    private fun decodePaths(value: String): List<String> {
+        require(value.startsWith("b64:")) { "Invalid batch rename journal data" }
+        val payload = value.removePrefix("b64:")
+        require(payload.isNotEmpty()) { "Empty batch rename journal data" }
+        return payload.split(".").map {
+            String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8).also { path ->
+                require(File(path).isAbsolute) { "Invalid batch rename path" }
+            }
+        }
+    }
+
+    /** Restore a rename batch, including swaps, through a temporary staging phase. */
+    private fun undoBatchRename(entry: Entry) {
+        val sources = decodePaths(entry.source)
+        val destinations = decodePaths(entry.destination)
+        require(sources.size == destinations.size && sources.size in 1..maxEntries) {
+            "Invalid batch rename journal size"
+        }
+        require(sources.distinct().size == sources.size && destinations.distinct().size == destinations.size) {
+            "Duplicate path in batch rename journal"
+        }
+        val destinationSet = destinations.toSet()
+        require(destinations.all { File(it).exists() }) { "A renamed item no longer exists" }
+        require(sources.all { !File(it).exists() || it in destinationSet }) {
+            "An original path has been recreated; refusing to overwrite it"
+        }
+        val staged = ArrayList<Pair<File, File>>()
+        try {
+            destinations.forEachIndexed { index, path ->
+                val current = File(path)
+                val temporary = File(current.parentFile, ".kayx-undo-rn-${System.nanoTime()}-$index")
+                require(!temporary.exists() && current.renameTo(temporary)) {
+                    "Could not stage renamed item: ${current.name}"
+                }
+                staged += temporary to File(sources[index])
+            }
+            staged.forEach { (temporary, original) ->
+                original.parentFile?.let { require(it.isDirectory || it.mkdirs()) { "Cannot recreate original folder" } }
+                require(temporary.renameTo(original)) { "Could not restore ${original.name}" }
+            }
+        } catch (failure: Throwable) {
+            // Best-effort rollback: put restored originals back at their post-rename paths.
+            staged.forEach { (temporary, original) ->
+                if (original.exists() && !temporary.exists()) original.renameTo(temporary)
+            }
+            staged.forEachIndexed { index, (temporary, _) ->
+                val renamed = File(destinations[index])
+                if (temporary.exists() && !renamed.exists()) temporary.renameTo(renamed)
+            }
+            throw failure
+        }
+    }
 
     private fun writeEntries(entries: List<Entry>) {
         require(entries.size <= maxEntries)
