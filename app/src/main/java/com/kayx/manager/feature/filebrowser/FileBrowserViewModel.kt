@@ -600,33 +600,36 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val dst = com.kayx.manager.data.storage.PrivateSpace.dir(ctx)
         val journal = operationJournal ?: return notify("Undo journal is not ready; Private space move was not started")
         viewModelScope.launch {
+            var movedCount = 0
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val root = dst.canonicalFile
-                    val targets = files.map { source ->
+                    for (source in files) {
                         val canonical = source.canonicalFile
                         require(canonical.exists() && canonical.path != root.path &&
                             !canonical.path.startsWith(root.path.trimEnd(File.separatorChar) + File.separator)) {
                             "A selected item is missing or is already inside Private space: ${source.name}"
                         }
                         val candidate = File(root, source.name)
-                        if (candidate.exists()) FileOps.uniqueName(root, source.name) else candidate
+                        val target = if (candidate.exists()) FileOps.uniqueName(root, source.name) else candidate
+                        FileOps.transfer(listOf(source), root, true, Conflict.KEEP_BOTH).getOrThrow()
+                        // Commit each completed item immediately. If a later item fails, earlier
+                        // moves remain individually undoable instead of becoming unjournaled.
+                        journal.recordMoves(listOf(source to target))
+                        movedCount++
                     }
-                    FileOps.transfer(files, root, true, Conflict.KEEP_BOTH).getOrThrow()
-                    // The vault staging directory is stable across lock/unlock: the encrypted
-                    // vault restores the same paths on unlock, so these entries remain undoable.
-                    journal.recordMoves(files.zip(targets).map { (source, target) -> source to target })
-                    files.size
+                    movedCount
                 }
             }
             val count = result.getOrNull()
             if (count != null) {
                 FileOperationSounds.play(ctx, FileActionSound.MOVE)
                 notify("Moved $count item(s) to Private space · undo available")
-                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
             } else {
-                notify(result.exceptionOrNull()?.message ?: "Could not move files to Private space")
+                val detail = result.exceptionOrNull()?.message ?: "Private space move failed"
+                notify(if (movedCount > 0) "Moved $movedCount item(s) before failure · undo available for completed items. $detail" else detail)
             }
+            _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty()) }
             com.kayx.manager.data.storage.StorageScanner.invalidate()
             repo.invalidateSearchCache()
             reload()
