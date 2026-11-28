@@ -23,6 +23,28 @@ class FileOperationJournalTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun recordMovesCommitsBatchAndUndoRestoresInReverseOrder() {
+        val root = createTempDir(prefix = "kayx-undo-move-batch-")
+        try {
+            val sourceA = File(root, "source-a.txt")
+            val sourceB = File(root, "source-b.txt")
+            val targetA = File(root, "target-a.txt").apply { writeText("A") }
+            val targetB = File(root, "target-b.txt").apply { writeText("B") }
+            val journal = FileOperationJournal(File(root, "private"))
+
+            journal.recordMoves(listOf(sourceA to targetA, sourceB to targetB))
+
+            assertEquals(2, journal.entries().size)
+            assertEquals("MOVE", journal.undo().getOrThrow().kind.name)
+            assertTrue(sourceB.isFile)
+            assertEquals("B", sourceB.readText())
+            assertEquals("MOVE", journal.undo().getOrThrow().kind.name)
+            assertTrue(sourceA.isFile)
+            assertEquals("A", sourceA.readText())
+            assertTrue(journal.entries().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun copyUndoDeletesOnlyUnchangedCopy() {
         val root = createTempDir(prefix = "kayx-undo-copy-")
         try {
