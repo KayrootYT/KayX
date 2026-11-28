@@ -43,6 +43,19 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
     @Synchronized fun recordRename(source: File, destination: File) =
         append(Entry(Kind.RENAME, source.absolutePath, destination.absolutePath, ""))
 
+    /** Persist a multi-rename as one journal commit; undo then restores items in reverse order. */
+    @Synchronized fun recordRenames(renames: List<Pair<File, File>>) {
+        require(renames.isNotEmpty()) { "Rename journal batch is empty" }
+        require(renames.size <= maxEntries) { "Rename batch exceeds the undo journal capacity" }
+        val entries = renames.map { (source, destination) ->
+            require(source.isAbsolute && destination.isAbsolute && source.absolutePath != destination.absolutePath) {
+                "Invalid rename journal path"
+            }
+            Entry(Kind.RENAME, source.absolutePath, destination.absolutePath, "")
+        }
+        writeEntries((readEntries() + entries).takeLast(maxEntries))
+    }
+
     @Synchronized fun recordTrash(recycleEntryId: String) {
         require(isSafeRecycleEntryId(recycleEntryId))
         append(Entry(Kind.TRASH, "", recycleEntryId, ""))
