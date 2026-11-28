@@ -593,6 +593,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             return
         }
         if (selected.isEmpty()) { notify("Select files first"); return }
+        if (selected.size > 50) { notify("Private space move is limited to 50 items so every moved item can be recorded for undo"); return }
         if (!com.kayx.manager.data.storage.PrivateSpace.hasPin(ctx)) { notify("Open Private space on Home and create a PIN first"); return }
         if (!com.kayx.manager.data.storage.PrivateSpace.isUnlocked()) { notify("Unlock Private space before moving files into it"); return }
         val files = selected.map(::File)
