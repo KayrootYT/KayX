@@ -867,11 +867,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         // Resolve the exact local target before transfer mutates the destination directory.
         val plannedUndoTargets = if (destinationLocation is StorageLocation.Local &&
             keys.all { locationOf(it) is StorageLocation.Local } && effectivePolicy != Conflict.REPLACE) {
-            keys.map { key ->
-                val source = (locationOf(key) as StorageLocation.Local).directory
-                val candidate = File(destinationLocation.directory, source.name)
-                if (candidate.exists() && effectivePolicy == Conflict.KEEP_BOTH)
-                    FileOps.uniqueName(destinationLocation.directory, source.name) else candidate
+            run {
+                val reserved = linkedSetOf<String>()
+                keys.map { key ->
+                    val source = (locationOf(key) as StorageLocation.Local).directory
+                    val target = if (effectivePolicy == Conflict.KEEP_BOTH)
+                        FileOps.uniqueName(destinationLocation.directory, source.name, reserved)
+                    else File(destinationLocation.directory, source.name)
+                    reserved += target.absolutePath
+                    target
+                }
             }
         } else emptyList()
         val control = FileOps.TransferControl()
