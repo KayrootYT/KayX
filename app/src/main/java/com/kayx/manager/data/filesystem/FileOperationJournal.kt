@@ -30,6 +30,7 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
     /** Append a related move batch in one journal commit, avoiding partially recorded undo history. */
     @Synchronized fun recordMoves(moves: List<Pair<File, File>>) {
         require(moves.isNotEmpty()) { "Move journal batch is empty" }
+        require(moves.size <= maxEntries) { "Move batch exceeds the undo journal capacity" }
         val entries = moves.map { (source, destination) ->
             require(source.isAbsolute && destination.isAbsolute && source.absolutePath != destination.absolutePath) {
                 "Invalid move journal path"
