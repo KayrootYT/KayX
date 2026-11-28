@@ -597,6 +597,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         if (!com.kayx.manager.data.storage.PrivateSpace.isUnlocked()) { notify("Unlock Private space before moving files into it"); return }
         val files = selected.map(::File)
         val dst = com.kayx.manager.data.storage.PrivateSpace.dir(ctx)
+        val journal = operationJournal ?: return notify("Undo journal is not ready; Private space move was not started")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -613,10 +614,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     FileOps.transfer(files, root, true, Conflict.KEEP_BOTH).getOrThrow()
                     // The vault staging directory is stable across lock/unlock: the encrypted
                     // vault restores the same paths on unlock, so these entries remain undoable.
-                    targets.zip(files).forEach { (target, source) ->
-                        operationJournal?.recordMove(source, target)
-                            ?: error("Undo journal is not ready")
-                    }
+                    journal.recordMoves(files.zip(targets).map { (source, target) -> source to target })
                     files.size
                 }
             }
