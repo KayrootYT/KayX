@@ -1232,7 +1232,27 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun batchRename(find: String, replace: String, regex: Boolean, start: Int) {
         if (_s.value.selected.any { locationOf(it) is StorageLocation.Saf }) { notify("Batch rename is not available for SAF items yet"); return }
         val f = _s.value.selected.map(::File).sortedBy { it.name.lowercase() }
-        run({ FileOps.batchRename(f, find, replace, regex, start) }, "Renamed ${f.size}", FileActionSound.RENAME)
+        if (f.isEmpty()) { notify("Select files first"); return }
+        val journal = operationJournal ?: return notify("Undo journal is not ready")
+        if (f.size > 50) { notify("Select at most 50 files for batch rename with undo"); return }
+        val pane = if (_s.value.dualPane && _s.value.activePane == 1) 1 else 0
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) { FileOps.batchRenameWithMapping(f, find, replace, regex, start) }
+            val recorded = if (renamed.isSuccess) withContext(Dispatchers.IO) {
+                runCatching { journal.recordRenames(renamed.getOrThrow()); true }.getOrDefault(false)
+            } else false
+            if (renamed.isSuccess) FileOperationSounds.play(appContext, FileActionSound.RENAME)
+            repo.invalidateSearchCache()
+            clearPaneSelection(pane)
+            _s.update { it.copy(
+                undoAvailable = journal.entries().isNotEmpty(),
+                message = renamed.fold(
+                    { if (recorded) "Renamed ${it.size} item(s) · undo available" else "Renamed ${it.size} item(s) · undo history could not be saved" },
+                    { it.message ?: "Batch rename failed" }
+                )
+            ) }
+            reload()
+        }
     }
     fun symlink(target: String, name: String) {
         if (activeLocation() is StorageLocation.Saf || locationOf(target) is StorageLocation.Saf) { notify("Symbolic links are not supported by SAF storage"); return }
