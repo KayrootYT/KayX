@@ -981,7 +981,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     val journalResult = withContext(Dispatchers.IO) {
                         runCatching {
                             val journal = requireNotNull(operationJournal) { "Undo journal is unavailable" }
-                            plannedSafUndoMoves.forEach { (source, target) -> journal.recordSafMove(source, target) }
+                            journal.recordSafMoves(plannedSafUndoMoves)
                         }
                     }
                     if (journalResult.isFailure) undoJournalWarning = true
