@@ -114,6 +114,14 @@ class OfflineAssistantParserTest {
         assertEquals(OfflineAssistantCommand.BrowseArchive("backup.zip"), OfflineAssistantParser.parse("browse archive backup.zip"))
     }
 
+    @Test fun validatesModelSuggestedActionsThroughAllowListedParser() {
+        assertEquals(OfflineAssistantCommand.DeleteSelected, parseOfflineAiActionSuggestion("KAYX_COMMAND: delete selected"))
+        assertEquals(OfflineAssistantCommand.FindCategory(Category.IMAGES), parseOfflineAiActionSuggestion("KAYX_COMMAND: find photos"))
+        assertNull(parseOfflineAiActionSuggestion("KAYX_COMMAND: run shell rm -rf /"))
+        assertNull(parseOfflineAiActionSuggestion("Here is a normal answer without an action."))
+        assertNull(parseOfflineAiActionSuggestion("KAYX_COMMAND: " + "x".repeat(600)))
+    }
+
     @Test fun rejectsEmptyOversizedAndUnknownCommands() {
         assertNull(OfflineAssistantParser.parse(""))
         assertNull(OfflineAssistantParser.parse("do something magical"))
