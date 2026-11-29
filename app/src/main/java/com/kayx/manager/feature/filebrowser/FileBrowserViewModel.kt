@@ -1219,8 +1219,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 runCatching {
                     for (source in files) {
                         require(source.exists()) { "Source not found: ${source.name}" }
-                        val target = FileOps.uniqueName(source.parentFile ?: source, source.name)
-                        FileOps.duplicate(listOf(source)).getOrThrow()
+                        val target = FileOps.duplicateWithMapping(listOf(source)).getOrThrow().single().second
                         check(journal.recordCopy(target)) { "Duplicate created but its undo record could not be saved: ${source.name}" }
                         completed++
                     }

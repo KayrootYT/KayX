@@ -339,8 +339,18 @@ object FileOps {
         n
     }
 
-    fun duplicate(files: List<File>): Result<Unit> = runCatching {
-        for (f in files) copyAny(f, uniqueName(f.parentFile ?: f, f.name))
+    fun duplicate(files: List<File>): Result<Unit> = duplicateWithMapping(files).map { Unit }
+
+    /** Duplicate files and return each exact source -> created destination mapping. */
+    fun duplicateWithMapping(files: List<File>): Result<List<Pair<File, File>>> = runCatching {
+        files.map { source ->
+            require(source.exists() && !java.nio.file.Files.isSymbolicLink(source.toPath())) {
+                "Invalid duplicate source: ${source.name}"
+            }
+            val destination = uniqueName(source.parentFile ?: source, source.name)
+            copyAny(source, destination)
+            source to destination
+        }
     }
 
     fun globToRegex(glob: String): Regex {

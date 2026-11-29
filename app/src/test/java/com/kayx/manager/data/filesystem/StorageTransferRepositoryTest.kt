@@ -107,4 +107,23 @@ class StorageTransferRepositoryTest {
             base.deleteRecursively()
         }
     }
+    @Test
+    fun duplicateWithMappingReturnsTheExactCreatedDestination() {
+        val base = createTempDir(prefix = "kayx-duplicate-mapping-")
+        try {
+            val source = File(base, "report.txt").apply { writeText("original payload") }
+            val existing = File(base, "report (1).txt").apply { writeText("existing payload") }
+
+            val mapping = FileOps.duplicateWithMapping(listOf(source)).getOrThrow().single()
+
+            assertEquals(source, mapping.first)
+            assertEquals("report (2).txt", mapping.second.name)
+            assertEquals("original payload", mapping.second.readText())
+            assertEquals("existing payload", existing.readText())
+            assertTrue(source.exists())
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
 }
