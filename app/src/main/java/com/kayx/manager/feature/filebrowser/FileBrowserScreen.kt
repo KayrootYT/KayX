@@ -49,6 +49,7 @@ import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
 import android.content.Intent
 import android.net.Uri
+import android.speech.tts.TextToSpeech
 import com.kayx.manager.data.filesystem.FileOps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -123,6 +124,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     var itemMenu by remember { mutableStateOf<Pair<FileItem, Int>?>(null) }
     var infoFor by remember { mutableStateOf<FileItem?>(null) }
     val ctx = LocalContext.current
+    var jarvisTts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var jarvisTtsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var moveSelectionToSaf by remember { mutableStateOf(false) }
@@ -182,6 +185,28 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 }
             }
             else openFor = f
+        }
+    }
+    DisposableEffect(ctx) {
+        val engine = TextToSpeech(ctx.applicationContext) { result ->
+            jarvisTtsReady = result == TextToSpeech.SUCCESS
+            if (result == TextToSpeech.SUCCESS) {
+                val localeResult = engineLanguageSetup(jarvisTts)
+            }
+        }
+        jarvisTts = engine
+        onDispose {
+            runCatching { engine.stop(); engine.shutdown() }
+            jarvisTts = null
+            jarvisTtsReady = false
+        }
+    }
+    LaunchedEffect(s.message, assistantMode, jarvisTtsReady) {
+        val message = s.message
+        val speechEnabled = ctx.getSharedPreferences("kayx_offline_assistant", android.content.Context.MODE_PRIVATE)
+            .getBoolean("speech_enabled", false)
+        if (assistantMode && speechEnabled && jarvisTtsReady && !message.isNullOrBlank()) {
+            jarvisTts?.speak(message.take(1200), TextToSpeech.QUEUE_FLUSH, null, "kayx-jarvis-reply")
         }
     }
     LaunchedEffect(ctx) { vm.attachSearchContext(ctx.applicationContext) }
