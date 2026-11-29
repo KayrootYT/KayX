@@ -1,0 +1,288 @@
+package com.kayx.manager.feature.filebrowser
+
+import android.content.Context
+import android.net.Uri
+import android.os.StatFs
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import dev.ffmpegkit.llama.Llama
+import dev.ffmpegkit.llama.LlamaConfig
+import dev.ffmpegkit.llama.LlamaModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+
+private data class OfflineAiMessage(val role: String, val text: String)
+
+/**
+ * A private, on-device GGUF chat. Model weights are imported through Android's document picker;
+ * inference itself never downloads a model or sends prompts over the network.
+ */
+@Composable
+internal fun OfflineAiChatDialog(
+    initialPrompt: String = "",
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("kayx_local_llm", Context.MODE_PRIVATE)
+    }
+    val scope = rememberCoroutineScope()
+    val messages = remember { mutableStateListOf<OfflineAiMessage>() }
+    var modelPath by remember { mutableStateOf(preferences.getString("model_path", null).orEmpty()) }
+    var model by remember { mutableStateOf<LlamaModel?>(null) }
+    val currentModel by rememberUpdatedState(model)
+    var input by remember(initialPrompt) { mutableStateOf(initialPrompt) }
+    var status by remember { mutableStateOf("Offline AI · model stays on this phone") }
+    var busy by remember { mutableStateOf(false) }
+    var modelName by remember { mutableStateOf("") }
+
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                status = "Importing model into KayX private storage…"
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val name = queryDisplayName(context, uri)
+                        require(name.endsWith(".gguf", ignoreCase = true)) {
+                            "Choose a GGUF model file (.gguf)."
+                        }
+                        val destinationDir = File(context.filesDir, "offline-models").apply {
+                            check(exists() || mkdirs()) { "Could not create the private model folder." }
+                        }
+                        val destination = File(destinationDir, "kayx-${System.currentTimeMillis()}.gguf")
+                        val available = StatFs(context.filesDir.absolutePath).availableBytes
+                        val inputStream = context.contentResolver.openInputStream(uri)
+                            ?: error("Android could not open the selected model.")
+                        inputStream.use { source ->
+                            FileOutputStream(destination).use { output ->
+                                val buffer = ByteArray(1024 * 1024)
+                                while (true) {
+                                    val count = source.read(buffer)
+                                    if (count < 0) break
+                                    check(destination.length() + count <= available) {
+                                        "Not enough free storage to import this model."
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.fd.sync()
+                            }
+                        }
+                        check(destination.length() > 1_000_000L) { "The selected file is too small to be a language model." }
+                        destination
+                    }
+                    modelPath = imported.absolutePath
+                    modelName = imported.name
+                    preferences.edit().putString("model_path", modelPath).apply()
+                    status = "Model imported. Loading on-device…"
+                } catch (error: Exception) {
+                    status = error.message ?: "Could not import this model."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(modelPath) {
+        if (modelPath.isBlank()) {
+            modelName = ""
+            return@LaunchedEffect
+        }
+        val file = File(modelPath)
+        if (!file.isFile || !file.canRead()) {
+            modelPath = ""
+            preferences.edit().remove("model_path").apply()
+            status = "Saved model file is missing. Import a GGUF model."
+            return@LaunchedEffect
+        }
+        if (!android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            status = "This local inference runtime currently supports arm64-v8a phones only."
+            return@LaunchedEffect
+        }
+        busy = true
+        status = "Loading ${file.name}… This can take a little time."
+        try {
+            model?.let(Llama::releaseModel)
+            model = null
+            val loaded = Llama.loadModel(
+                modelPath = file.absolutePath,
+                config = LlamaConfig(
+                    contextSize = 2048,
+                    threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6),
+                    gpuLayers = 0
+                )
+            )
+            model = loaded
+            modelName = file.name
+            status = "Ready · ${file.length() / (1024L * 1024L)} MB · CPU inference · offline"
+        } catch (error: OutOfMemoryError) {
+            model = null
+            status = "Not enough free RAM to load this model. Close other apps or import a smaller GGUF model."
+        } catch (error: Exception) {
+            model = null
+            status = error.message ?: "Model could not be loaded. Try a compatible GGUF instruct model."
+        } finally {
+            busy = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { currentModel?.let(Llama::releaseModel) }
+    }
+
+    suspend fun sendMessage() {
+        val prompt = input.trim()
+        if (prompt.isEmpty() || busy) return
+        val activeModel = model
+        if (activeModel == null) {
+            status = "Import a GGUF model first. No AI model is bundled in the APK."
+            return
+        }
+        messages.add(OfflineAiMessage("user", prompt))
+        input = ""
+        busy = true
+        status = "Thinking on this phone…"
+        try {
+            val conversation = messages.takeLast(10).joinToString("\n") {
+                (if (it.role == "user") "User" else "Assistant") + ": " + it.text
+            }
+            val result = Llama.complete(
+                model = activeModel,
+                prompt = conversation + "\nAssistant:",
+                systemPrompt = "You are KayX, a helpful private offline assistant. Reply in the same language as the user, including Hindi or Hinglish. Be clear, practical and honest. You have no internet access and must not claim to know live facts. You cannot directly inspect or change phone files or settings from chat. KayX file actions are handled separately by its explicit command system; never claim an action was performed unless the app confirms it. Ask a short clarifying question when needed.",
+                maxTokens = 384
+            )
+            val answer = result.text.trim().ifBlank { "I could not generate a reply. Please try a shorter question." }
+            messages.add(OfflineAiMessage("assistant", answer))
+            status = "Offline reply · ${"%.1f".format(Locale.ROOT, result.tokensPerSecond)} tokens/sec"
+        } catch (error: OutOfMemoryError) {
+            status = "Memory is low. Try a smaller model or close other apps."
+            messages.add(OfflineAiMessage("assistant", status))
+        } catch (error: Exception) {
+            status = error.message ?: "Local inference failed. Try again."
+            messages.add(OfflineAiMessage("assistant", status))
+        } finally {
+            busy = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("KayX · Offline AI")
+                Text(
+                    if (modelName.isBlank()) "No model selected" else modelName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Chats run locally. Import a compatible .gguf model once; the model is stored in KayX private app storage.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (messages.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(messages) { message ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    message.text,
+                                    modifier = Modifier.fillMaxWidth().then(Modifier),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    label = { Text("Ask anything offline") },
+                    minLines = 1,
+                    maxLines = 4
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { modelPicker.launch(arrayOf("*/*")) },
+                        enabled = !busy
+                    ) { Text(if (modelName.isBlank()) "Import GGUF model" else "Change model") }
+                    Button(
+                        onClick = { scope.launch { sendMessage() } },
+                        enabled = !busy && input.isNotBlank() && model != null
+                    ) { Text("Send") }
+                }
+                if (busy) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator()
+                        Text("Running locally…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    messages.clear()
+                    input = ""
+                    status = "Chat cleared from this session."
+                }
+            ) { Text("New chat") }
+        }
+    )
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String {
+    val cursor = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    return cursor?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else "" }
+        ?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment.orEmpty()
+}
