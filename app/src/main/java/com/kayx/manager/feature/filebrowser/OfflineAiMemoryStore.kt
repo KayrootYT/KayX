@@ -60,3 +60,22 @@ internal fun extractExplicitKayXMemoryRequest(input: String): String? {
     return normalized.replaceFirst(prefix, "").trim()
         .takeIf { it.isNotBlank() && it.length <= 300 }
 }
+
+/** Extracts a query only when the user explicitly asks to search the web. */
+internal fun extractExplicitOnlineSearchQuery(input: String): String? {
+    val normalized = input.trim().replace(Regex("\\s+"), " ")
+    if (normalized.isEmpty() || normalized.length > 512) return null
+    val prefixes = listOf(
+        Regex("(?i)^google search(?: for)?\\s+"),
+        Regex("(?i)^search google(?: for)?\\s+"),
+        Regex("(?i)^search online(?: for)?\\s+"),
+        Regex("(?i)^web search(?: for)?\\s+"),
+        Regex("(?i)^internet par search(?: karo)?\\s+"),
+        Regex("(?i)^google par search(?: karo)?\\s+"),
+        Regex("^गूगल पर खोजो\\s*"),
+        Regex("^इंटरनेट पर खोजो\\s*")
+    )
+    val prefix = prefixes.firstOrNull { it.containsMatchIn(normalized) } ?: return null
+    return normalized.replaceFirst(prefix, "").trim()
+        .takeIf { it.isNotBlank() && it.length <= 256 }
+}
