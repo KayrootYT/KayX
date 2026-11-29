@@ -100,6 +100,7 @@ internal sealed interface Dlg {
     data class OrganizationPreview(val plan: OfflineOrganizationPlan, val move: Boolean = false) : Dlg
     data class DuplicateReview(val groups: List<OfflineStorageInventory.DuplicateGroup>) : Dlg
     data class DuplicateCleanupConfirm(val groups: List<OfflineStorageInventory.DuplicateGroup>) : Dlg
+    data object AcknowledgeTransferRecovery : Dlg
 }
 
 private fun fmtSize(b: Long): String {
@@ -422,7 +423,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         else dlg = Dlg.Tag
                                     }
                                     OfflineAssistantCommand.TransferRecoveryStatus -> vm.notify(vm.transferRecoveryStatus())
-                                    OfflineAssistantCommand.AcknowledgeTransferRecovery -> vm.acknowledgeTransferRecovery()
+                                    OfflineAssistantCommand.AcknowledgeTransferRecovery -> dlg = Dlg.AcknowledgeTransferRecovery
                                     OfflineAssistantCommand.ShowLastScan -> scope.launch {
                                         val cached = withContext(Dispatchers.IO) {
                                             OfflineStorageInventorySnapshotStore(ctx.filesDir).load()
@@ -877,6 +878,15 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         is Dlg.Delete -> AlertDialog({ dlg = null }, title = { Text("Delete ${s.selected.size} item(s)?") }, text = { Text("This cannot be undone.") },
             confirmButton = { TextButton({ vm.deleteSelected(); dlg = null }) { Text("Delete", color = Color(0xFFFF6B6B)) } },
             dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } })
+        is Dlg.AcknowledgeTransferRecovery -> AlertDialog(
+            onDismissRequest = { dlg = null },
+            title = { Text("Clear transfer recovery record?") },
+            text = { Text("This only clears the saved recovery details. It does not change, restore, or retry files. Continue only after checking the source and destination.") },
+            confirmButton = {
+                TextButton({ vm.acknowledgeTransferRecovery(); dlg = null }) { Text("Acknowledge & clear") }
+            },
+            dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } }
+        )
         is Dlg.ConfirmPaste -> AlertDialog({ dlg = null },
             title = { Text("${if (s.cut) "Move" else "Copy"} ${s.clipboard.size} item(s)?") },
             text = { Text("Destination:\n" + (if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir)) },
