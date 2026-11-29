@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +62,7 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit) {
                     maxLines = 4,
                     enabled = !busy
                 )
-                androidx.compose.material3.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Allow read-only file access", style = MaterialTheme.typography.titleSmall)
                         Text("Required for this request; no changes or deletion are possible.", style = MaterialTheme.typography.bodySmall)
