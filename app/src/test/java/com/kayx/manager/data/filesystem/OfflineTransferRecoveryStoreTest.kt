@@ -31,7 +31,7 @@ class OfflineTransferRecoveryStoreTest {
 
         assertNotNull(restored)
         assertEquals(OfflineTransferRecoveryStore.State.INTERRUPTED, restored!!.state)
-        assertEquals(1, restored.completedItems)
+        assertEquals(1, restored.processedItems)
         assertEquals(2, restored.totalItems)
         assertEquals(record().sources, restored.sources)
     }
