@@ -36,11 +36,14 @@ import java.io.File
 fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileItem) -> Unit, onOpenDirectory: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val offlineEngine = remember { OfflineFileCommandEngine() }\n    val fileTools = remember(context, root) {
+    val offlineEngine = remember { OfflineFileCommandEngine() }
+    val fileTools = remember(context, root) {
         AiFileTools(context.applicationContext, currentLocation = { StorageLocation.Local(root) })
     }
     var prompt by remember { mutableStateOf("") }
-    var allowRead by remember { mutableStateOf(false) }\n    var offlineMode by remember { mutableStateOf(true) }\n    var resultEntries by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+    var allowRead by remember { mutableStateOf(false) }
+    var offlineMode by remember { mutableStateOf(true) }
+    var resultEntries by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var response by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -66,12 +69,25 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileIt
                 )
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
+                        Text("Offline commands", style = MaterialTheme.typography.titleSmall)
+                        Text("Runs locally; no account, API or internet.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = offlineMode, onCheckedChange = { offlineMode = it }, enabled = !busy)
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text("Allow read-only file access", style = MaterialTheme.typography.titleSmall)
-                        Text("Required for this request; no changes or deletion are possible.", style = MaterialTheme.typography.bodySmall)
+                        Text("Required; no changes or deletion are possible.", style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = allowRead, onCheckedChange = { allowRead = it }, enabled = !busy)
                 }
                 response?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                resultEntries.forEach { item ->
+                    TextButton(onClick = {
+                        if (item.isDir) onOpenDirectory(item.path) else onOpenFile(item)
+                        onDismiss()
+                    }, enabled = !busy) { Text(if (item.isDir) "Folder: ${item.name}" else "File: ${item.name}") }
+                }
                 if (error && response == null) Text("Request could not be completed.", color = MaterialTheme.colorScheme.error)
             }
         },
@@ -81,9 +97,17 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileIt
                 onClick = {
                     busy = true
                     response = null
+                    resultEntries = emptyList()
                     error = false
                     scope.launch {
                         try {
+                            if (offlineMode) {
+                                val result = offlineEngine.execute(prompt, root)
+                                response = result.message
+                                resultEntries = result.entries
+                                result.openTarget?.let(onOpenFile)
+                                return@launch
+                            }
                             val config = AiSettingsStore.load(context)
                             val client: AiChatClient = OpenAiCompatibleChatClient(context, config)
                             val toolRegistry = AiToolRegistry(
@@ -108,7 +132,9 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileIt
                                     val report = AiAgentOrchestrator(toolRegistry).execute(
                                         AiAgentPlan("file-assistant-${System.currentTimeMillis()}", result.calls)
                                     )
-                                    response = report.steps.joinToString("\n\n") { step ->
+                                    response = report.steps.joinToString("
+
+") { step ->
                                         "${step.toolName}: " + when (val toolResult = step.result) {
                                             is com.kayx.manager.data.ai.AiToolResult.Success -> toolResult.value
                                             is com.kayx.manager.data.ai.AiToolResult.Rejected -> "Rejected: ${toolResult.reason}"
