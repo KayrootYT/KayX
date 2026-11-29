@@ -191,7 +191,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         val engine = TextToSpeech(ctx.applicationContext) { result ->
             jarvisTtsReady = result == TextToSpeech.SUCCESS
             if (result == TextToSpeech.SUCCESS) {
-                val localeResult = engineLanguageSetup(jarvisTts)
+                jarvisTts?.setLanguage(java.util.Locale.getDefault())
             }
         }
         jarvisTts = engine
