@@ -55,10 +55,22 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         append(Entry(Kind.SAF_RENAME, source.stableKey(), destination.stableKey(), ""))
     }
 
-    /** Record a completed SAF-to-SAF move; undo copies back before deleting the moved item. */
-    @Synchronized fun recordSafMove(source: StorageLocation.Saf, destination: StorageLocation.Saf) {
-        require(source.relativePath.isNotBlank() && destination.relativePath.isNotBlank())
-        append(Entry(Kind.SAF_MOVE, source.stableKey(), destination.stableKey(), ""))
+    /** Record one SAF move through the same all-or-nothing batch validation path. */
+    @Synchronized fun recordSafMove(source: StorageLocation.Saf, destination: StorageLocation.Saf) =
+        recordSafMoves(listOf(source to destination))
+
+    /** Commit a completed SAF move batch in one durable journal replacement. */
+    @Synchronized fun recordSafMoves(moves: List<Pair<StorageLocation.Saf, StorageLocation.Saf>>) {
+        require(moves.isNotEmpty()) { "SAF move journal batch is empty" }
+        require(moves.size <= maxEntries) { "SAF move batch exceeds the undo journal capacity" }
+        val entries = moves.map { (source, destination) ->
+            require(source.relativePath.isNotBlank() && destination.relativePath.isNotBlank() &&
+                source.stableKey() != destination.stableKey()) { "Invalid SAF move journal path" }
+            Entry(Kind.SAF_MOVE, source.stableKey(), destination.stableKey(), "")
+        }
+        require(entries.map { it.source }.distinct().size == entries.size &&
+            entries.map { it.destination }.distinct().size == entries.size) { "Duplicate SAF move journal path" }
+        writeEntries((readEntries() + entries).takeLast(maxEntries))
     }
 
     /** Persist a multi-rename as one journal commit; undo then restores items in reverse order. */
