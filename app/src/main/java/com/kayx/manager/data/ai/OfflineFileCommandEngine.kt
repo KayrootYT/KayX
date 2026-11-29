@@ -80,7 +80,7 @@ class OfflineFileCommandEngine(
 
     private suspend fun byType(folder: File, extensions: Set<String>, label: String): Result {
         val found = files.search(
-            dir = folder, query = "",
+            dir = folder, query = "*",
             showHidden = false, mode = SearchMode.CONTAINS,
             allowedExtensions = extensions, sort = SortBy.NAME
         ).take(MAX_RESULTS)
