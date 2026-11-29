@@ -23,7 +23,7 @@ internal class OfflineTransferRecoveryStore(private val directory: File) {
         val conflictPolicy: Conflict,
         val state: State,
         val startedAtMillis: Long,
-        val completedItems: Int = 0,
+        val processedItems: Int = 0,
         val totalItems: Int = sources.size
     )
 
@@ -39,9 +39,9 @@ internal class OfflineTransferRecoveryStore(private val directory: File) {
         return write(record)
     }
 
-    @Synchronized fun updateProgress(completedItems: Int): Boolean {
+    @Synchronized fun updateProgress(processedItems: Int): Boolean {
         val current = read() ?: return false
-        return write(current.copy(completedItems = completedItems.coerceIn(0, current.totalItems)))
+        return write(current.copy(processedItems = maxOf(current.processedItems, processedItems.coerceIn(0, current.totalItems))))
     }
 
     @Synchronized fun markNeedsReview(): Boolean {
@@ -74,7 +74,7 @@ internal class OfflineTransferRecoveryStore(private val directory: File) {
                 out.writeBoolean(record.moving)
                 out.writeUTF(record.conflictPolicy.name)
                 out.writeLong(record.startedAtMillis)
-                out.writeInt(record.completedItems)
+                out.writeInt(record.processedItems)
                 out.writeInt(record.totalItems)
                 out.writeInt(record.sources.size)
                 record.sources.forEach(out::writeUTF)
