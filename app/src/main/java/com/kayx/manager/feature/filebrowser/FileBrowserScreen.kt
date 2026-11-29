@@ -415,10 +415,10 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         vm.notify("Storage scan cancellation requested")
                                     }
                                     OfflineAssistantCommand.StorageSummary -> {
-                                        val activePath = if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir
-                                        val usage = runCatching { android.os.StatFs(activePath).let {
-                                            "Storage used: ${fmtSize(it.totalBytes - it.availableBytes)} / ${fmtSize(it.totalBytes)} · Free: ${fmtSize(it.availableBytes)}"
-                                        } }.getOrElse { "Storage information is unavailable for this location" }
+                                        val snapshot = DeviceInsightRepository(ctx).storageSnapshot()
+                                        val usage = snapshot?.let {
+                                            "Internal shared storage · Used: ${fmtSize(it.usedBytes)} / ${fmtSize(it.totalBytes)} · Free: ${fmtSize(it.freeBytes)}"
+                                        } ?: "Internal shared storage information is unavailable"
                                         vm.notify(usage)
                                     }
                                 }
