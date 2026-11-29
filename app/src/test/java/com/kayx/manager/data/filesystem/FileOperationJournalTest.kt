@@ -45,6 +45,21 @@ class FileOperationJournalTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun recordMovesRejectsInvalidBatchWithoutPartialJournalWrites() {
+        val root = createTempDir(prefix = "kayx-undo-move-invalid-")
+        try {
+            val journal = FileOperationJournal(File(root, "private"))
+            val source = File(root, "source.txt")
+            val destination = File(root, "destination.txt")
+            assertTrue(runCatching { journal.recordMoves(emptyList()) }.isFailure)
+            assertTrue(runCatching { journal.recordMoves(listOf(source to source)) }.isFailure)
+            assertTrue(runCatching {
+                journal.recordMoves((1..51).map { File(root, "s$it") to File(root, "d$it") })
+            }.isFailure)
+            assertTrue(journal.entries().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun batchRenameUndoRestoresSwappedNamesAtomically() {
         val root = createTempDir(prefix = "kayx-undo-rename-batch-")
         try {
