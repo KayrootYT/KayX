@@ -865,6 +865,21 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         }
         val effectivePolicy = policy ?: Conflict.KEEP_BOTH
         // Resolve the exact local target before transfer mutates the destination directory.
+        val plannedSafUndoMoves = if (cut && effectivePolicy != Conflict.REPLACE &&
+            destinationLocation is StorageLocation.Saf && keys.all { locationOf(it) is StorageLocation.Saf }) {
+            val candidates = keys.map { key ->
+                val source = locationOf(key) as StorageLocation.Saf
+                val name = source.relativePath.substringAfterLast('/')
+                source to StorageLocation.Saf(destinationLocation.treeUri,
+                    listOf(destinationLocation.relativePath, name).filter { it.isNotBlank() }.joinToString("/"))
+            }
+            val contextForPlan = appContext
+            if (contextForPlan != null && candidates.map { it.second.relativePath }.distinct().size == candidates.size &&
+                candidates.all { (_, target) ->
+                    val parent = SafRepository.findByRelativePath(contextForPlan, Uri.parse(destinationLocation.treeUri), destinationLocation.relativePath)
+                    parent?.findFile(target.relativePath.substringAfterLast('/')) == null
+                }) candidates else emptyList()
+        } else emptyList()
         val plannedUndoTargets = if (destinationLocation is StorageLocation.Local &&
             keys.all { locationOf(it) is StorageLocation.Local } && effectivePolicy != Conflict.REPLACE) {
             run {
@@ -940,6 +955,19 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     }
                 }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+            }
+            if (result.isSuccess && outcome != null && outcome.completed == keys.size && outcome.skipped == 0 &&
+                failed.isEmpty() && cut && plannedSafUndoMoves.isNotEmpty() && appContext != null) {
+                val targetsMatch = plannedSafUndoMoves.all { (source, target) ->
+                    SafRepository.findByRelativePath(appContext!!, Uri.parse(source.treeUri), source.relativePath) == null &&
+                        SafRepository.findByRelativePath(appContext!!, Uri.parse(target.treeUri), target.relativePath) != null
+                }
+                if (targetsMatch) {
+                    withContext(Dispatchers.IO) {
+                        plannedSafUndoMoves.forEach { (source, target) -> operationJournal?.recordSafMove(source, target) }
+                    }
+                    _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+                }
             }
             if (result.isSuccess && !fromClipboard) clearPaneSelection(sourcePane ?: _s.value.activeIdx)
             _s.update { current ->

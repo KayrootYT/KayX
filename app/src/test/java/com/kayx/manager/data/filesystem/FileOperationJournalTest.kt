@@ -88,6 +88,34 @@ class FileOperationJournalTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun safRenameJournalSurvivesRecreation() {
+        val root = createTempDir(prefix = "kayx-undo-saf-rename-")
+        try {
+            val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments"
+            val source = StorageLocation.Saf(tree, "Reports/old.txt")
+            val destination = StorageLocation.Saf(tree, "Reports/new.txt")
+            FileOperationJournal(File(root, "private")).recordSafRename(source, destination)
+            val restored = FileOperationJournal(File(root, "private")).entries().single()
+            assertEquals(FileOperationJournal.Kind.SAF_RENAME, restored.kind)
+            assertEquals(source, StorageLocation.fromStableKey(restored.source))
+            assertEquals(destination, StorageLocation.fromStableKey(restored.destination))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun safMoveJournalSurvivesRecreation() {
+        val root = createTempDir(prefix = "kayx-undo-saf-move-")
+        try {
+            val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments"
+            val source = StorageLocation.Saf(tree, "Reports/old.txt")
+            val destination = StorageLocation.Saf(tree, "Archive/old.txt")
+            FileOperationJournal(File(root, "private")).recordSafMove(source, destination)
+            val restored = FileOperationJournal(File(root, "private")).entries().single()
+            assertEquals(FileOperationJournal.Kind.SAF_MOVE, restored.kind)
+            assertEquals(source, StorageLocation.fromStableKey(restored.source))
+            assertEquals(destination, StorageLocation.fromStableKey(restored.destination))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun copyUndoDeletesOnlyUnchangedCopy() {
         val root = createTempDir(prefix = "kayx-undo-copy-")
         try {
