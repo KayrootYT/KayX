@@ -1,54 +1,41 @@
 # KayX AI architecture
 
 ## Product boundary
-KayX remains an offline-first Android file manager. AI is an optional, user-configured capability:
-- Local browsing, search, copy/move, archive tools and other existing features never require an AI account or network.
-- No default provider, API key, telemetry, analytics, subscription or remote feature lock is introduced.
-- AI requests are only made after an explicit user action.
-- File contents must not be uploaded automatically. RAG requests must show the selected sources and require a separate, per-send confirmation before sending retrieved excerpts.
-- Destructive file operations must require a separate user confirmation; an AI response is never authorization.
+KayX remains an offline-first Android file manager. AI is optional and user-configured:
+- Local browsing and file management never require an AI account or network.
+- No default provider, API key, telemetry or remote feature lock.
+- AI requests require explicit user action. File excerpts require a separate per-send confirmation.
+- Destructive file operations require separate user confirmation; AI output is never authorization.
 
 ## Layering
-
 ```
-KayX UI
-  -> AI feature/use cases
-    -> AiAgentOrchestrator (bounded deterministic execution plan)
-      -> AiToolRegistry (strict app-code allow-list, typed validation, permission + confirmation gates)
-        -> app-registered local tools only
-    -> McpToolProtocol (transport-neutral MCP JSON-RPC tools endpoint)
-    -> AiChatClient / AiToolChatClient
-      -> OpenAiCompatibleChatClient (explicit HTTPS provider transport)
-    -> AiCredentialVault (Android Keystore AES-GCM)
+KayX UI -> AI use cases -> AiAgentOrchestrator -> AiToolRegistry -> app-registered local tools
+                         -> McpToolProtocol (transport-neutral JSON-RPC)
+                         -> AiChatClient / OpenAiCompatibleChatClient
+                         -> AiCredentialVault (Android Keystore AES-GCM)
 ```
 
-## Current foundation
-- Provider-neutral `AiProviderConfig` validates HTTPS endpoints and model identifiers.
-- `AiCredentialVault` encrypts API credentials with a non-exportable Android Keystore AES-256-GCM key.
-- `AiChatClient` separates feature logic from transport implementation.
-- `OpenAiCompatibleChatClient` sends bounded, non-streaming Chat Completions requests over HTTPS and does not log prompts, response bodies, or credentials.
-- Transport errors are deliberately sanitized before reaching the UI.
-
-## Implemented capabilities
-- Function calling is available through `AiToolChatClient`; only app-registered `AiToolSpec` definitions are sent to the provider.
-- `AiToolRegistry` rejects unknown tools/arguments and wrong types, checks declared permissions, enforces timeouts/cancellation, and requires explicit confirmation for destructive tools.
-- Audit events contain tool names/outcomes only; arguments, prompts, credentials and results are not passed to the audit interface.
-- No file-operation tools are registered by default. The registry is infrastructure, not permission to access user files.
-- Document intelligence uses explicit SAF document selection, bounded text ingestion, in-memory chunking, local retrieval and source labels. Remote excerpt transfer requires a separate per-send confirmation.
-- PDF and Office extraction are supported through bounded local extraction. Physical-device/provider validation remains a separate acceptance task.
-- Offline semantic search uses a persistent metadata-only deterministic vector approximation. It is not a neural embedding model and never indexes file bodies.
+## Implemented foundation
+- Provider-neutral configuration validates HTTPS endpoints and model identifiers.
+- Credentials are encrypted with Android Keystore AES-256-GCM.
+- Tool registry is a strict allow-list with typed validation, permission checks, timeouts, cancellation and destructive confirmation.
+- Audit interface receives tool names and outcomes only, never prompts, arguments, credentials or results.
+- Document intelligence uses explicit SAF selection, bounded local extraction and per-send confirmation for remote excerpts.
+- Offline semantic search is a deterministic metadata-only vector approximation, not neural embeddings; it does not index file bodies.
 
 ## Phase 5: agent orchestration and MCP
-- `AiAgentOrchestrator` executes a caller-supplied, bounded plan sequentially through the strict registry. It enforces a hard call budget, rejects duplicate call IDs, propagates cancellation, and stops immediately on any non-success result.
-- The orchestrator is intentionally deterministic; it does not create an autonomous open-ended LLM loop or invent tools.
-- `McpToolProtocol` implements the transport-neutral MCP JSON-RPC initialize, ping, tools/list and tools/call methods. MCP calls route through the same registry permission checks, timeouts and destructive confirmation gate.
-- The MCP protocol class opens no socket, listener, shell or network connection. A future transport must be separately opt-in, authenticated, locally scoped and lifecycle-managed by the app.
-- Nested MCP arguments are rejected; payload size, argument count, schemas and tool output remain bounded.
-- Tests cover plan budgets, duplicate IDs, fail-stop behavior, MCP initialization/list/call, malformed payloads and notifications.
+- The orchestrator executes a bounded sequential plan, rejects duplicate call IDs, propagates cancellation and stops on any non-success.
+- MCP supports transport-neutral JSON-RPC initialize, ping, tools/list and tools/call, all routed through the same registry.
+- MCP opens no socket or listener. External process/app transport remains a separately gated future feature.
+- Nested MCP arguments and oversized messages are rejected.
 
-## Not yet implemented
-- Phase 6: opt-in persistent AI memory, resumable workflows and additional security guardrails.
-- A production MCP transport/server lifecycle and UI controls. The current protocol layer is transport-neutral only; it does not expose tools to other apps/processes.
-- Physical-device validation and provider contract tests.
+## Phase 6: opt-in memory, resumable workflows and guardrails
+- Memory is OFF by default. The settings dialog exposes an explicit opt-in switch and a delete-all action.
+- The memory store only accepts explicit key/value saves from a caller; it never observes chat history or file content. Values are size/count bounded and encrypted at rest with a dedicated Android Keystore AES-256-GCM key. Disabling memory clears stored entries; individual entries can be deleted.
+- Workflow checkpoints are encrypted at rest and contain only workflow/request identifiers and the next call index. Prompts, tool arguments and tool results are not persisted.
+- Resume requires the caller to supply the same bounded plan. The orchestrator validates checkpoint identity and re-runs every pending tool through the registry, rechecking permission and destructive confirmation.
+- Checkpoints advance only after successful steps and clear after completion. Side-effecting tools should implement idempotency using request ID plus call ID: a process crash between a side effect and checkpoint persistence can otherwise cause at-least-once replay.
+- There is no automatic memory capture, autonomous unbounded agent loop, shell execution, dynamic code execution or network MCP listener.
 
-These are separate acceptance-gated phases. Do not claim them from the existence of this foundation.
+## Acceptance boundaries
+Physical-device validation, provider contract tests and any external MCP transport remain separate acceptance tasks. Do not claim those from this foundation.
