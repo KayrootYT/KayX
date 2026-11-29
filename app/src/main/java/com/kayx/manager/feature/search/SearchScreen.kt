@@ -485,7 +485,12 @@ fun SearchScreen(
         }
     }
     if (showAiAssistant) {
-        AiFileAssistantDialog(\n            root = root,\n            onDismiss = { showAiAssistant = false },\n            onOpenFile = { item -> rememberFile(item); onOpenFile(item); showAiAssistant = false },\n            onOpenDirectory = { path -> onOpenDirectory(path); showAiAssistant = false }\n        )
+        AiFileAssistantDialog(
+            root = root,
+            onDismiss = { showAiAssistant = false },
+            onOpenFile = { item -> rememberFile(item); onOpenFile(item); showAiAssistant = false },
+            onOpenDirectory = { path -> onOpenDirectory(path); showAiAssistant = false }
+        )
     }
 }
 
