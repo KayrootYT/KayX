@@ -117,6 +117,28 @@ class FileOperationJournalTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun recordSafMovesCommitsBatchAndRejectsInvalidBatchAtomically() {
+        val root = createTempDir(prefix = "kayx-undo-saf-move-batch-")
+        try {
+            val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments"
+            val journal = FileOperationJournal(File(root, "private"))
+            val sourceA = StorageLocation.Saf(tree, "Reports/a.txt")
+            val sourceB = StorageLocation.Saf(tree, "Reports/b.txt")
+            val targetA = StorageLocation.Saf(tree, "Archive/a.txt")
+            val targetB = StorageLocation.Saf(tree, "Archive/b.txt")
+
+            assertTrue(runCatching { journal.recordSafMoves(emptyList()) }.isFailure)
+            assertTrue(runCatching { journal.recordSafMoves(listOf(sourceA to sourceA)) }.isFailure)
+            assertTrue(journal.entries().isEmpty())
+
+            journal.recordSafMoves(listOf(sourceA to targetA, sourceB to targetB))
+            assertEquals(2, journal.entries().size)
+            assertTrue(journal.entries().all { it.kind == FileOperationJournal.Kind.SAF_MOVE })
+            assertEquals(sourceA, StorageLocation.fromStableKey(journal.entries()[0].source))
+            assertEquals(targetB, StorageLocation.fromStableKey(journal.entries()[1].destination))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun safMoveJournalSurvivesRecreation() {
         val root = createTempDir(prefix = "kayx-undo-saf-move-")
         try {
