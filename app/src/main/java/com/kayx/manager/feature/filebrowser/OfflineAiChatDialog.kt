@@ -1,6 +1,7 @@
 package com.kayx.manager.feature.filebrowser
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
@@ -202,6 +203,21 @@ internal fun OfflineAiChatDialog(
             messages.add(OfflineAiMessage("assistant", "ठीक है, मैंने इसे KayX की private local memory में सेव कर लिया है। तुम Memory बटन से इसे देख या मिटा सकते हो।"))
             input = ""
             status = "Memory saved locally · ${savedMemories.size} items"
+            return
+        }
+        val onlineQuery = extractExplicitOnlineSearchQuery(prompt)
+        if (onlineQuery != null) {
+            messages.add(OfflineAiMessage("user", prompt))
+            input = ""
+            try {
+                val searchUri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(onlineQuery))
+                context.startActivity(Intent(Intent.ACTION_VIEW, searchUri))
+                messages.add(OfflineAiMessage("assistant", "Google Search browser mein khol diya. Search query Google ko bheji jayegi; KayX ne koi private file ya memory attach nahi ki."))
+                status = "Online search opened by your request."
+            } catch (error: Exception) {
+                status = "Could not open a browser for Google Search."
+                messages.add(OfflineAiMessage("assistant", status))
+            }
             return
         }
         val activeModel = model
