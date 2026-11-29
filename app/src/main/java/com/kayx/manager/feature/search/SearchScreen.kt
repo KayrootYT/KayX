@@ -83,6 +83,7 @@ fun SearchScreen(
     var sort by remember { mutableStateOf(SortBy.NAME) }
     var showSort by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
+    var showAiAssistant by remember { mutableStateOf(false) }
     var showHidden by remember { mutableStateOf(false) }
     var includeFolders by remember { mutableStateOf(true) }
     var searchContents by remember { mutableStateOf(false) }
@@ -222,6 +223,9 @@ fun SearchScreen(
                         unfocusedTextColor = Fg
                     )
                 )
+                IconButton(onClick = { showAiAssistant = true }, enabled = true) {
+                    Icon(Icons.Default.AutoAwesome, "Open KayX File Assistant", tint = Accent)
+                }
             }
         }
 
@@ -479,6 +483,9 @@ fun SearchScreen(
                 }
             }
         }
+    }
+    if (showAiAssistant) {
+        AiFileAssistantDialog(root = root, onDismiss = { showAiAssistant = false })
     }
 }
 
