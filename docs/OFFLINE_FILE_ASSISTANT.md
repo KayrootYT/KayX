@@ -12,6 +12,15 @@ The Offline Assistant is opened from the sparkle button beside the file-browser 
 - On Android 8–11, text commands work; the Android on-device SpeechRecognizer API used here is unavailable.
 - Commands never execute arbitrary shell text or model-generated code.
 
+## Local conversational AI (GGUF)
+
+- Unrecognized natural-language input opens the built-in Offline AI chat; the AI chat button also opens it directly. Recognized file commands continue to use KayX's deterministic command handlers and existing confirmation/undo flows.
+- The chat uses the llama.cpp Android runtime on-device. No prompt, conversation or model inference is sent to a server. The runtime is currently available only on arm64-v8a devices.
+- The APK does not bundle model weights. The user imports a compatible .gguf instruct/chat model through Android's document picker. KayX copies it into private app storage and loads it locally; after import, chat inference does not require internet. Users must obtain model files separately and follow each model's licence.
+- Start with a small quantized instruct model (roughly 0.5B–1.5B parameters) on phones with limited RAM. Larger models need substantially more storage and free RAM; loading can fail under memory pressure. The current runtime uses CPU inference, a 2,048-token context and a bounded response length.
+- The model is conversational, not a cloud-equivalent ChatGPT. Its knowledge is limited by its training data, it cannot fetch live information offline, and quality/speed depend on the selected model and phone hardware. A model is not allowed to claim it has performed a file or device action. Only the deterministic KayX command layer executes supported actions.
+- Chat messages are kept in the current dialog session and are not persisted as long-term memory. The imported model file remains in KayX private app storage until the app's data is cleared.
+
 ## Supported command families
 
 - Search: `search photos`, `find report`, `search content invoice`
