@@ -86,6 +86,9 @@ dependencies {
     // Offline QR / barcode scanner (Apache 2.0, no Google Play services, no network)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
+    // Android's local-unit-test org.json stubs throw "Method ... not mocked".
+    // Use the real JSON implementation for MCP JSON-RPC protocol tests.
+    testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.09.00"))
     androidTestImplementation("androidx.test:runner:1.6.2")
