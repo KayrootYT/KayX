@@ -20,6 +20,8 @@ The Offline Assistant is opened from the sparkle button beside the file-browser 
 - Start with a small quantized instruct model (roughly 0.5B–1.5B parameters) on phones with limited RAM. Larger models need substantially more storage and free RAM; loading can fail under memory pressure. The current runtime uses CPU inference, a 2,048-token context and a bounded response length.
 - The model is conversational, not a cloud-equivalent ChatGPT. Its knowledge is limited by its training data, it cannot fetch live information offline, and quality/speed depend on the selected model and phone hardware. A model is not allowed to claim it has performed a file or device action. Only the deterministic KayX command layer executes supported actions.
 - Chat messages are kept in the current dialog session and are not persisted as long-term memory. The imported model file remains in KayX private app storage until the app's data is cleared.
+- When the local model proposes a supported file-manager task, KayX validates the proposed command against the deterministic allow-list and displays a separate Run suggested action button. The user must tap it; existing delete/name/paste/permission confirmation flows still apply. Arbitrary shell commands and model-generated code are never executed.
+- Spoken AI replies use Android TextToSpeech only when the user enabled the existing speech toggle and the device has a matching voice marked as not requiring a network connection. If no offline voice is installed, KayX keeps text replies and explains the missing voice data.
 
 ## Supported command families
 
