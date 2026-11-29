@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,7 @@ private data class OfflineAiMessage(val role: String, val text: String)
 @Composable
 internal fun OfflineAiChatDialog(
     initialPrompt: String = "",
+    onCommand: (OfflineAssistantCommand) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -69,6 +72,10 @@ internal fun OfflineAiChatDialog(
     var status by remember { mutableStateOf("Offline AI · model stays on this phone") }
     var busy by remember { mutableStateOf(false) }
     var modelName by remember { mutableStateOf("") }
+    var pendingCommand by remember { mutableStateOf<OfflineAssistantCommand?>(null) }
+    val speechEnabled = remember(context) { context.getSharedPreferences("kayx_offline_assistant", Context.MODE_PRIVATE).getBoolean("speech_enabled", false) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var offlineVoiceReady by remember { mutableStateOf(false) }
 
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -159,6 +166,20 @@ internal fun OfflineAiChatDialog(
         } finally {
             busy = false
         }
+    }
+
+    DisposableEffect(context) {
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                val preferredLanguage = Locale.getDefault().language
+                val offlineVoice = engine.voices.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == preferredLanguage }
+                if (offlineVoice != null) { engine.voice = offlineVoice; offlineVoiceReady = true }
+                else offlineVoiceReady = false
+            }
+        }
+        tts = engine
+        onDispose { engine.stop(); engine.shutdown(); tts = null }
     }
 
     DisposableEffect(Unit) {
