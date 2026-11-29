@@ -169,15 +169,17 @@ internal fun OfflineAiChatDialog(
     }
 
     DisposableEffect(context) {
-        lateinit var engine: TextToSpeech
-        engine = TextToSpeech(context) { result ->
-            if (result == TextToSpeech.SUCCESS) {
+        var engineRef: TextToSpeech? = null
+        val engine = TextToSpeech(context) { result ->
+            val activeEngine = engineRef
+            if (result == TextToSpeech.SUCCESS && activeEngine != null) {
                 val preferredLanguage = Locale.getDefault().language
-                val offlineVoice = engine.voices.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == preferredLanguage }
-                if (offlineVoice != null) { engine.voice = offlineVoice; offlineVoiceReady = true }
+                val offlineVoice = activeEngine.voices.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == preferredLanguage }
+                if (offlineVoice != null) { activeEngine.voice = offlineVoice; offlineVoiceReady = true }
                 else offlineVoiceReady = false
             }
         }
+        engineRef = engine
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
     }
