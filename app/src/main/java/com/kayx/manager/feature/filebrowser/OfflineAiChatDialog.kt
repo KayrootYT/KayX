@@ -205,12 +205,22 @@ internal fun OfflineAiChatDialog(
             val result = Llama.complete(
                 model = activeModel,
                 prompt = conversation + "\nAssistant:",
-                systemPrompt = "You are KayX, a helpful private offline assistant. Reply in the same language as the user, including Hindi or Hinglish. Be clear, practical and honest. You have no internet access and must not claim to know live facts. You cannot directly inspect or change phone files or settings from chat. KayX file actions are handled separately by its explicit command system; never claim an action was performed unless the app confirms it. Ask a short clarifying question when needed.",
+                systemPrompt = "You are KayX, a helpful private offline assistant. Reply in the same language as the user, including Hindi or Hinglish. Be clear, practical and honest. You have no internet access and must not claim to know live facts. You cannot directly inspect or change phone files or settings from chat. If the user explicitly requests a supported KayX action, propose exactly one line formatted KAYX_COMMAND: <command>. The app validates it and shows a separate Run button; never claim it has already run. Never invent file names or paths. Never propose a destructive action unless the user clearly requested it. If ambiguous or unsupported, ask a short clarifying question. Supported commands: " + OfflineAssistantParser.HELP_TEXT,
                 maxTokens = 384
             )
             val answer = result.text.trim().ifBlank { "I could not generate a reply. Please try a shorter question." }
-            messages.add(OfflineAiMessage("assistant", answer))
-            status = "Offline reply · ${"%.1f".format(Locale.ROOT, result.tokensPerSecond)} tokens/sec"
+            val proposedCommand = Regex("(?im)^KAYX_COMMAND:\\s*(.+)$").find(answer)?.groupValues?.getOrNull(1)?.let(OfflineAssistantParser::parse)
+            if (proposedCommand != null) {
+                pendingCommand = proposedCommand
+                messages.add(OfflineAiMessage("assistant", "I can prepare that KayX action. Tap Run suggested action below; KayX will still show its normal safety confirmation."))
+            } else {
+                messages.add(OfflineAiMessage("assistant", answer))
+            }
+            if (speechEnabled) {
+                if (offlineVoiceReady) tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "kayx-offline-reply")
+                else status = "Offline reply · install an offline TTS voice for spoken answers"
+            }
+            if (status.startsWith("Thinking")) status = "Offline reply · " + "%.1f".format(Locale.ROOT, result.tokensPerSecond) + " tokens/sec"
         } catch (error: OutOfMemoryError) {
             status = "Memory is low. Try a smaller model or close other apps."
             messages.add(OfflineAiMessage("assistant", status))
@@ -253,7 +263,7 @@ internal fun OfflineAiChatDialog(
                             ) {
                                 Text(
                                     message.text,
-                                    modifier = Modifier.fillMaxWidth().then(Modifier),
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -269,6 +279,16 @@ internal fun OfflineAiChatDialog(
                     minLines = 1,
                     maxLines = 4
                 )
+                if (pendingCommand != null) {
+                    Button(onClick = {
+                        val approved = pendingCommand
+                        if (approved != null) {
+                            onCommand(approved)
+                            pendingCommand = null
+                            messages.add(OfflineAiMessage("assistant", "Command handed to KayX. Complete any confirmation shown by the file manager."))
+                        }
+                    }, enabled = !busy) { Text("Run suggested KayX action") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { modelPicker.launch(arrayOf("*/*")) },
@@ -293,6 +313,7 @@ internal fun OfflineAiChatDialog(
             TextButton(
                 onClick = {
                     messages.clear()
+                    pendingCommand = null
                     input = ""
                     status = "Chat cleared from this session."
                 }
