@@ -26,6 +26,11 @@ class OfflineTransferRecoveryStoreTest {
         val store = OfflineTransferRecoveryStore(directory)
         assertTrue(store.begin(record()))
         assertTrue(store.updateProgress(1))
+        assertTrue(store.updateProgress(0)) // stale callbacks must not move the checkpoint backwards
+        assertEquals(1, store.load()!!.processedItems)
+        assertTrue(store.updateProgress(99)) // clamp to the plan size
+        assertEquals(2, store.load()!!.processedItems)
+        assertTrue(store.updateProgress(1)) // monotonic even after an out-of-range callback
 
         val restored = OfflineTransferRecoveryStore(directory).markInterrupted()
 
