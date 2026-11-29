@@ -12,6 +12,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.kayx.manager.data.ai.OfflineFileCommandEngine
+import com.kayx.manager.domain.model.FileItem
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,14 +33,14 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
-fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit) {
+fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileItem) -> Unit, onOpenDirectory: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val fileTools = remember(context, root) {
+    val offlineEngine = remember { OfflineFileCommandEngine() }\n    val fileTools = remember(context, root) {
         AiFileTools(context.applicationContext, currentLocation = { StorageLocation.Local(root) })
     }
     var prompt by remember { mutableStateOf("") }
-    var allowRead by remember { mutableStateOf(false) }
+    var allowRead by remember { mutableStateOf(false) }\n    var offlineMode by remember { mutableStateOf(true) }\n    var resultEntries by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var response by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -127,7 +129,7 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit) {
                         }
                     }
                 }
-            ) { Text(if (busy) "Working…" else "Ask") }
+            ) { Text(if (busy) "Working…" else if (offlineMode) "Run offline" else "Ask AI") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !busy) { Text("Close") }
