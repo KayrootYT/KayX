@@ -948,26 +948,27 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             if (transferFullyResolved) recoveryStore.clear() else recoveryStore.markNeedsReview()
             // Only journal fully completed local transfers with an unambiguous destination.
             // REPLACE is intentionally excluded because undo must not discard overwritten data.
+            var undoJournalWarning = false
             if (result.isSuccess && outcome != null && outcome.completed == keys.size && outcome.skipped == 0 &&
                 failed.isEmpty() && effectivePolicy != Conflict.REPLACE &&
                 destinationLocation is StorageLocation.Local && keys.all { locationOf(it) is StorageLocation.Local }) {
-                withContext(Dispatchers.IO) {
-                    if (cut) {
-                        // Commit the whole move batch in one journal replacement. Recording
-                        // items individually could leave a partial undo history on I/O failure.
-                        val journal = operationJournal
-                        if (journal != null) {
+                val journalResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (cut) {
+                            // Commit the whole move batch atomically; never expose a partial undo batch.
+                            val journal = requireNotNull(operationJournal) { "Undo journal is unavailable" }
                             val moves = keys.zip(plannedUndoTargets).map { (key, target) ->
                                 (locationOf(key) as StorageLocation.Local).directory to target
                             }
-                            runCatching { journal.recordMoves(moves) }
-                        }
-                    } else {
-                        keys.zip(plannedUndoTargets).forEach { (_, target) ->
-                            runInterruptible { operationJournal?.recordCopy(target) }
+                            journal.recordMoves(moves)
+                        } else {
+                            keys.zip(plannedUndoTargets).forEach { (_, target) ->
+                                requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordCopy(target)
+                            }
                         }
                     }
                 }
+                undoJournalWarning = journalResult.isFailure
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
             }
             if (result.isSuccess && outcome != null && outcome.completed == keys.size && outcome.skipped == 0 &&
@@ -977,9 +978,13 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         SafRepository.findByRelativePath(appContext!!, Uri.parse(target.treeUri), target.relativePath) != null
                 }
                 if (targetsMatch) {
-                    withContext(Dispatchers.IO) {
-                        plannedSafUndoMoves.forEach { (source, target) -> operationJournal?.recordSafMove(source, target) }
+                    val journalResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val journal = requireNotNull(operationJournal) { "Undo journal is unavailable" }
+                            plannedSafUndoMoves.forEach { (source, target) -> journal.recordSafMove(source, target) }
+                        }
                     }
+                    if (journalResult.isFailure) undoJournalWarning = true
                     _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
                 }
             }
@@ -1000,6 +1005,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         outcome?.let { if (it.skipped > 0) append("; ${it.skipped} skipped") }
                         if (failed.isNotEmpty()) append("; " + failed.size + " failed")
                         if (outcome?.cleanupWarnings?.isNotEmpty() == true) append("; source cleanup warning: " + outcome.cleanupWarnings.joinToString())
+                        if (undoJournalWarning) append("; transfer completed but undo history could not be saved")
                     }
                 )
             }
@@ -1102,12 +1108,17 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 val destination = File(source.parentFile, n)
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { repo.rename(source, n) }
-                    if (result.isSuccess) withContext(Dispatchers.IO) { operationJournal?.recordRename(source, destination) }
+                    val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
+                        runCatching { operationJournal?.recordRename(source, destination) }.isSuccess
+                    }
                     _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                        message = result.exceptionOrNull()?.message ?: "Renamed to $n") }
+                        message = result.fold(
+                            { if (undoRecorded) "Renamed to $n · undo available" else "Renamed to $n · undo history could not be saved" },
+                            { it.message ?: "Rename failed" }
+                        )) }
                     if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.RENAME)
                     repo.invalidateSearchCache()
-                    clearSelection()
+                    if (result.isSuccess) clearSelection()
                     reload()
                 }
             }
@@ -1116,15 +1127,24 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 val source = location
                 val destination = StorageLocation.Saf(location.treeUri,
                     listOf(location.relativePath.substringBeforeLast('/', ""), n).filter { it.isNotBlank() }.joinToString("/"))
-                val result = withContext(Dispatchers.IO) {
+                val renamed = withContext(Dispatchers.IO) {
                     val doc = SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)
-                    val renamed = doc?.let { SafRepository.rename(context, it.uri, n) }
-                    if (renamed != null) runCatching { operationJournal?.recordSafRename(source, destination) }.isSuccess
-                    else false
+                    doc?.let { SafRepository.rename(context, it.uri, n) }
+                }
+                val undoRecorded = renamed != null && withContext(Dispatchers.IO) {
+                    runCatching { operationJournal?.recordSafRename(source, destination) }.isSuccess
                 }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
-                if (result) clearSelection()
-                notify(if (result) "Renamed to $n · undo available" else "Rename failed or undo record could not be saved")
+                if (renamed != null) {
+                    clearSelection()
+                    FileOperationSounds.play(appContext, FileActionSound.RENAME)
+                }
+                notify(when {
+                    renamed == null -> "Rename failed"
+                    undoRecorded -> "Renamed to $n · undo available"
+                    else -> "Renamed to $n · undo history could not be saved"
+                })
+                repo.invalidateSearchCache()
                 reload()
             }
         }
