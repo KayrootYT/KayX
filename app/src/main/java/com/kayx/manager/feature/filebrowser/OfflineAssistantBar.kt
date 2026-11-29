@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ fun OfflineAssistantBar(
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     val historyPrefs = remember(context) { context.getSharedPreferences("kayx_offline_assistant", Context.MODE_PRIVATE) }
     var historyEnabled by remember { mutableStateOf(historyPrefs.getBoolean("history_enabled", false)) }
+    var speechEnabled by remember { mutableStateOf(historyPrefs.getBoolean("speech_enabled", false)) }
     var history by remember { mutableStateOf(historyPrefs.getString("history", "").orEmpty().lineSequence().filter { it.isNotBlank() }.take(20).toList()) }
     var showHistory by remember { mutableStateOf(false) }
 
@@ -145,6 +148,9 @@ fun OfflineAssistantBar(
                 placeholder = { Text("Ask KayX: find large videos…") },
                 textStyle = MaterialTheme.typography.bodyMedium
             )
+            IconButton(onClick = { speechEnabled = !speechEnabled; historyPrefs.edit().putBoolean("speech_enabled", speechEnabled).apply(); status = if (speechEnabled) "Spoken replies enabled" else "Spoken replies disabled" }) {
+                Icon(if (speechEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, contentDescription = if (speechEnabled) "Disable spoken replies" else "Enable spoken replies")
+            }
             IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.History, contentDescription = "Command history") }
             IconButton(onClick = {
                 if (listening) {
@@ -165,7 +171,7 @@ fun OfflineAssistantBar(
                 Icon(Icons.Default.Send, contentDescription = "Run offline command")
             }
         }
-        Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(status + if (speechEnabled) " · replies spoken by device TTS" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     if (showHistory) AlertDialog(
