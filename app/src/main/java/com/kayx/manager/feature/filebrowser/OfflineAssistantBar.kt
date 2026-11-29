@@ -181,7 +181,7 @@ fun OfflineAssistantBar(
         Text(status + if (speechEnabled) " · replies spoken by device TTS" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    if (showAiChat) OfflineAiChatDialog(initialPrompt = pendingAiPrompt, onDismiss = { showAiChat = false; pendingAiPrompt = "" })
+    if (showAiChat) OfflineAiChatDialog(initialPrompt = pendingAiPrompt, onCommand = onCommand, onDismiss = { showAiChat = false; pendingAiPrompt = "" })
 
     if (showHistory) AlertDialog(
         onDismissRequest = { showHistory = false },
