@@ -952,10 +952,20 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 failed.isEmpty() && effectivePolicy != Conflict.REPLACE &&
                 destinationLocation is StorageLocation.Local && keys.all { locationOf(it) is StorageLocation.Local }) {
                 withContext(Dispatchers.IO) {
-                    keys.zip(plannedUndoTargets).forEach { (key, target) ->
-                        val source = (locationOf(key) as StorageLocation.Local).directory
-                        if (cut) operationJournal?.recordMove(source, target)
-                        else runInterruptible { operationJournal?.recordCopy(target) }
+                    if (cut) {
+                        // Commit the whole move batch in one journal replacement. Recording
+                        // items individually could leave a partial undo history on I/O failure.
+                        val journal = operationJournal
+                        if (journal != null) {
+                            val moves = keys.zip(plannedUndoTargets).map { (key, target) ->
+                                (locationOf(key) as StorageLocation.Local).directory to target
+                            }
+                            runCatching { journal.recordMoves(moves) }
+                        }
+                    } else {
+                        keys.zip(plannedUndoTargets).forEach { (_, target) ->
+                            runInterruptible { operationJournal?.recordCopy(target) }
+                        }
                     }
                 }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
