@@ -86,6 +86,7 @@ fun SearchScreen(
     var showHidden by remember { mutableStateOf(false) }
     var includeFolders by remember { mutableStateOf(true) }
     var searchContents by remember { mutableStateOf(false) }
+    var semanticSearch by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(SettingsStore.searchMode) }
     var minSizeBytes by remember { mutableLongStateOf(0L) }
     var modifiedAfter by remember { mutableLongStateOf(0L) }
@@ -104,7 +105,7 @@ fun SearchScreen(
         saveList(context, RECENT_KEY, recent)
     }
 
-    LaunchedEffect(query, category, sort, showHidden, includeFolders, searchContents, mode, minSizeBytes, modifiedAfter) {
+    LaunchedEffect(query, category, sort, showHidden, includeFolders, searchContents, semanticSearch, mode, minSizeBytes, modifiedAfter) {
         if (query.isBlank()) {
             results = emptyList()
             scanned = 0
@@ -129,8 +130,11 @@ fun SearchScreen(
                     maxResults = 20_000
                 )
                 val found = withContext(Dispatchers.IO) {
-                    if (searchContents) engine.searchContents(request.copy(includeDirectories = false))
-                    else engine.search(request)
+                    when {
+                        semanticSearch -> engine.semanticSearch(request)
+                        searchContents -> engine.searchContents(request.copy(includeDirectories = false))
+                        else -> engine.search(request)
+                    }
                 }
                 results = found.items
                 scanned = found.scannedEntries
@@ -388,18 +392,19 @@ fun SearchScreen(
                 }
                 Box {
                     TextButton(onClick = { showFilter = true }) {
-                        Icon(Icons.Default.FilterList, null, tint = if (showHidden || !includeFolders || searchContents || minSizeBytes > 0L || modifiedAfter > 0L) Accent else TextMuted, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Default.FilterList, null, tint = if (showHidden || !includeFolders || searchContents || semanticSearch || minSizeBytes > 0L || modifiedAfter > 0L) Accent else TextMuted, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Filter", color = Fg)
                     }
                     DropdownMenu(showFilter, { showFilter = false }) {
                         DropdownMenuItem(text = { Text(if (showHidden) "Hide hidden files" else "Show hidden files") }, onClick = { showHidden = !showHidden; showFilter = false })
                         DropdownMenuItem(text = { Text(if (includeFolders) "Hide folders" else "Include folders") }, onClick = { includeFolders = !includeFolders; showFilter = false })
-                        DropdownMenuItem(text = { Text(if (searchContents) "Search file names" else "Search inside text files") }, onClick = { searchContents = !searchContents; showFilter = false })
+                        DropdownMenuItem(text = { Text(if (searchContents) "Search file names" else "Search inside text files") }, onClick = { searchContents = !searchContents; if (searchContents) semanticSearch = false; showFilter = false })
+                        DropdownMenuItem(text = { Text(if (semanticSearch) "Disable semantic search" else "Meaning-based offline search") }, onClick = { semanticSearch = !semanticSearch; if (semanticSearch) searchContents = false; showFilter = false })
                         DropdownMenuItem(text = { Text("Match: ${mode.label}") }, onClick = { mode = when (mode) { SearchMode.CONTAINS -> SearchMode.EXACT; SearchMode.EXACT -> SearchMode.REGEX; SearchMode.REGEX -> SearchMode.CONTAINS }; showFilter = false })
                         DropdownMenuItem(text = { Text(if (minSizeBytes == 0L) "Size: Any" else "Size: 100 MB+") }, onClick = { minSizeBytes = if (minSizeBytes == 0L) 100L * 1024 * 1024 else 0L; showFilter = false })
                         DropdownMenuItem(text = { Text(if (modifiedAfter == 0L) "Date: Any time" else "Date: Last 7 days") }, onClick = { modifiedAfter = if (modifiedAfter == 0L) System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000 else 0L; showFilter = false })
-                        DropdownMenuItem(text = { Text("Clear all filters") }, onClick = { showHidden = false; includeFolders = true; searchContents = false; mode = SearchMode.CONTAINS; minSizeBytes = 0L; modifiedAfter = 0L; showFilter = false })
+                        DropdownMenuItem(text = { Text("Clear all filters") }, onClick = { showHidden = false; includeFolders = true; searchContents = false; semanticSearch = false; mode = SearchMode.CONTAINS; minSizeBytes = 0L; modifiedAfter = 0L; showFilter = false })
                     }
                 }
             }
@@ -415,7 +420,7 @@ fun SearchScreen(
                             color = Fg,
                             style = MaterialTheme.typography.titleSmall
                         )
-                        Text("${String.format(Locale.getDefault(), "%,d", scanned)} items scanned", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(if (semanticSearch) "Offline vector ranking · filenames and folders only" else "${String.format(Locale.getDefault(), "%,d", scanned)} items scanned", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                     }
                     if (loading) CircularProgressIndicator(Modifier.size(23.dp), color = Accent, strokeWidth = 2.dp)
                     else Icon(Icons.Default.Bolt, null, tint = Accent, modifier = Modifier.size(22.dp))
