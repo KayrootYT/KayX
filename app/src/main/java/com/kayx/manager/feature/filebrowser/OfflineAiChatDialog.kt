@@ -211,7 +211,7 @@ internal fun OfflineAiChatDialog(
                 maxTokens = 384
             )
             val answer = result.text.trim().ifBlank { "I could not generate a reply. Please try a shorter question." }
-            val proposedCommand = Regex("(?im)^KAYX_COMMAND:\\s*(.+)$").find(answer)?.groupValues?.getOrNull(1)?.let(OfflineAssistantParser::parse)
+            val proposedCommand = parseOfflineAiActionSuggestion(answer)
             if (proposedCommand != null) {
                 pendingCommand = proposedCommand
                 messages.add(OfflineAiMessage("assistant", "I can prepare that KayX action. Tap Run suggested action below; KayX will still show its normal safety confirmation."))
