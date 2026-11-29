@@ -1045,7 +1045,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun undoLastOperation() {
         val journal = operationJournal ?: return notify("Undo is not ready")
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runInterruptible { journal.undo() } }
+            val result = withContext(Dispatchers.IO) { runInterruptible { journal.undo(appContext) } }
             repo.invalidateSearchCache()
             _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty(),
                 message = result.fold({ "Undid " + it.kind.name.lowercase() }, { it.message ?: "Undo failed" })) }
@@ -1071,12 +1071,18 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
+                val source = location
+                val destination = StorageLocation.Saf(location.treeUri,
+                    listOf(location.relativePath.substringBeforeLast('/', ""), n).filter { it.isNotBlank() }.joinToString("/"))
                 val result = withContext(Dispatchers.IO) {
-                    val doc = SafRepository.findByRelativePath(context, Uri.parse(location.treeUri), location.relativePath)
-                    doc?.let { SafRepository.rename(context, it.uri, n) }
+                    val doc = SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)
+                    val renamed = doc?.let { SafRepository.rename(context, it.uri, n) }
+                    if (renamed != null) runCatching { operationJournal?.recordSafRename(source, destination) }.isSuccess
+                    else false
                 }
-                if (result != null) clearSelection()
-                notify(if (result != null) "Renamed to $n" else "Rename failed")
+                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+                if (result) clearSelection()
+                notify(if (result) "Renamed to $n · undo available" else "Rename failed or undo record could not be saved")
                 reload()
             }
         }

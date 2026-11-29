@@ -1,5 +1,7 @@
 package com.kayx.manager.data.filesystem
 
+import android.content.Context
+import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -16,7 +18,7 @@ import java.util.Base64
 class FileOperationJournal(private val directory: File, private val maxEntries: Int = 50) {
     init { require(maxEntries in 1..MAX_READ_ENTRIES) { "Undo journal entry limit is out of range" } }
 
-    enum class Kind { MOVE, COPY, RENAME, BATCH_RENAME, TRASH, BATCH_TRASH }
+    enum class Kind { MOVE, COPY, RENAME, BATCH_RENAME, TRASH, BATCH_TRASH, SAF_RENAME }
     data class Entry(val kind: Kind, val source: String, val destination: String, val fingerprint: String)
 
     private val file = File(directory, "file-operations.undo")
@@ -42,6 +44,16 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
 
     @Synchronized fun recordRename(source: File, destination: File) =
         append(Entry(Kind.RENAME, source.absolutePath, destination.absolutePath, ""))
+
+    /** Record a SAF rename using tree-scoped stable keys; no filesystem paths are fabricated. */
+    @Synchronized fun recordSafRename(source: StorageLocation.Saf, destination: StorageLocation.Saf) {
+        require(source.treeUri == destination.treeUri) { "SAF rename must stay inside one granted tree" }
+        require(source.relativePath.substringBeforeLast('/', "") == destination.relativePath.substringBeforeLast('/', "")) {
+            "SAF rename must stay in the same parent folder"
+        }
+        require(source.relativePath != destination.relativePath)
+        append(Entry(Kind.SAF_RENAME, source.stableKey(), destination.stableKey(), ""))
+    }
 
     /** Persist a multi-rename as one journal commit; undo then restores items in reverse order. */
     @Synchronized fun recordRenames(renames: List<Pair<File, File>>) {
@@ -74,12 +86,14 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         return true
     }
 
-    @Synchronized fun undo(): Result<Entry> = runCatching {
+    @Synchronized fun undo(context: Context? = null): Result<Entry> = runCatching {
         val current = readEntries()
         val entry = current.lastOrNull() ?: error("Nothing to undo")
         val source = File(entry.source)
         val destination = File(entry.destination)
-        if (entry.kind == Kind.TRASH) {
+        if (entry.kind == Kind.SAF_RENAME) {
+            undoSafRename(requireNotNull(context) { "SAF undo requires Android context" }, entry)
+        } else if (entry.kind == Kind.TRASH) {
             RecycleBin.restoreById(entry.destination).getOrThrow()
         } else if (entry.kind == Kind.BATCH_TRASH) {
             decodeIds(entry.destination)
@@ -92,7 +106,7 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
             require(destination.isAbsolute && destination.exists()) { "The affected item no longer exists" }
         }
         when (entry.kind) {
-            Kind.TRASH -> Unit
+            Kind.SAF_RENAME, Kind.TRASH -> Unit
             Kind.BATCH_TRASH -> RecycleBin.restoreBatchByIds(decodeIds(entry.destination)).getOrThrow()
             Kind.BATCH_RENAME -> undoBatchRename(entry)
             Kind.MOVE, Kind.RENAME -> {
@@ -112,11 +126,35 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         entry
     }
 
+    private fun undoSafRename(context: Context, entry: Entry) {
+        val source = StorageLocation.fromStableKey(entry.source) as? StorageLocation.Saf
+            ?: error("Invalid SAF undo source")
+        val destination = StorageLocation.fromStableKey(entry.destination) as? StorageLocation.Saf
+            ?: error("Invalid SAF undo destination")
+        require(source.treeUri == destination.treeUri) { "The SAF tree changed" }
+        val sourceParent = source.relativePath.substringBeforeLast('/', "")
+        val destinationParent = destination.relativePath.substringBeforeLast('/', "")
+        require(sourceParent == destinationParent) { "SAF rename undo cannot cross folders" }
+        val tree = Uri.parse(source.treeUri)
+        require(SafRepository.hasWriteAccess(context, tree)) { "SAF write permission was revoked" }
+        val parent = SafRepository.findByRelativePath(context, tree, sourceParent)
+            ?.takeIf { it.isDirectory } ?: error("Original SAF folder is unavailable")
+        val originalName = source.relativePath.substringAfterLast('/')
+        val renamedName = destination.relativePath.substringAfterLast('/')
+        require(parent.findFile(originalName) == null) { "Original name already exists; refusing to overwrite it" }
+        val current = parent.findFile(renamedName) ?: error("Renamed SAF item no longer exists")
+        require(SafRepository.rename(context, current.uri, originalName) != null) {
+            "The SAF provider refused to restore the original name"
+        }
+    }
+
     private fun append(entry: Entry) {
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Undo journal operation cancelled")
         require(maxEntries > 0)
         require(entry.destination.isNotBlank())
         when (entry.kind) {
+            Kind.SAF_RENAME -> require(StorageLocation.fromStableKey(entry.source) is StorageLocation.Saf &&
+                StorageLocation.fromStableKey(entry.destination) is StorageLocation.Saf)
             Kind.BATCH_RENAME -> require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:"))
             Kind.BATCH_TRASH -> require(entry.source.isEmpty() && decodeIds(entry.destination).isNotEmpty())
             Kind.TRASH -> require(isSafeRecycleEntryId(entry.destination))
@@ -198,11 +236,12 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
 
     private fun isValidEntry(kind: Kind, source: String, destination: String): Boolean =
         destination.isNotBlank() &&
-            (kind == Kind.BATCH_RENAME && source.startsWith("b64:") && destination.startsWith("b64:") ||
+            (kind == Kind.SAF_RENAME && StorageLocation.fromStableKey(source) is StorageLocation.Saf && StorageLocation.fromStableKey(destination) is StorageLocation.Saf ||
+                kind == Kind.BATCH_RENAME && source.startsWith("b64:") && destination.startsWith("b64:") ||
                 kind == Kind.BATCH_TRASH && source.isEmpty() && runCatching { decodeIds(destination).isNotEmpty() }.getOrDefault(false) ||
                 kind == Kind.TRASH && isSafeRecycleEntryId(destination) ||
                 kind != Kind.TRASH && kind != Kind.BATCH_TRASH && kind != Kind.BATCH_RENAME && File(destination).isAbsolute) &&
-            (kind == Kind.COPY || kind == Kind.TRASH || kind == Kind.BATCH_TRASH || kind == Kind.BATCH_RENAME ||
+            (kind == Kind.COPY || kind == Kind.TRASH || kind == Kind.BATCH_TRASH || kind == Kind.BATCH_RENAME || kind == Kind.SAF_RENAME ||
                 source.isNotBlank() && File(source).isAbsolute)
 
     private fun encodePaths(paths: List<String>): String =
