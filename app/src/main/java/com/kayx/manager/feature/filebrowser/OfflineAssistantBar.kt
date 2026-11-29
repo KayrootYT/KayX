@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
@@ -59,11 +60,16 @@ fun OfflineAssistantBar(
     var speechEnabled by remember { mutableStateOf(historyPrefs.getBoolean("speech_enabled", false)) }
     var history by remember { mutableStateOf(historyPrefs.getString("history", "").orEmpty().lineSequence().filter { it.isNotBlank() }.take(20).toList()) }
     var showHistory by remember { mutableStateOf(false) }
+    var showAiChat by remember { mutableStateOf(false) }
+    var pendingAiPrompt by remember { mutableStateOf("") }
 
     fun submitCommand(raw: String) {
         val command = OfflineAssistantParser.parse(raw)
         if (command == null) {
-            status = "Command not understood. Type help for examples"
+            pendingAiPrompt = raw.trim()
+            showAiChat = true
+            status = "Opening on-device AI chat…"
+            text = ""
             return
         }
         onCommand(command)
@@ -152,6 +158,7 @@ fun OfflineAssistantBar(
                 Icon(if (speechEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff, contentDescription = if (speechEnabled) "Disable spoken replies" else "Enable spoken replies")
             }
             IconButton(onClick = { showHistory = true }) { Icon(Icons.Default.History, contentDescription = "Command history") }
+            IconButton(onClick = { pendingAiPrompt = ""; showAiChat = true }) { Icon(Icons.Default.SmartToy, contentDescription = "Open offline AI chat") }
             IconButton(onClick = {
                 if (listening) {
                     recognizer?.cancel()
@@ -173,6 +180,8 @@ fun OfflineAssistantBar(
         }
         Text(status + if (speechEnabled) " · replies spoken by device TTS" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+
+    if (showAiChat) OfflineAiChatDialog(initialPrompt = pendingAiPrompt, onDismiss = { showAiChat = false; pendingAiPrompt = "" })
 
     if (showHistory) AlertDialog(
         onDismissRequest = { showHistory = false },
