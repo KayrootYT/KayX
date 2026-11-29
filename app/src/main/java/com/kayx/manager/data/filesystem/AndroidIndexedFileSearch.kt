@@ -18,7 +18,6 @@ import kotlinx.coroutines.withContext
  */
 class AndroidIndexedFileSearch(private val context: Context) {
     private val fallback = FileSearchEngine()
-    private val semanticIndex = SemanticFileSearchIndex(File(context.filesDir, "semantic-file-vectors.bin"))
 
     suspend fun search(request: FileSearchRequest): FileSearchResult = withContext(Dispatchers.IO) {
         if (request.query.isBlank()) return@withContext FileSearchResult(emptyList(), 0, false)
@@ -56,17 +55,6 @@ class AndroidIndexedFileSearch(private val context: Context) {
 
     suspend fun searchContents(request: FileSearchRequest): FileSearchResult =
         fallback.searchContents(request)
-
-    /** Local metadata-only vector search. It never reads file bodies or contacts a network. */
-    suspend fun semanticSearch(request: FileSearchRequest): FileSearchResult = withContext(Dispatchers.IO) {
-        if (request.query.isBlank()) return@withContext FileSearchResult(emptyList(), 0, false)
-        val candidates = search(request.copy(
-            query = "*",
-            mode = SearchMode.CONTAINS,
-            maxResults = SemanticFileSearchIndex.MAX_CANDIDATES
-        ))
-        semanticIndex.rank(candidates.items, request.query, request.maxResults, candidates.scannedEntries, candidates.truncated)
-    }
 
     fun invalidate() = fallback.invalidate()
 

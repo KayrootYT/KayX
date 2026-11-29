@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.kayx.manager.data.archive.MultiExtract
+import com.kayx.manager.data.assistant.DeviceInsightRepository
 import com.kayx.manager.data.filesystem.ExternalOps
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
@@ -275,6 +276,38 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
 
     val executeAssistantCommand: (OfflineAssistantCommand) -> Unit = { command ->
                                 when (command) {
+                                    OfflineAssistantCommand.WakeUp -> vm.notify("Hello! KayX Jarvis is ready. Try: battery status, app usage, or app permissions.")
+                                    OfflineAssistantCommand.BatteryStatus -> {
+                                        val battery = DeviceInsightRepository(ctx).batterySnapshot()
+                                        vm.notify(battery?.let {
+                                            "Battery: " + (it.percent?.let { value -> "$value%" } ?: "Unavailable") + " · " + it.status +
+                                                (it.temperatureCelsius?.let { value -> " · " + "%.1f".format(value) + "°C" } ?: "")
+                                        } ?: "Battery information is unavailable on this device.")
+                                    }
+                                    OfflineAssistantCommand.AppUsageReport -> scope.launch {
+                                        val insights = DeviceInsightRepository(ctx)
+                                        if (!insights.hasUsageAccess()) {
+                                            vm.notify("Android Usage Access is required for app foreground usage. Opening system settings.")
+                                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                        } else {
+                                            val report = withContext(Dispatchers.IO) { insights.appUsageLast24Hours(8) }
+                                            vm.notify(
+                                                if (report.apps.isEmpty()) "No app usage data was returned for the last 24 hours."
+                                                else "App usage · last 24 hours\n" + report.apps.joinToString("\n") {
+                                                    it.label + ": " + (it.foregroundMillis / 3_600_000) + "h " + ((it.foregroundMillis / 60_000) % 60) + "m"
+                                                }
+                                            )
+                                        }
+                                    }
+                                    OfflineAssistantCommand.AppPermissionAudit -> scope.launch {
+                                        val rows = withContext(Dispatchers.IO) { DeviceInsightRepository(ctx).appPermissionAudit(8) }
+                                        vm.notify(
+                                            if (rows.isEmpty()) "No installed app declared the monitored sensitive permissions."
+                                            else "Permission review signals (not malware verdicts):\n" + rows.joinToString("\n") {
+                                                it.label + (if (it.systemApp) " · system" else "") + ": " + it.sensitivePermissions.joinToString(", ")
+                                            }
+                                        )
+                                    }
                                     OfflineAssistantCommand.Help -> vm.notify(OfflineAssistantParser.HELP_TEXT)
                                     is OfflineAssistantCommand.Search -> vm.setQuery(command.query)
                                     is OfflineAssistantCommand.SearchContent -> { if (!s.grep) vm.toggleGrep(); vm.setQuery(command.query) }

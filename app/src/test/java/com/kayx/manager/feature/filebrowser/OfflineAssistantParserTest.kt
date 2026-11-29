@@ -7,6 +7,20 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OfflineAssistantParserTest {
+    @Test fun recognizesHelloKayWakePhraseAndPrefixedCommands() {
+        assertEquals(OfflineAssistantCommand.WakeUp, OfflineAssistantParser.parse("Hello Kay"))
+        assertEquals(OfflineAssistantCommand.WakeUp, OfflineAssistantParser.parse("Hey Kaye!"))
+        assertEquals(OfflineAssistantCommand.BatteryStatus, OfflineAssistantParser.parse("Hello Kay, battery status"))
+        assertEquals(OfflineAssistantCommand.AppUsageReport, OfflineAssistantParser.parse("Hello Kay app usage"))
+        assertEquals(OfflineAssistantCommand.AppPermissionAudit, OfflineAssistantParser.parse("Hello Kay, suspicious apps"))
+    }
+
+    @Test fun parsesDeviceInsightCommands() {
+        assertEquals(OfflineAssistantCommand.BatteryStatus, OfflineAssistantParser.parse("battery kitni hai"))
+        assertEquals(OfflineAssistantCommand.AppUsageReport, OfflineAssistantParser.parse("app usage report"))
+        assertEquals(OfflineAssistantCommand.AppPermissionAudit, OfflineAssistantParser.parse("app risk scan"))
+    }
+
     @Test fun parsesSearchAndNavigationCommands() {
         assertEquals(OfflineAssistantCommand.Search("family photos"), OfflineAssistantParser.parse("Search family photos"))
         assertEquals(OfflineAssistantCommand.OpenFolder("Download"), OfflineAssistantParser.parse("open folder Download"))

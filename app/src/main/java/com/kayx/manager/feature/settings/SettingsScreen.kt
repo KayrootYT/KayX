@@ -44,7 +44,6 @@ private val Orange = Color(0xFFFF9500)
 private val Red = Color(0xFFFF3B30)
 private val Gray = Color(0xFF8E8E93)
 private val Purple = Color(0xFFAF52DE)
-private val Indigo = Color(0xFF5856D6)
 private val Teal = Color(0xFF30B0C7)
 
 @Composable
@@ -71,8 +70,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
     }
     var showLicenses by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    var showAiSettings by remember { mutableStateOf(false) }
-    var showAiDocuments by remember { mutableStateOf(false) }
     val appInfo = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() }
     val versionName = appInfo?.versionName ?: "—"
     val versionCode = appInfo?.versionCode?.toString() ?: "—"
@@ -284,15 +281,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 }
             }
 
-            // ---------------- Optional AI ----------------
-            IosSection("AI assistant", "Connect an OpenAI-compatible HTTPS endpoint. AI is disabled by default; local file management never depends on it.") {
-                IosRow("AI provider settings", icon = Icons.Default.AutoAwesome, iconBg = Purple, chevron = true,
-                    subtitle = "Configure endpoint, model and encrypted API key", onClick = { showAiSettings = true })
-                IosDivider(58.dp)
-                IosRow("Local document intelligence", icon = Icons.Default.Description, iconBg = Indigo, chevron = true,
-                    subtitle = "Choose text files and search their contents on-device", onClick = { showAiDocuments = true })
-            }
-
             // ---------------- About ----------------
             IosSection("About", "Beyond File Management.") {
                 IosRow("KayX", icon = Icons.Default.FolderCopy, iconBg = Blue, subtitle = "App version $versionName · Build $versionCode")
@@ -314,8 +302,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
         }
     }
 
-    if (showAiSettings) AiSettingsDialog { showAiSettings = false }
-    if (showAiDocuments) AiDocumentDialog { showAiDocuments = false }
 
     if (showLicenses) AlertDialog(
         onDismissRequest = { showLicenses = false },
