@@ -126,9 +126,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             IosSection("File manager", "Defaults apply when you open the browser. You can still change them from the ⋮ menu.") {
                 IosSwitchRow("Show hidden files", SettingsStore.showHidden, SettingsStore::updateShowHidden, Icons.Default.VisibilityOff, Gray)
                 IosDivider(58.dp)
-                IosSwitchRow("Dual pane by default", SettingsStore.dualPane, SettingsStore::updateDualPane, Icons.Default.ViewColumn, Indigo)
+                IosSwitchRow("Dual pane by default", SettingsStore.dualPane, SettingsStore::updateDualPane, Icons.Default.ViewColumn, Blue)
                 IosDivider(58.dp)
-                IosSwitchRow("Dual pane: swipe tabs (full screen)", SettingsStore.dualTabs, SettingsStore::updateDualTabs, Icons.Default.ViewColumn, Indigo)
+                IosSwitchRow("Dual pane: swipe tabs (full screen)", SettingsStore.dualTabs, SettingsStore::updateDualTabs, Icons.Default.ViewColumn, Blue)
                 IosDivider(58.dp)
                 IosSwitchRow("Confirm before delete", SettingsStore.confirmDelete, SettingsStore::updateConfirmDelete, Icons.Default.Delete, Red)
                 IosDivider(58.dp)
@@ -166,7 +166,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                     IosStepper(SettingsStore.editorFontSize, SettingsStore::updateEditorFontSize, 10..24)
                 }
                 IosDivider(58.dp)
-                IosSwitchRow("Syntax highlighting", SettingsStore.syntaxHighlight, SettingsStore::updateSyntaxHighlight, Icons.Default.Code, Indigo, subtitle = "XML, HTML, JSON, Smali, code (files up to 200 KB)")
+                IosSwitchRow("Syntax highlighting", SettingsStore.syntaxHighlight, SettingsStore::updateSyntaxHighlight, Icons.Default.Code, Blue, subtitle = "XML, HTML, JSON, Smali, code (files up to 200 KB)")
                 IosDivider(58.dp)
                 IosSwitchRow("Create .bak on save", SettingsStore.editorBackup, SettingsStore::updateEditorBackup, Icons.Default.Save, Green)
             }

@@ -66,7 +66,7 @@ object OfflineAssistantParser {
         val rawInput = raw.trim().replace(Regex("\\s+"), " ")
         if (rawInput.isEmpty() || rawInput.length > 512) return null
         val input = rawInput.replace(Regex("(?i)^(?:hello|hey|hi)\\s+(?:kay|kaye|kai)[,!.?\\s]*"), "").trim()
-        if (input.isEmpty()) return if (rawInput.matches(Regex("(?i)^(?:hello|hey|hi)\\s+(?:kay|kaye|kai)[!.?]*$"))) WakeUp else null
+        if (input.isEmpty()) return if (rawInput.matches(Regex("(?i)^(?:hello|hey|hi)\\s+(?:kay|kaye|kai)[!.?]*$"))) OfflineAssistantCommand.WakeUp else null
         val value = input.lowercase(Locale.ROOT)
         fun tail(vararg prefixes: String): String? {
             val prefix = prefixes.firstOrNull { value.startsWith("$it ") } ?: return null
