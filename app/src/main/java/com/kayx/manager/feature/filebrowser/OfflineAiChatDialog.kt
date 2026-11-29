@@ -181,7 +181,7 @@ internal fun OfflineAiChatDialog(
         }
         engineRef = engine
         tts = engine
-        onDispose { engine.stop(); engine.shutdown(); tts = null }
+        onDispose { engineRef = null; engine.stop(); engine.shutdown(); tts = null }
     }
 
     DisposableEffect(Unit) {
@@ -196,6 +196,7 @@ internal fun OfflineAiChatDialog(
             status = "Import a GGUF model first. No AI model is bundled in the APK."
             return
         }
+        pendingCommand = null
         messages.add(OfflineAiMessage("user", prompt))
         input = ""
         busy = true
