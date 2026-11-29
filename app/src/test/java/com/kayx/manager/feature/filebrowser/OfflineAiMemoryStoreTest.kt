@@ -11,6 +11,14 @@ class OfflineAiMemoryStoreTest {
         assertEquals("मुझे छोटे जवाब पसंद हैं", extractExplicitKayXMemoryRequest("याद रखना कि मुझे छोटे जवाब पसंद हैं"))
     }
 
+    @Test fun extractsOnlineSearchOnlyWhenExplicitlyRequested() {
+        assertEquals("latest Android updates", extractExplicitOnlineSearchQuery("Google search for latest Android updates"))
+        assertEquals("weather in Meerut", extractExplicitOnlineSearchQuery("google par search karo weather in Meerut"))
+        assertEquals("Qwen3 1.7B GGUF", extractExplicitOnlineSearchQuery("search online Qwen3 1.7B GGUF"))
+        assertNull(extractExplicitOnlineSearchQuery("what is the latest Android version"))
+        assertNull(extractExplicitOnlineSearchQuery("search online"))
+    }
+
     @Test fun ignoresOrdinaryChatAndUnsafeOversizedMemoryRequests() {
         assertNull(extractExplicitKayXMemoryRequest("I prefer Hindi replies"))
         assertNull(extractExplicitKayXMemoryRequest("remember"))
