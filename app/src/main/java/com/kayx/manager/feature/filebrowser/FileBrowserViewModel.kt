@@ -1109,7 +1109,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { repo.rename(source, n) }
                     val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
-                        runCatching { operationJournal?.recordRename(source, destination) }.isSuccess
+                        runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordRename(source, destination) }.isSuccess
                     }
                     _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
                         message = result.fold(
@@ -1132,7 +1132,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     doc?.let { SafRepository.rename(context, it.uri, n) }
                 }
                 val undoRecorded = renamed != null && withContext(Dispatchers.IO) {
-                    runCatching { operationJournal?.recordSafRename(source, destination) }.isSuccess
+                    runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordSafRename(source, destination) }.isSuccess
                 }
                 _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
                 if (renamed != null) {
