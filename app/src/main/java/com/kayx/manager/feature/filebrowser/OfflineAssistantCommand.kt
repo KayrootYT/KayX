@@ -75,7 +75,7 @@ object OfflineAssistantParser {
 
         return when {
             value in setOf("help", "commands", "madad", "sahayata") -> OfflineAssistantCommand.Help
-            value in setOf("battery", "battery status", "battery info", "battery level", "battery percentage", "show battery", "battery kitni hai", "battery kitna hai", "बैटरी", "बैटरी जानकारी", "बैटरी कितनी है", "बैटरी कितनी बची है") -> OfflineAssistantCommand.BatteryStatus
+            value in setOf("battery", "battery status", "battery info", "battery level", "battery percentage", "show battery", "battery kitni hai", "battery kitna hai", "battery kitni bachi hai", "battery kitna bacha hai", "battery kitna bacha hai abhi", "बैटरी", "बैटरी जानकारी", "बैटरी कितनी है", "बैटरी कितनी बची है") -> OfflineAssistantCommand.BatteryStatus
             value in setOf("app usage", "app usage report", "which apps are running", "which apps use most", "most used apps", "apps most used", "show app usage", "running apps", "apps running", "kaun si app zyada use ho rahi", "kaun si apps zyada use hui", "sabse zyada kaunsi app use hui", "कौन सी ऐप ज्यादा चल रही है", "सबसे ज्यादा कौन सा ऐप इस्तेमाल हुआ", "कौन सी ऐप सबसे ज्यादा इस्तेमाल हुई") -> OfflineAssistantCommand.AppUsageReport
             value in setOf("app permissions", "suspicious apps", "scan suspicious apps", "app risk scan", "suspicious app check", "check app permissions", "apps with sensitive permissions", "कौन सी ऐप को ज्यादा permission है", "संदिग्ध ऐप जांच", "ऐप परमिशन जांच") -> OfflineAssistantCommand.AppPermissionAudit
             value in setOf("back", "go back", "piche jao", "peeche jao", "वापस जाओ") -> OfflineAssistantCommand.GoBack
