@@ -1138,15 +1138,20 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         }
                     }
                     require(extras.isNotEmpty()) { "No recoverable local duplicate copies are available to recycle" }
+                    require(extras.size <= 500) { "Recycle at most 500 duplicate copies per undoable batch" }
                     RecycleBin.trashWithEntries(extras).getOrThrow()
                 }
             }
-            if (result.isSuccess) withContext(Dispatchers.IO) {
-                result.getOrThrow().forEach { operationJournal?.recordTrash(it.id) }
-            }
+            val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
+                runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
+            } else false
             _s.update { it.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = result.fold({ "Moved ${it.size} verified duplicate copy/copies to Recycle Bin" }, { it.message ?: "Duplicate cleanup failed" })
+                message = result.fold(
+                    { if (undoSaved) "Moved ${it.size} verified duplicate copy/copies to Recycle Bin · batch undo available"
+                      else "Moved ${it.size} verified duplicate copy/copies to Recycle Bin · undo record could not be saved; restore from Recycle Bin" },
+                    { it.message ?: "Duplicate cleanup failed" }
+                )
             ) }
             if (result.isSuccess) FileOperationSounds.play(context, FileActionSound.DELETE)
             repo.invalidateSearchCache()
@@ -1159,14 +1164,19 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         if (keys.all { locationOf(it) is StorageLocation.Local }) {
             val files = keys.map { (locationOf(it) as StorageLocation.Local).directory }
             if (SettingsStore.useRecycleBin) {
+                if (files.size > 500) { notify("Trash at most 500 items per undoable batch"); return }
                 val pane = _s.value.activeIdx
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { runInterruptible { RecycleBin.trashWithEntries(files) } }
-                    if (result.isSuccess) withContext(Dispatchers.IO) {
-                        result.getOrThrow().forEach { operationJournal?.recordTrash(it.id) }
-                    }
+                    val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
+                        runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
+                    } else false
                     _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                        message = result.fold({ "Moved ${it.size} to recycle bin" }, { it.message ?: "Recycle-bin operation failed" })) }
+                        message = result.fold(
+                            { if (undoSaved) "Moved ${it.size} to recycle bin · batch undo available"
+                              else "Moved ${it.size} to recycle bin · undo record could not be saved; restore from Recycle Bin" },
+                            { it.message ?: "Recycle-bin operation failed" }
+                        )) }
                     if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.DELETE)
                     repo.invalidateSearchCache()
                     clearPaneSelection(pane)

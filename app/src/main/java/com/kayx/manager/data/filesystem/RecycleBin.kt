@@ -140,6 +140,51 @@ object RecycleBin {
         return restore(entry)
     }
 
+    /**
+     * Restore a trash batch as one transaction. All destinations are reserved first, payloads
+     * are moved with same-volume renames, and both payloads and index are rolled back on failure.
+     */
+    @Synchronized
+    fun restoreBatchByIds(ids: List<String>): Result<List<File>> = runCatching {
+        require(ids.isNotEmpty() && ids.size <= 500 && ids.distinct().size == ids.size)
+        require(ids.all(::isSafeRecycleEntryId)) { "Invalid recycle-bin batch" }
+        val indexed = list().associateBy { it.id }
+        val entries = ids.map { id -> indexed[id] ?: error("Recycle-bin item no longer exists: $id") }
+        val bin = dir()
+        val reserved = linkedSetOf<String>()
+        val targets = entries.map { entry ->
+            require(isSafeRecycleOriginal(entry.original, Environment.getExternalStorageDirectory(), bin)) {
+                "Original path is outside shared storage"
+            }
+            val original = File(entry.original)
+            val parent = original.parentFile ?: error("Original folder is unavailable")
+            require(parent.isDirectory || parent.mkdirs()) { "Cannot recreate original folder: ${parent.path}" }
+            val target = if (original.exists()) FileOps.uniqueName(parent, original.name, reserved) else original
+            require(reserved.add(target.absolutePath)) { "Duplicate restore destination" }
+            target
+        }
+        val moved = mutableListOf<Pair<File, File>>()
+        try {
+            entries.zip(targets).forEach { (entry, target) ->
+                val payload = payload(entry.id)
+                require(payload.exists()) { "Recycle-bin payload is missing: ${entry.name}" }
+                require(payload.renameTo(target)) { "Could not restore ${entry.name}; filesystem does not support atomic rename" }
+                moved += target to payload
+            }
+            writeIndex(rawEntries().filterNot { it.first in ids })
+            targets
+        } catch (failure: Throwable) {
+            moved.asReversed().forEach { (target, payload) ->
+                if (target.exists() && !payload.exists()) {
+                    if (!target.renameTo(payload)) failure.addSuppressed(
+                        IllegalStateException("Rollback could not return ${target.name} to the recycle bin")
+                    )
+                }
+            }
+            throw failure
+        }
+    }
+
     @Synchronized
     fun restore(e: Entry): Result<File> = runCatching {
         val src = payload(e.id)

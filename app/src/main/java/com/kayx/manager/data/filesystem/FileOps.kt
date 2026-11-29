@@ -348,7 +348,7 @@ object FileOps {
                 "Invalid duplicate source: ${source.name}"
             }
             val destination = uniqueName(source.parentFile ?: source, source.name)
-            copyAny(source, destination)
+            copyClean(source, destination, TransferControl())
             source to destination
         }
     }

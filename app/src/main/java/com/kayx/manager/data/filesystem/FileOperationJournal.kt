@@ -16,7 +16,7 @@ import java.util.Base64
 class FileOperationJournal(private val directory: File, private val maxEntries: Int = 50) {
     init { require(maxEntries in 1..MAX_READ_ENTRIES) { "Undo journal entry limit is out of range" } }
 
-    enum class Kind { MOVE, COPY, RENAME, BATCH_RENAME, TRASH }
+    enum class Kind { MOVE, COPY, RENAME, BATCH_RENAME, TRASH, BATCH_TRASH }
     data class Entry(val kind: Kind, val source: String, val destination: String, val fingerprint: String)
 
     private val file = File(directory, "file-operations.undo")
@@ -57,9 +57,15 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         append(Entry(Kind.BATCH_RENAME, sources, destinations, ""))
     }
 
-    @Synchronized fun recordTrash(recycleEntryId: String) {
-        require(isSafeRecycleEntryId(recycleEntryId))
-        append(Entry(Kind.TRASH, "", recycleEntryId, ""))
+    @Synchronized fun recordTrash(recycleEntryId: String) = recordTrashes(listOf(recycleEntryId))
+
+    /** Persist a whole recycle operation as one undo step and one durable journal replacement. */
+    @Synchronized fun recordTrashes(recycleEntryIds: List<String>) {
+        require(recycleEntryIds.isNotEmpty()) { "Trash journal batch is empty" }
+        require(recycleEntryIds.size <= MAX_TRASH_BATCH) { "Trash batch exceeds the safe undo limit" }
+        require(recycleEntryIds.distinct().size == recycleEntryIds.size &&
+            recycleEntryIds.all(::isSafeRecycleEntryId)) { "Invalid recycle-bin batch" }
+        append(Entry(Kind.BATCH_TRASH, "", encodeIds(recycleEntryIds), ""))
     }
 
     @Synchronized fun recordCopy(destination: File): Boolean {
@@ -75,6 +81,8 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         val destination = File(entry.destination)
         if (entry.kind == Kind.TRASH) {
             RecycleBin.restoreById(entry.destination).getOrThrow()
+        } else if (entry.kind == Kind.BATCH_TRASH) {
+            decodeIds(entry.destination)
         } else if (entry.kind == Kind.BATCH_RENAME) {
             // The batch handler validates all source and destination paths together.
             require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:")) {
@@ -85,6 +93,7 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         }
         when (entry.kind) {
             Kind.TRASH -> Unit
+            Kind.BATCH_TRASH -> RecycleBin.restoreBatchByIds(decodeIds(entry.destination)).getOrThrow()
             Kind.BATCH_RENAME -> undoBatchRename(entry)
             Kind.MOVE, Kind.RENAME -> {
                 require(source.isAbsolute && !source.exists()) { "Original location is no longer available" }
@@ -107,11 +116,14 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Undo journal operation cancelled")
         require(maxEntries > 0)
         require(entry.destination.isNotBlank())
-        if (entry.kind == Kind.BATCH_RENAME) {
-            require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:"))
-        } else {
-            if (entry.kind != Kind.TRASH) require(File(entry.destination).isAbsolute)
-            if (entry.kind != Kind.COPY && entry.kind != Kind.TRASH) require(entry.source.isNotBlank() && File(entry.source).isAbsolute)
+        when (entry.kind) {
+            Kind.BATCH_RENAME -> require(entry.source.startsWith("b64:") && entry.destination.startsWith("b64:"))
+            Kind.BATCH_TRASH -> require(entry.source.isEmpty() && decodeIds(entry.destination).isNotEmpty())
+            Kind.TRASH -> require(isSafeRecycleEntryId(entry.destination))
+            else -> {
+                require(File(entry.destination).isAbsolute)
+                if (entry.kind != Kind.COPY) require(entry.source.isNotBlank() && File(entry.source).isAbsolute)
+            }
         }
         writeEntries((readEntries() + entry).takeLast(maxEntries))
     }
@@ -187,15 +199,32 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
     private fun isValidEntry(kind: Kind, source: String, destination: String): Boolean =
         destination.isNotBlank() &&
             (kind == Kind.BATCH_RENAME && source.startsWith("b64:") && destination.startsWith("b64:") ||
+                kind == Kind.BATCH_TRASH && source.isEmpty() && runCatching { decodeIds(destination).isNotEmpty() }.getOrDefault(false) ||
                 kind == Kind.TRASH && isSafeRecycleEntryId(destination) ||
-                kind != Kind.TRASH && kind != Kind.BATCH_RENAME && File(destination).isAbsolute) &&
-            (kind == Kind.COPY || kind == Kind.TRASH || kind == Kind.BATCH_RENAME ||
+                kind != Kind.TRASH && kind != Kind.BATCH_TRASH && kind != Kind.BATCH_RENAME && File(destination).isAbsolute) &&
+            (kind == Kind.COPY || kind == Kind.TRASH || kind == Kind.BATCH_TRASH || kind == Kind.BATCH_RENAME ||
                 source.isNotBlank() && File(source).isAbsolute)
 
     private fun encodePaths(paths: List<String>): String =
         "b64:" + paths.joinToString(".") {
             Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
         }
+
+    private fun encodeIds(ids: List<String>): String =
+        "b64:" + ids.joinToString(".") {
+            Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
+        }
+
+    private fun decodeIds(value: String): List<String> {
+        require(value.startsWith("b64:")) { "Invalid batch trash journal data" }
+        val payload = value.removePrefix("b64:")
+        require(payload.isNotEmpty()) { "Empty batch trash journal data" }
+        return payload.split(".").map {
+            String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8).also { id ->
+                require(isSafeRecycleEntryId(id)) { "Invalid recycle-bin entry in batch" }
+            }
+        }.also { require(it.size <= MAX_TRASH_BATCH && it.distinct().size == it.size) }
+    }
 
     private fun decodePaths(value: String): List<String> {
         require(value.startsWith("b64:")) { "Invalid batch rename journal data" }
@@ -353,6 +382,7 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         const val MAGIC = 0x4B58554A // KXUJ
         const val VERSION = 1
         const val MAX_READ_ENTRIES = 10_000
+        const val MAX_TRASH_BATCH = 500
         const val MAX_JOURNAL_BYTES = 16L * 1024 * 1024
     }
 }

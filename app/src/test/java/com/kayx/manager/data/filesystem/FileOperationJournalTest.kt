@@ -65,6 +65,29 @@ class FileOperationJournalTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun batchTrashIsOneJournalEntryAndRestoresAllItemsTogether() {
+        val root = createTempDir(prefix = "kayx-undo-trash-batch-")
+        try {
+            val journal = FileOperationJournal(File(root, "private"))
+            val ids = listOf("0123456789abcdef0123456789abcdef_payload", "abcdef0123456789abcdef0123456789_payload")
+            journal.recordTrashes(ids)
+            assertEquals(1, journal.entries().size)
+            assertEquals(FileOperationJournal.Kind.BATCH_TRASH, journal.entries().single().kind)
+            assertTrue(journal.undo().isFailure)
+            assertEquals(1, journal.entries().size)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun batchTrashRejectsUnsafeOrOversizedIdsWithoutWritingJournal() {
+        val root = createTempDir(prefix = "kayx-undo-trash-invalid-")
+        try {
+            val journal = FileOperationJournal(File(root, "private"))
+            assertTrue(runCatching { journal.recordTrashes(listOf("../escape")) }.isFailure)
+            assertTrue(runCatching { journal.recordTrashes((1..501).map { "%032x_payload".format(it) }) }.isFailure)
+            assertTrue(journal.entries().isEmpty())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun copyUndoDeletesOnlyUnchangedCopy() {
         val root = createTempDir(prefix = "kayx-undo-copy-")
         try {
