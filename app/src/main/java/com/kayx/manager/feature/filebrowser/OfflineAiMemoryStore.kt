@@ -15,7 +15,7 @@ internal class OfflineAiMemoryStore(context: Context) {
     fun readAll(): List<String> = preferences.getString(KEY_ITEMS, null)
         .orEmpty()
         .split(ITEM_SEPARATOR)
-        .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
+        .mapNotNull { it.trim().takeIf { it.isNotEmpty() } }
         .takeLast(MAX_ITEMS)
 
     fun remember(raw: String): Boolean {
@@ -31,13 +31,13 @@ internal class OfflineAiMemoryStore(context: Context) {
         preferences.edit().remove(KEY_ITEMS).apply()
     }
 
-    fun promptContext(): String = readAll().takeIf(List<String>::isNotEmpty)
-        ?.joinToString("\\n") { "- $it" }
+    fun promptContext(): String = readAll().takeIf { it.isNotEmpty() }
+        ?.joinToString("\n") { "- $it" }
         .orEmpty()
 
     private companion object {
         const val KEY_ITEMS = "explicit_memories"
-        const val ITEM_SEPARATOR = "\\n"
+        const val ITEM_SEPARATOR = "\u001E"
         const val MAX_ITEMS = 24
         const val MAX_ITEM_CHARS = 300
     }
