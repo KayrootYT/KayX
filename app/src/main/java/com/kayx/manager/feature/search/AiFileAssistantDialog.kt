@@ -82,11 +82,15 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileIt
                     Switch(checked = allowRead, onCheckedChange = { allowRead = it }, enabled = !busy)
                 }
                 response?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                resultEntries.forEach { item ->
-                    TextButton(onClick = {
-                        if (item.isDir) onOpenDirectory(item.path) else onOpenFile(item)
-                        onDismiss()
-                    }, enabled = !busy) { Text(if (item.isDir) "Folder: ${item.name}" else "File: ${item.name}") }
+                Column {
+                    for (item in resultEntries.take(20)) {
+                        TextButton(onClick = {
+                            if (item.isDir) onOpenDirectory(item.path) else onOpenFile(item)
+                            onDismiss()
+                        }, enabled = !busy) {
+                            Text(if (item.isDir) "Folder: ${item.name}" else "File: ${item.name}")
+                        }
+                    }
                 }
                 if (error && response == null) Text("Request could not be completed.", color = MaterialTheme.colorScheme.error)
             }
@@ -132,9 +136,7 @@ fun AiFileAssistantDialog(root: File, onDismiss: () -> Unit, onOpenFile: (FileIt
                                     val report = AiAgentOrchestrator(toolRegistry).execute(
                                         AiAgentPlan("file-assistant-${System.currentTimeMillis()}", result.calls)
                                     )
-                                    response = report.steps.joinToString("
-
-") { step ->
+                                    response = report.steps.joinToString("\n\n") { step ->
                                         "${step.toolName}: " + when (val toolResult = step.result) {
                                             is com.kayx.manager.data.ai.AiToolResult.Success -> toolResult.value
                                             is com.kayx.manager.data.ai.AiToolResult.Rejected -> "Rejected: ${toolResult.reason}"
