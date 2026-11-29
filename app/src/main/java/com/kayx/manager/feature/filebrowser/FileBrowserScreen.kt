@@ -188,11 +188,15 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         }
     }
     DisposableEffect(ctx) {
-        val engine = TextToSpeech(ctx.applicationContext) { result ->
-            jarvisTtsReady = result == TextToSpeech.SUCCESS
-            if (result == TextToSpeech.SUCCESS) {
-                jarvisTts?.setLanguage(java.util.Locale.getDefault())
-            }
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(ctx.applicationContext) { result ->
+            val languageReady = if (result == TextToSpeech.SUCCESS) {
+                val languageResult = runCatching {
+                    engine.setLanguage(java.util.Locale.getDefault())
+                }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                languageResult >= TextToSpeech.LANG_AVAILABLE
+            } else false
+            jarvisTtsReady = languageReady
         }
         jarvisTts = engine
         onDispose {
@@ -201,12 +205,17 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             jarvisTtsReady = false
         }
     }
+    LaunchedEffect(assistantMode, jarvisTts) {
+        if (!assistantMode) runCatching { jarvisTts?.stop() }
+    }
     LaunchedEffect(s.message, assistantMode, jarvisTtsReady) {
         val message = s.message
         val speechEnabled = ctx.getSharedPreferences("kayx_offline_assistant", android.content.Context.MODE_PRIVATE)
             .getBoolean("speech_enabled", false)
         if (assistantMode && speechEnabled && jarvisTtsReady && !message.isNullOrBlank()) {
-            jarvisTts?.speak(message.take(1200), TextToSpeech.QUEUE_FLUSH, null, "kayx-jarvis-reply")
+            runCatching {
+                jarvisTts?.speak(message.take(1200), TextToSpeech.QUEUE_FLUSH, null, "kayx-jarvis-reply")
+            }
         }
     }
     LaunchedEffect(ctx) { vm.attachSearchContext(ctx.applicationContext) }
