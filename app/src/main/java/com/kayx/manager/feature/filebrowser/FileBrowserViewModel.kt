@@ -164,7 +164,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         appContext = context.applicationContext
         operationJournal = FileOperationJournal(context.applicationContext.filesDir)
         transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
-        val interrupted = transferRecoveryStore?.markInterrupted()
+        // Re-attaching a context during a live ViewModel transfer (for example after a
+        // configuration change) must not relabel that active operation as interrupted.
+        val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
+            transferRecoveryStore?.markInterrupted()
+        } else null
         _s.update {
             it.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
@@ -1008,7 +1012,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             OfflineTransferRecoveryStore.State.INTERRUPTED -> "Interrupted"
             OfflineTransferRecoveryStore.State.NEEDS_REVIEW -> "Needs review"
         }
-        return state + " " + mode + " · " + record.completedItems + "/" + record.totalItems + " item(s) reported complete\n" +
+        return state + " " + mode + " · " + record.processedItems + "/" + record.totalItems + " item(s) processed before interruption\n" +
             "Destination: " + record.destination + "\nSources: " + record.sources.take(5).joinToString() +
             (if (record.sources.size > 5) " and " + (record.sources.size - 5) + " more" else "") +
             "\nNo automatic retry is offered. Inspect source and destination before starting another transfer."
