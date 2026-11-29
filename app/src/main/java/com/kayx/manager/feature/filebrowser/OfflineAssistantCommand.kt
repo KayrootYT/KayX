@@ -60,7 +60,7 @@ sealed interface OfflineAssistantCommand {
 }
 
 object OfflineAssistantParser {
-    const val HELP_TEXT = "Try: open recycle bin, open tags, open private space, open network storage, tag selected, inspect apk app.apk, browse archive backup.zip, plus: search photos, search content invoice, open folder Download, open report.pdf, go back, go up, show hidden, sort by size, select all, select report.pdf, copy, cut, paste, new folder Work, new file notes.txt, rename selected to notes-old.txt, delete selected, zip selected, share selected, extract archive.zip, undo, storage info, scan storage, show last scan, transfer status, acknowledge transfer recovery, resume scan, find large files, find old files, find duplicates, find images, find videos, find audio, find documents, find apks, folder size Download, organize images to /storage/emulated/0/Pictures, move images to /storage/emulated/0/Pictures, or organize images to here (current folder), cancel scan."
+    const val HELP_TEXT = "KayX Jarvis (offline): battery status, app usage (last 24h; Usage Access required), app permissions, storage info, scan storage, search photos, search content invoice, open folder Download, open report.pdf, go back, go up, show hidden, sort by size, select all, copy, cut, paste, new folder Work, rename selected to notes-old.txt, delete selected, undo, find large files, find old files, find duplicates, find images/videos/audio/documents/apks. Hindi: battery kitni hai, kaun si apps zyada use hui, storage kitni khali hai, badi files dhundo."
 
     fun parse(raw: String): OfflineAssistantCommand? {
         val rawInput = raw.trim().replace(Regex("\\s+"), " ")
@@ -75,9 +75,9 @@ object OfflineAssistantParser {
 
         return when {
             value in setOf("help", "commands", "madad", "sahayata") -> OfflineAssistantCommand.Help
-            value in setOf("battery", "battery status", "battery info", "battery kitni hai", "बैटरी", "बैटरी जानकारी") -> OfflineAssistantCommand.BatteryStatus
-            value in setOf("app usage", "app usage report", "which apps are running", "which apps use most", "kaun si app zyada use ho rahi", "कौन सी ऐप ज्यादा चल रही है") -> OfflineAssistantCommand.AppUsageReport
-            value in setOf("app permissions", "suspicious apps", "scan suspicious apps", "app risk scan", "suspicious app check", "संदिग्ध ऐप जांच") -> OfflineAssistantCommand.AppPermissionAudit
+            value in setOf("battery", "battery status", "battery info", "battery level", "battery percentage", "show battery", "battery kitni hai", "battery kitna hai", "बैटरी", "बैटरी जानकारी", "बैटरी कितनी है", "बैटरी कितनी बची है") -> OfflineAssistantCommand.BatteryStatus
+            value in setOf("app usage", "app usage report", "which apps are running", "which apps use most", "most used apps", "apps most used", "show app usage", "running apps", "apps running", "kaun si app zyada use ho rahi", "kaun si apps zyada use hui", "sabse zyada kaunsi app use hui", "कौन सी ऐप ज्यादा चल रही है", "सबसे ज्यादा कौन सा ऐप इस्तेमाल हुआ", "कौन सी ऐप सबसे ज्यादा इस्तेमाल हुई") -> OfflineAssistantCommand.AppUsageReport
+            value in setOf("app permissions", "suspicious apps", "scan suspicious apps", "app risk scan", "suspicious app check", "check app permissions", "apps with sensitive permissions", "कौन सी ऐप को ज्यादा permission है", "संदिग्ध ऐप जांच", "ऐप परमिशन जांच") -> OfflineAssistantCommand.AppPermissionAudit
             value in setOf("back", "go back", "piche jao", "peeche jao", "वापस जाओ") -> OfflineAssistantCommand.GoBack
             value in setOf("up", "go up", "parent folder", "upar jao", "ek folder upar", "ऊपर जाओ") -> OfflineAssistantCommand.GoUp
             value in setOf("refresh", "reload", "refresh folder", "folder refresh karo") -> OfflineAssistantCommand.Refresh
@@ -97,7 +97,7 @@ object OfflineAssistantParser {
             value in setOf("open network storage", "network storage kholo", "ftp sftp smb webdav") -> OfflineAssistantCommand.OpenNetworkStorage
             value.startsWith("inspect apk ") || value.startsWith("apk info ") -> tail("inspect apk", "apk info")?.let(OfflineAssistantCommand::InspectApk)
             value.startsWith("browse archive ") || value.startsWith("open archive ") -> tail("browse archive", "open archive")?.let(OfflineAssistantCommand::BrowseArchive)
-            value in setOf("storage info", "storage", "storage dikhao", "kitni storage khali hai") -> OfflineAssistantCommand.StorageSummary
+            value in setOf("storage info", "storage", "storage dikhao", "storage status", "show storage", "free space", "how much storage is free", "kitni storage khali hai", "storage kitni khali hai", "kitni jagah bachi hai", "फोन में कितनी जगह खाली है", "स्टोरेज कितनी खाली है") -> OfflineAssistantCommand.StorageSummary
             value in setOf("scan storage", "scan all storage", "storage scan karo", "पूरी स्टोरेज स्कैन करो") -> OfflineAssistantCommand.ScanStorage
             value in setOf("show last scan", "last scan dikhao", "pichla scan dikhao") -> OfflineAssistantCommand.ShowLastScan
             value in setOf("transfer status", "transfer recovery", "transfer ki sthiti") -> OfflineAssistantCommand.TransferRecoveryStatus

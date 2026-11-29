@@ -8,7 +8,7 @@ The Offline Assistant is opened from the sparkle button beside the file-browser 
 - No cloud model, API key, network request, analytics event, or document upload is used by this assistant.
 - Voice input is optional and starts only after the user taps the microphone and grants Android's microphone permission.
 - Command history is opt-in, stored only in local app preferences, capped at 20 entries, and can be disabled or cleared from the History control. Disabling history clears saved entries.
-- Voice uses Android's on-device SpeechRecognizer API (Android 12/API 31+) only. KayX does not fall back to a network recognizer. If the device has no offline recognizer or language pack, the UI explains that and text commands remain available.
+- Voice uses Android's on-device SpeechRecognizer API (Android 12/API 31+) only. KayX does not fall back to a network recognizer. If the device has no offline recognizer or language pack, the UI explains that and text commands remain available. The assistant is tap-to-listen; it does not keep the microphone open or provide a background wake-word service.
 - On Android 8–11, text commands work; the Android on-device SpeechRecognizer API used here is unavailable.
 - Commands never execute arbitrary shell text or model-generated code.
 
@@ -28,6 +28,12 @@ The Offline Assistant is opened from the sparkle button beside the file-browser 
 - Organization preview: `organize images to /storage/emulated/0/Pictures/Sorted` and `move images to /storage/emulated/0/Pictures/Sorted` (both scan first and show a confirmation preview; move is local-to-local only)
 
 Hindi and Hinglish aliases are provided for common navigation, selection, hidden-file, copy/cut/paste and search commands. The grammar is intentionally explicit; unsupported or ambiguous phrases are rejected instead of guessed.
+
+## Device insight boundaries
+
+- Battery status and shared-storage capacity are read locally. App usage is Android foreground-time history for the last 24 hours and requires the user to grant Usage Access in system settings; it is not a live process list.
+- Ordinary third-party apps cannot reliably read per-app battery drain or unrestricted per-app mobile/Wi-Fi data totals on all Android devices. KayX does not invent those figures.
+- Sensitive-permission review lists permissions requested in app manifests. It is a review aid, not a malware verdict or proof that a permission is currently granted or being used.
 
 ## Safety boundaries
 

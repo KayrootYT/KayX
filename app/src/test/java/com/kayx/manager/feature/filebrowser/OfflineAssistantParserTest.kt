@@ -21,6 +21,16 @@ class OfflineAssistantParserTest {
         assertEquals(OfflineAssistantCommand.AppPermissionAudit, OfflineAssistantParser.parse("app risk scan"))
     }
 
+    @Test fun parsesNaturalLanguageJarvisDeviceAliases() {
+        assertEquals(OfflineAssistantCommand.BatteryStatus, OfflineAssistantParser.parse("Hello Kay, battery kitni bachi hai"))
+        assertEquals(OfflineAssistantCommand.BatteryStatus, OfflineAssistantParser.parse("show battery"))
+        assertEquals(OfflineAssistantCommand.AppUsageReport, OfflineAssistantParser.parse("Hey Kay, kaun si apps zyada use hui"))
+        assertEquals(OfflineAssistantCommand.AppUsageReport, OfflineAssistantParser.parse("most used apps"))
+        assertEquals(OfflineAssistantCommand.AppPermissionAudit, OfflineAssistantParser.parse("check app permissions"))
+        assertEquals(OfflineAssistantCommand.StorageSummary, OfflineAssistantParser.parse("storage kitni khali hai"))
+        assertEquals(OfflineAssistantCommand.StorageSummary, OfflineAssistantParser.parse("फोन में कितनी जगह खाली है"))
+    }
+
     @Test fun parsesSearchAndNavigationCommands() {
         assertEquals(OfflineAssistantCommand.Search("family photos"), OfflineAssistantParser.parse("Search family photos"))
         assertEquals(OfflineAssistantCommand.OpenFolder("Download"), OfflineAssistantParser.parse("open folder Download"))
