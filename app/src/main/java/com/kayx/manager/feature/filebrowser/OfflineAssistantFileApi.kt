@@ -5,13 +5,12 @@ import android.net.Uri
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
 import com.kayx.manager.domain.model.FileItem
-import com.kayx.manager.data.storage.OfflineStorageInventory
 import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
 import java.io.File
 
 /**
  * Narrow Android file API exposed to the offline assistant.
- * Commands can only resolve items already visible in the active File Manager pane;
+ * Commands resolve exact visible items first, then the saved inventory with live metadata checks;
  * raw model text is never treated as a filesystem path or shell command.
  */
 internal object OfflineAssistantFileApi {
@@ -25,7 +24,7 @@ internal object OfflineAssistantFileApi {
     fun resolveSource(context: Context, visibleItems: List<FileItem>, requestedName: String): Source? {
         val name = requestedName.trim()
         if (name.isBlank() || name.length > 255 || name == "." || name == ".." ||
-            name.contains('/') || name.contains('\\\\') || name.any { it.code < 32 }) return null
+            name.contains('/') || name.contains('\\') || name.any { it.code < 32 }) return null
         val visible = visibleItems.filter { it.name.equals(name, ignoreCase = true) }
         if (visible.size > 1) return null
         if (visible.size == 1) {
@@ -122,7 +121,7 @@ internal object OfflineAssistantFileApi {
             ?: if (!item.path.startsWith("saf:") && !item.path.startsWith("local:")) StorageLocation.Local(File(item.path)) else null) {
             is StorageLocation.Local -> runCatching {
                 val file = location.directory
-                file.exists() && file.canWrite() && file.parentFile?.canWrite() == true &&
+                file.exists() && file.parentFile?.canWrite() == true &&
                     !java.nio.file.Files.isSymbolicLink(file.toPath())
             }.getOrDefault(false)
             is StorageLocation.Saf -> {
