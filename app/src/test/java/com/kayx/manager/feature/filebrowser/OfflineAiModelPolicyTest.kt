@@ -12,9 +12,9 @@ class OfflineAiModelPolicyTest {
         assertFalse(OfflineAiModelPolicy.hasGgufMagic(byteArrayOf(0x47, 0x47, 0x55)))
     }
 
-    @Test fun ramPreflightHasFloorAndScalesWithModelSize() {
-        val floor = 1_500_000_000L
+    @Test fun ramPreflightDoesNotMistakeGgufFileSizeForResidentRam() {
+        val floor = 1_250L * 1024L * 1024L
         assertEquals(floor, OfflineAiModelPolicy.minimumAvailableRamBytes(256L * 1024L * 1024L))
-        assertEquals(2_512L * 1024L * 1024L, OfflineAiModelPolicy.minimumAvailableRamBytes(2_000L * 1024L * 1024L))
+        assertEquals(floor, OfflineAiModelPolicy.minimumAvailableRamBytes(2_000L * 1024L * 1024L))
     }
 }

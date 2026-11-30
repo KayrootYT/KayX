@@ -326,7 +326,7 @@ internal fun OfflineAiChatDialog(
         refreshMemoryDiagnostics()
         if (memoryInfo.lowMemory || memoryInfo.availMem < requiredRam) {
             modelName = ""
-            status = "Not enough free RAM to load safely. Available: ${memoryInfo.availMem / (1024L * 1024L)} MB; estimated minimum: ${requiredRam / (1024L * 1024L)} MB. Close apps or use a smaller GGUF model."
+            status = "Android reports low available memory. Available: ${memoryInfo.availMem / (1024L * 1024L)} MB; KayX needs about ${requiredRam / (1024L * 1024L)} MB free before loading. Close background apps or try again."
             return@LaunchedEffect
         }
         busy = true
@@ -338,8 +338,8 @@ internal fun OfflineAiChatDialog(
                 Llama.loadModel(
                     modelPath = file.absolutePath,
                     config = LlamaConfig(
-                        contextSize = 2048,
-                        threads = runtimeThreads,
+                        contextSize = 1024,
+                        threads = runtimeThreads.coerceIn(2, 4),
                         gpuLayers = 0
                     )
                 )
