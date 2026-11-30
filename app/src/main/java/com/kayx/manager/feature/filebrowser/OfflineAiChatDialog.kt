@@ -10,11 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.provider.Settings
 import android.content.pm.PackageManager
@@ -69,7 +72,11 @@ import androidx.compose.ui.unit.dp
 import dev.ffmpegkit.llama.Llama
 import dev.ffmpegkit.llama.LlamaConfig
 import dev.ffmpegkit.llama.LlamaModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -120,31 +127,86 @@ internal fun OfflineAiChatDialog(
     var knowledgeChunkCount by remember { mutableStateOf(OfflineKnowledgeIndex.indexedChunkCount(context)) }
     val activityFeed = remember { mutableStateListOf<String>() }
     val sourceFiles = remember { mutableStateListOf<String>() }
-    var hasAllFilesAccess by remember { mutableStateOf(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()) }
+    var hasAllFilesAccess by remember { mutableStateOf(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) }
     var listening by remember { mutableStateOf(false) }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var hasSafAccess by remember { mutableStateOf(SafRepository.persistedTrees(context.applicationContext).isNotEmpty()) }
+    var scanProgress by remember { mutableStateOf(0) }
+    var indexProgress by remember { mutableStateOf("") }
+    var storageScanJob by remember { mutableStateOf<Job?>(null) }
+    val hasStorageAccess = hasAllFilesAccess || hasSafAccess
     val chatListState = rememberLazyListState()
     val accessSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        hasAllFilesAccess = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
-        status = if (hasAllFilesAccess) "Phone storage access granted. Tap Connect phone files to scan." else "Storage access is still off. Enable 'Allow access to manage all files' in Android settings."
+        val allFiles = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+        val saf = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
+        hasAllFilesAccess = allFiles
+        hasSafAccess = saf
+        status = if (allFiles || saf) "Storage access granted. Tap Connect phone files to scan." else "Storage access is still off. Allow all-files access or choose a folder."
     }
-    val speechIntentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        listening = false
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (spoken.isNotBlank()) { pendingVoicePrompt = spoken; status = "Voice captured · KayX is preparing your answer…" }
-        else status = "No speech detected. Tap the microphone and try again."
+    val storagePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasAllFilesAccess = granted || Build.VERSION.SDK_INT < 30
+        hasSafAccess = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
+        status = if (granted) "Storage permission granted. Tap Connect phone files to scan." else "Storage permission denied. You can still choose an accessible folder."
     }
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            listening = true
+    val storageTreePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                hasSafAccess = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
+                status = "Folder access granted. Tap Connect phone files to scan that folder."
+            }.onFailure { status = "Could not keep folder access: " + (it.message ?: "permission unavailable") }
+        }
+    }
+
+    fun startOnDeviceVoice() {
+        val available = Build.VERSION.SDK_INT >= 31 &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+        val unavailable = offlineVoiceUnavailableReason(Build.VERSION.SDK_INT, available)
+        if (unavailable != null) { listening = false; status = unavailable; return }
+        runCatching {
+            speechRecognizer?.let { runCatching { it.cancel(); it.destroy() } }
+            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            speechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { status = "Listening offline…" }
+                override fun onBeginningOfSpeech() { status = "Listening…" }
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() { listening = false; status = "Processing speech offline…" }
+                override fun onError(error: Int) {
+                    listening = false
+                    status = "Offline speech unavailable (code " + error + "). Check the downloaded offline language pack or type instead."
+                }
+                override fun onResults(results: Bundle?) {
+                    listening = false
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (spoken.isNotBlank()) {
+                        pendingVoicePrompt = spoken
+                        status = "Voice captured · preparing your offline answer…"
+                    } else status = "No speech detected. Tap the microphone and try again."
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to KayX")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
-            runCatching { speechIntentLauncher.launch(intent) }.onFailure { listening = false; status = "No speech recognition service is available." }
-        } else status = "Microphone permission was not granted."
+            recognizer.startListening(intent)
+            listening = true
+            status = "Starting on-device voice…"
+        }.onFailure {
+            listening = false
+            status = "Could not start offline speech recognition. Check the on-device language pack or type instead."
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startOnDeviceVoice() else status = "Microphone permission was not granted."
     }
 
     fun refreshMemoryDiagnostics() {
@@ -288,7 +350,12 @@ internal fun OfflineAiChatDialog(
     }
 
     DisposableEffect(Unit) {
-        onDispose { currentModel?.let(Llama::releaseModel) }
+        onDispose {
+            currentModel?.let(Llama::releaseModel)
+            speechRecognizer?.let { recognizer -> runCatching { recognizer.cancel(); recognizer.destroy() } }
+            speechRecognizer = null
+            storageScanJob?.cancel()
+        }
     }
 
     suspend fun sendMessage() {
@@ -405,44 +472,73 @@ internal fun OfflineAiChatDialog(
             runCatching { accessSettingsLauncher.launch(intent) }.onFailure {
                 accessSettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            hasAllFilesAccess = true
+            status = "Storage permission is ready."
         } else {
-            hasAllFilesAccess = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-            status = if (hasAllFilesAccess) "Storage access is ready." else "Please grant storage permission in Android settings."
+            storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }
     fun connectPhoneFiles() {
-        if (busy) return
-        val hasGrantedSafRoot = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
-        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && !hasGrantedSafRoot) {
-            hasAllFilesAccess = false
-            status = "Android storage access is required. Opening permission settings…"
+        if (busy || storageScanJob != null) return
+        hasAllFilesAccess = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+        hasSafAccess = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
+        if (!hasAllFilesAccess && !hasSafAccess) {
+            status = "Grant all-files access or choose a folder to connect phone files."
             openStorageAccessSettings()
             return
         }
-        scope.launch {
+        storageScanJob = scope.launch {
             busy = true
-            activityFeed.clear(); sourceFiles.clear()
+            scanProgress = 0
+            indexProgress = ""
+            activityFeed.clear()
+            sourceFiles.clear()
             activityFeed.add("Starting a read-only scan of accessible phone storage…")
             status = "Scanning accessible phone storage…"
             try {
                 val pair = withContext(Dispatchers.IO) {
-                    val inventory = OfflineStorageInventory.scan(context.applicationContext)
+                    val inventory = OfflineStorageInventory.scan(context.applicationContext, onProgress = { count ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            scanProgress = count
+                            val message = "Scanned $count files…"
+                            if (activityFeed.lastOrNull()?.startsWith("Scanned") == true) activityFeed[activityFeed.lastIndex] = message
+                            else activityFeed.add(message)
+                        }
+                    })
+                    currentCoroutineContext().ensureActive()
                     check(OfflineStorageInventorySnapshotStore(context.filesDir).save(inventory)) {
                         "Could not save the phone inventory. Check KayX app storage space."
                     }
-                    inventory to OfflineKnowledgeIndex.buildFromLastInventory(context.applicationContext)
+                    val index = OfflineKnowledgeIndex.buildFromLastInventory(context.applicationContext) { done, total, name ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            indexProgress = "Indexing document $done of $total: $name"
+                            if (activityFeed.lastOrNull()?.startsWith("Indexing") == true) activityFeed[activityFeed.lastIndex] = indexProgress
+                            else activityFeed.add(indexProgress)
+                        }
+                    }
+                    inventory to index
                 }
-                val inventory = pair.first; val index = pair.second
+                val inventory = pair.first
+                val index = pair.second
                 knowledgeChunkCount = index.chunks
                 activityFeed.add("Scan complete: ${inventory.entries.size} files inventoried.")
                 activityFeed.add("Document index ready: ${index.indexedDocuments} documents, ${index.chunks} text chunks.")
                 if (inventory.inaccessibleRoots > 0) activityFeed.add("${inventory.inaccessibleRoots} folders were inaccessible to Android/KayX.")
                 if (inventory.truncated) activityFeed.add("Scan reached its safety limit of ${OfflineStorageInventory.DEFAULT_MAX_ENTRIES} files.")
                 status = "Phone files connected · ${inventory.entries.size} files · ${index.indexedDocuments} documents indexed · ${index.skippedDocuments} skipped"
+            } catch (cancelled: CancellationException) {
+                status = "Phone storage scan/index cancelled. Existing saved index was kept."
+                activityFeed.add("Scan/index cancelled by user.")
+                throw cancelled
             } catch (error: Exception) {
                 activityFeed.add("Scan/index failed: ${error.message ?: "unknown error"}")
                 status = error.message ?: "Could not scan phone storage."
-            } finally { busy = false }
+            } finally {
+                busy = false
+                storageScanJob = null
+                indexProgress = ""
+            }
         }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -459,19 +555,23 @@ internal fun OfflineAiChatDialog(
                 }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { connectPhoneFiles() }, enabled = !busy) {
+                    Button(onClick = { connectPhoneFiles() }, enabled = !busy && storageScanJob == null) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null); Spacer(Modifier.width(6.dp))
                         Text(if (knowledgeChunkCount > 0) "Refresh phone files" else "Connect phone files")
                     }
+                    if (storageScanJob != null) TextButton(onClick = { storageScanJob?.cancel() }) { Text("Cancel") }
                     if (modelName.isBlank()) TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Import AI model") }
                 }
-                if (!hasAllFilesAccess && Build.VERSION.SDK_INT >= 30) {
+                if (!hasStorageAccess) {
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                         color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Phone storage permission is off", style = MaterialTheme.typography.titleSmall)
-                            Text("Allow KayX to manage all files in Android settings, then return and tap Connect phone files.", style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { openStorageAccessSettings() }) { Text("Open storage permission settings") }
+                            Text("Grant all-files access in Android settings for shared storage, or choose a specific folder. Android still protects private app data and restricted system directories.", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { openStorageAccessSettings() }) { Text("Open storage settings") }
+                                TextButton(onClick = { storageTreePicker.launch(null) }) { Text("Choose folder") }
+                            }
                         }
                     }
                 }
@@ -483,6 +583,8 @@ internal fun OfflineAiChatDialog(
                                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Text(if (busy) "KayX is working" else "Recent activity", style = MaterialTheme.typography.titleSmall)
                             }
+                            if (scanProgress > 0) Text("Storage scan progress: $scanProgress files", style = MaterialTheme.typography.labelSmall)
+                            if (indexProgress.isNotBlank()) Text(indexProgress, style = MaterialTheme.typography.labelSmall)
                             activityFeed.takeLast(5).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (sourceFiles.isNotEmpty()) {
                                 Text("Sources", style = MaterialTheme.typography.labelMedium)
@@ -497,6 +599,12 @@ internal fun OfflineAiChatDialog(
                         Text("Local memory · ${savedMemories.size} saved items", style = MaterialTheme.typography.titleSmall)
                         savedMemories.takeLast(5).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
                         TextButton(onClick = { memoryStore.clear(); savedMemories = emptyList(); status = "Local memory cleared." }) { Text("Clear local memory") }
+                        TextButton(onClick = {
+                            OfflineKnowledgeIndex.clear(context)
+                            knowledgeChunkCount = 0
+                            sourceFiles.clear()
+                            status = "Local document index cleared. Your phone files were not changed."
+                        }) { Text("Clear document index") }
                     }
                 }
                 if (messages.isEmpty()) {
@@ -544,17 +652,14 @@ internal fun OfflineAiChatDialog(
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     androidx.compose.material3.IconButton(onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            listening = true
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to KayX")
-                            }
-                            runCatching { speechIntentLauncher.launch(intent) }.onFailure { listening = false; status = "No speech recognition service is available." }
+                        if (listening) {
+                            speechRecognizer?.cancel()
+                            listening = false
+                            status = "Offline voice input cancelled."
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startOnDeviceVoice()
                         } else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }, enabled = !busy) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Listening" else "Speak") }
+                    }, enabled = !busy) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop listening" else "Speak offline") }
                     OutlinedTextField(input, { input = it }, Modifier.weight(1f), enabled = !busy,
                         placeholder = { Text("Message KayX…") }, maxLines = 5)
                     androidx.compose.material3.FilledIconButton(onClick = { scope.launch { sendMessage() } },
@@ -588,4 +693,11 @@ internal fun responseLanguageInstruction(userText: String): String {
         return "MANDATORY LANGUAGE: Reply in natural Hinglish using Latin/Roman script, matching the user's Hindi-English mix. Example: if asked 'bhai mujhe files dikhao', answer 'Haan, main files dhoondhne mein madad karta hoon.' Do not switch to full English."
     }
     return "MANDATORY LANGUAGE: Reply in clear English."
+}
+
+
+internal fun offlineVoiceUnavailableReason(sdkInt: Int, onDeviceAvailable: Boolean): String? = when {
+    sdkInt < 31 -> "Offline voice requires Android 12 or newer. Text chat remains available."
+    !onDeviceAvailable -> "No on-device speech recognizer is available. Install an offline language pack or type instead."
+    else -> null
 }

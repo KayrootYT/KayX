@@ -14,6 +14,8 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * User-triggered, on-device content index built from KayX's last completed inventory.
@@ -41,7 +43,10 @@ object OfflineKnowledgeIndex {
     private val supported = setOf("pdf", "txt", "md", "csv", "log", "json", "xml", "html", "htm")
 
     /** Reuses unchanged chunks and extracts only new/changed documents. */
-    fun buildFromLastInventory(context: Context): BuildResult {
+    suspend fun buildFromLastInventory(
+        context: Context,
+        onProgress: (completed: Int, total: Int, currentName: String) -> Unit = { _, _, _ -> }
+    ): BuildResult {
         val app = context.applicationContext
         val inventory = OfflineStorageInventorySnapshotStore(app.filesDir).load()
             ?: error("No completed storage inventory. Run KayX 'scan storage' first.")
@@ -56,7 +61,9 @@ object OfflineKnowledgeIndex {
         var skipped = 0
         var sourceBytes = 0L
         var totalChars = 0
-        for (entry in candidates) {
+        for ((candidateIndex, entry) in candidates.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            onProgress(candidateIndex + 1, candidates.size, entry.name)
             val old = previous[entry.key].orEmpty()
             val reusable = old.takeIf { previousChunks ->
                 val first = previousChunks.firstOrNull()
@@ -70,7 +77,9 @@ object OfflineKnowledgeIndex {
                     skipped++
                     continue
                 }
+                currentCoroutineContext().ensureActive()
                 val extracted = runCatching { extractText(app, entry) }.getOrNull()?.take(MAX_TEXT_CHARS_PER_DOCUMENT)?.trim().orEmpty()
+                currentCoroutineContext().ensureActive()
                 if (extracted.isBlank()) { skipped++; continue }
                 sourceBytes += entry.size
                 chunk(extracted)
