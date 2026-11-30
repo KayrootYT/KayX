@@ -104,6 +104,38 @@ object OfflineKnowledgeIndex {
 
     fun indexedChunkCount(context: Context): Int = load(context.applicationContext).size
 
+    /** Compact metadata facts from the last completed inventory, independent of content indexing. */
+    fun inventoryContext(context: Context, query: String): String {
+        val inventory = OfflineStorageInventorySnapshotStore(context.applicationContext.filesDir).load()
+            ?: return "No completed phone storage inventory is available yet. Run 'scan storage' in KayX."
+        val grouped = inventory.entries.groupingBy { it.category?.label ?: "Other" }.eachCount()
+        val terms = tokenize(query).filter { it.length >= 3 }.distinct()
+        val matches = if (terms.isEmpty()) emptyList() else inventory.entries.asSequence()
+            .filter { entry ->
+                val haystack = (entry.name + " " + entry.path).lowercase(Locale.ROOT)
+                terms.any { it in haystack }
+            }
+            .sortedByDescending { it.modified }.take(8).toList()
+        val capacity = StorageScanner.deviceStorage()
+        return buildString {
+            append("Last completed storage inventory (metadata only; may be stale until rescanned): ")
+            append(inventory.entries.size).append(" files; roots scanned=").append(inventory.scannedRoots)
+            append("; inaccessible roots=").append(inventory.inaccessibleRoots)
+            append("; entry limit reached=").append(inventory.truncated).append(". ")
+            append("Inventory file-size total=").append(formatBytes(inventory.totalBytes)).append(". ")
+            if (capacity != null) {
+                append("Shared storage capacity=").append(formatBytes(capacity.first))
+                append("; currently free=").append(formatBytes(capacity.second)).append(". ")
+            }
+            append("Category counts: ")
+            append(grouped.entries.sortedBy { it.key }.joinToString(", ") { "${it.key}=${it.value}" })
+            if (matches.isNotEmpty()) {
+                append(". Matching filenames/paths: ")
+                append(matches.joinToString("; ") { "${it.name} [${formatBytes(it.size)}] — ${it.path}" })
+            }
+        }
+    }
+
     fun clear(context: Context) {
         val file = File(context.applicationContext.filesDir, INDEX_FILE)
         file.delete()
