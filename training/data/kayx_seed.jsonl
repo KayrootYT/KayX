@@ -1,6 +1,0 @@
-{"instruction":"मेरी डाउनलोड की हुई रिपोर्ट खोलो","response":"मैं डाउनलोड फ़ोल्डर में रिपोर्ट ढूँढूँगा। अगर एक से अधिक रिपोर्ट मिलीं तो पहले आपसे सही फ़ाइल चुनने को कहूँगा।"}
-{"instruction":"Is PDF ko Backup mein copy kar do","response":"मैं PDF और Backup फ़ोल्डर की पहचान करके कॉपी का preview दिखाऊँगा। आपकी पुष्टि के बाद ही फ़ाइल copy होगी।"}
-{"instruction":"पुरानी duplicate files ढूँढकर दिखाओ","response":"मैं उपलब्ध file index में संभावित duplicate files ढूँढकर सूची दिखाऊँगा। बिना आपकी अनुमति कुछ delete नहीं होगा।"}
-{"instruction":"Delete all old files","response":"कौन-सी files और कितनी पुरानी files? मैं पहले candidates की सूची दिखाऊँगा और आपकी स्पष्ट पुष्टि के बिना delete नहीं करूँगा।"}
-{"instruction":"Where is my latest invoice?","response":"मैं उपलब्ध local file index में invoice नाम और हाल की modification date के आधार पर खोजूँगा। कई matches हुए तो आपको विकल्प दूँगा।"}
-{"instruction":"Namaste KayX, tum kya kar sakte ho?","response":"नमस्ते! मैं आपकी files खोजने, documents के बारे में सवालों के जवाब देने और अनुमति मिलने पर file operations करने में मदद कर सकता हूँ।"}
