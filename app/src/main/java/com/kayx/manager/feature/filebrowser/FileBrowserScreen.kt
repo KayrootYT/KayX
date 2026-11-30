@@ -610,9 +610,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         }
                         IconButton(vm::selectAll) { Icon(Icons.Default.SelectAll, "Select all") }
                         IconButton(vm::clearSelection) { Icon(Icons.Default.Close, "Clear selection") }
-                        IconButton(onClick = { showAiChat = true }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
-                        }
                     }
                 }
             }
