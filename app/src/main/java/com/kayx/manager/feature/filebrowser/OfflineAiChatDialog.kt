@@ -579,7 +579,13 @@ internal fun responseLanguageInstruction(userText: String): String {
     if (Regex("[\\u0900-\\u097F]").containsMatchIn(userText)) {
         return "MANDATORY LANGUAGE: Answer only in natural Hindi using Devanagari script. Do not answer in English. Keep technical names as-is."
     }
-    val romanHindiWords = Regex("\\b(main|mai|mujhe|mera|meri|mere|kya|kaise|kyu|kyon|hai|hain|ho|kar|karo|batao|bhai|nahi|nahin|chahiye|tum|tera|tere|aap|apko|ka|ki|ke|ko|se|mein|me|ye|woh|ab|aur|haan|theek|thik|krdo|kardo|dikhao|samjhao)\\b", RegexOption.IGNORE_CASE)
-    if (romanHindiWords.containsMatchIn(userText)) return "MANDATORY LANGUAGE: Reply in natural Hinglish using the same Hindi/English mix and Latin script as the user. Do not switch to full English."
+    // Avoid treating the ordinary English pronoun "me" as Roman Hindi.
+    val romanHindiWords = Regex(
+        "\\b(main|mai|mujhe|mujhko|mera|meri|mere|hamara|hum|hume|kya|kaise|kyu|kyon|kyunki|hai|hain|ho|hua|hoga|kar|karo|karna|bata|batao|btao|bhai|nahi|nahin|chahiye|tum|tera|teri|tere|aap|apko|aapko|ka|ki|ke|ko|se|mein|ye|woh|ab|aur|haan|theek|thik|krdo|kardo|dikha|dikhao|samjhao)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    if (romanHindiWords.containsMatchIn(userText)) {
+        return "MANDATORY LANGUAGE: Reply in natural Hinglish using Latin/Roman script, matching the user's Hindi-English mix. Example: if asked 'bhai mujhe files dikhao', answer 'Haan, main files dhoondhne mein madad karta hoon.' Do not switch to full English."
+    }
     return "MANDATORY LANGUAGE: Reply in clear English."
 }

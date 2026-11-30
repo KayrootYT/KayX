@@ -15,4 +15,12 @@ class OfflineAiChatLanguageTest {
     @Test fun englishPromptUsesEnglish() {
         assertTrue(responseLanguageInstruction("Show my recent files").contains("clear English"))
     }
+
+    @Test fun ordinaryEnglishPronounDoesNotTriggerHinglish() {
+        assertTrue(responseLanguageInstruction("Show me my recent files").contains("clear English"))
+    }
+
+    @Test fun romanHindiWithEnglishTechnicalWordsUsesHinglish() {
+        assertTrue(responseLanguageInstruction("please mujhe phone ki files dikhao").contains("natural Hinglish"))
+    }
 }
