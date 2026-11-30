@@ -3,6 +3,10 @@ package com.kayx.manager.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -40,6 +44,11 @@ fun Tile3D(
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current.density
+    val shimmer = rememberInfiniteTransition(label = "tile3d-shimmer").animateFloat(
+        initialValue = -.65f, targetValue = 1.65f,
+        animationSpec = infiniteRepeatable(tween(4_600, easing = LinearEasing)),
+        label = "tile3d-shimmer-phase"
+    )
     Box(
         modifier
             .graphicsLayer { this.rotationY = rotationY; cameraDistance = 14f * density }
@@ -62,6 +71,17 @@ fun Tile3D(
                 drawRoundRect(
                     Brush.linearGradient(listOf(Color.White.copy(alpha = .55f), Color.White.copy(alpha = .06f)), Offset.Zero, Offset(size.width, faceH)),
                     Offset.Zero, Size(size.width, faceH), CornerRadius(r), style = Stroke(size.minDimension * .025f)
+                )
+                val shineX = shimmer.value * size.width
+                drawRoundRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = .48f), Color.Transparent),
+                        Offset(shineX - size.width * .18f, 0f),
+                        Offset(shineX + size.width * .18f, faceH)
+                    ),
+                    Offset(size.width * .025f, depth * .15f),
+                    Size(size.width * .95f, faceH * .94f),
+                    CornerRadius(r * .9f)
                 )
             }
             .padding(bottom = 3.dp),
