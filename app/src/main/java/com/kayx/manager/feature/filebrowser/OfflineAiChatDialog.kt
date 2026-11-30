@@ -239,7 +239,7 @@ internal fun OfflineAiChatDialog(
         pendingContactPrompt = null
         if (granted && !waiting.isNullOrBlank()) {
             status = "Contacts permission granted · resolving recipient…"
-            scope.launch { sendMessage(waiting) }
+            pendingVoicePrompt = waiting
         } else status = "Contacts permission denied. Use a phone number instead."
     }
 
