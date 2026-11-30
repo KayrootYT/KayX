@@ -350,9 +350,18 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     }
                                     is OfflineAssistantCommand.OpenItem -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
-                                        if (item == null) vm.notify("Item not found, ambiguous, or permission unavailable in this location")
-                                        else if (item.isDir) vm.openActive(item.path) else openItem(item)
+                                        scope.launch {
+                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
+                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
+                                            else if (source.isDirectory) vm.openActive(source.key)
+                                            else {
+                                                val visibleFile = visible.firstOrNull { it.path == source.key }
+                                                val opened = if (visibleFile != null) { openItem(visibleFile); true }
+                                                    else if (source.isSaf) OfflineAssistantFileApi.openSafSource(ctx, source)
+                                                    else ExternalOps.openWith(ctx, File(source.key))
+                                                if (!opened) vm.notify("No installed app can open ${source.name}")
+                                            }
+                                        }
                                     }
                                     OfflineAssistantCommand.GoBack -> vm.goBack()
                                     OfflineAssistantCommand.GoUp -> vm.goUp()
@@ -379,28 +388,34 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     }
                                     is OfflineAssistantCommand.RenameItem -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.currentName)
-                                        if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
-                                        else if (!OfflineAssistantFileApi.canMutateItem(ctx, item)) vm.notify("Rename permission is missing. Grant write access to this Android/SD-card folder first.")
-                                        else dlg = Dlg.Rename(item.path, command.newName)
+                                        scope.launch {
+                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.currentName) }
+                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
+                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Rename permission is missing. Grant write access to this Android/SD-card folder first.")
+                                            else dlg = Dlg.Rename(source.key, command.newName)
+                                        }
                                     }
                                     is OfflineAssistantCommand.DeleteItem -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
-                                        if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
-                                        else if (!OfflineAssistantFileApi.canMutateItem(ctx, item)) vm.notify("Delete permission is missing. Grant write access to this Android/SD-card folder first.")
-                                        else { vm.selectPaths(setOf(item.path)); dlg = Dlg.Delete }
+                                        scope.launch {
+                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
+                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
+                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Delete permission is missing. Grant write access to this Android/SD-card folder first.")
+                                            else { vm.selectPaths(setOf(source.key)); dlg = Dlg.Delete }
+                                        }
                                     }
                                     is OfflineAssistantCommand.TransferItem -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val source = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
-                                        val destination = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true)
-                                        if (source == null) vm.notify("Source item not found, ambiguous, or no longer accessible in the active folder")
-                                        else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible in the active folder")
-                                        else if (source.path == destination.path) vm.notify("Source and destination cannot be the same item")
-                                        else if (command.move && !OfflineAssistantFileApi.canMutateItem(ctx, source)) vm.notify("Move needs write permission on the source as well as the destination")
-                                        else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
-                                        else dlg = Dlg.AssistantTransfer(listOf(source.path), destination.path, command.move, listOf(source.name), destination.name)
+                                        scope.launch {
+                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
+                                            val destination = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true) }
+                                            if (source == null) vm.notify("Source file not found in the saved inventory, ambiguous, or permission unavailable")
+                                            else if (destination == null) vm.notify("Destination folder must be visible in the active File Manager pane")
+                                            else if (source.key == destination.path) vm.notify("Source and destination cannot be the same item")
+                                            else if (command.move && !withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Move needs write permission on the source as well as the destination")
+                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.isWritableDestination(ctx, destination.path) }) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
+                                            else dlg = Dlg.AssistantTransfer(listOf(source.key), destination.path, command.move, listOf(source.name), destination.name)
+                                        }
                                     }
                                     is OfflineAssistantCommand.TransferSelected -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
