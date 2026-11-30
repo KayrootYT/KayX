@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.data.filesystem.ExternalOps
+import com.kayx.manager.data.filesystem.FileOps
+import com.kayx.manager.data.filesystem.Conflict
 import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.data.storage.*
@@ -109,6 +111,12 @@ fun FileListScreen(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagDialog by remember { mutableStateOf(false) }
+    var transferMove by remember { mutableStateOf<Boolean?>(null) }
+    var destination by remember { mutableStateOf(StorageScanner.externalRoot().absolutePath) }
+    var renameTarget by remember { mutableStateOf<ScanFile?>(null) }
+    var renameValue by remember { mutableStateOf("") }
+    var detailsTarget by remember { mutableStateOf<ScanFile?>(null) }
+    var moreActions by remember { mutableStateOf(false) }
     val loaded by produceState<List<ScanFile>?>(null, tick) { value = withContext(Dispatchers.IO) { runCatching(load).getOrDefault(emptyList()) } }
     val list = remember(loaded, sortBy, newestFirst, query) {
         loaded?.let { source ->
@@ -145,13 +153,34 @@ fun FileListScreen(
         },
         bottomBar = {
             if (selected.isNotEmpty()) GlassCard(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconButton({ ExternalOps.share(ctx, selected.map(::File)) }) { Icon(Icons.Default.Share, "Share") }
-                    IconButton({ tagDialog = true }) { Icon(Icons.AutoMirrored.Filled.Label, "Add tag") }
-                    if (tagContext != null) IconButton({
-                        selected.forEach { TagStore.remove(tagContext, it) }; selected = emptySet(); tick++
-                    }) { Icon(Icons.Default.LabelOff, "Remove from tag") }
-                    IconButton({ confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete", tint = DANGER) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    @Composable fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = Fg, onClick: () -> Unit) {
+                        Column(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClick = onClick).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                    Action(Icons.Default.Share, "Share") { ExternalOps.share(ctx, selected.map(::File)) }
+                    Action(Icons.Default.ContentCopy, "Copy") { destination = StorageScanner.externalRoot().absolutePath; transferMove = false }
+                    Action(Icons.Default.DriveFileMove, "Move") { destination = StorageScanner.externalRoot().absolutePath; transferMove = true }
+                    Action(Icons.Default.Delete, "Delete", DANGER) { confirmDelete = true }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Column(Modifier.combinedClickable(onClick = { moreActions = true }, onLongClick = { moreActions = true }).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.MoreHoriz, "More")
+                            Text("More", style = MaterialTheme.typography.labelSmall)
+                        }
+                        DropdownMenu(moreActions, { moreActions = false }) {
+                            DropdownMenuItem(text = { Text("Rename") }, onClick = { moreActions = false; selected.singleOrNull()?.let { path -> renameTarget = list?.firstOrNull { it.path == path }; renameValue = File(path).name } })
+                            DropdownMenuItem(text = { Text("Add tag") }, onClick = { moreActions = false; tagDialog = true })
+                            if (tagContext != null) DropdownMenuItem(text = { Text("Remove from tag") }, onClick = { moreActions = false; selected.forEach { TagStore.remove(tagContext, it) }; selected = emptySet(); tick++ })
+                            DropdownMenuItem(text = { Text("Details") }, onClick = { moreActions = false; detailsTarget = selected.singleOrNull()?.let { path -> list?.firstOrNull { it.path == path } } })
+                            DropdownMenuItem(text = { Text("Duplicate") }, onClick = {
+                                moreActions = false
+                                scope.launch { val count = selected.size; val result = withContext(Dispatchers.IO) { FileOps.duplicate(selected.map(::File)) }; snack.showSnackbar(result.fold({ "Duplicated $count item(s)" }, { it.message ?: "Duplicate failed" })); selected = emptySet(); tick++ }
+                            })
+                            DropdownMenuItem(text = { Text("Copy path") }, onClick = { moreActions = false; ExternalOps.copyText(ctx, selected.joinToString("\n")) })
+                        }
+                    }
                 }
             }
         }
@@ -212,6 +241,46 @@ fun FileListScreen(
                 }
             }) { Text("Delete", color = DANGER) } },
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
+    }
+    transferMove?.let { move ->
+        AlertDialog(onDismissRequest = { transferMove = null }, title = { Text(if (move) "Move selected files" else "Copy selected files") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${selected.size} item(s) · destination folder")
+                OutlinedTextField(value = destination, onValueChange = { destination = it }, singleLine = true, label = { Text("Folder path") }, modifier = Modifier.fillMaxWidth())
+                Text("Existing names will be kept; conflicts get a numbered copy.", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            } },
+            confirmButton = { TextButton(onClick = {
+                val sources = selected.map(::File); val target = File(destination.trim())
+                transferMove = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        require(target.isDirectory || target.mkdirs()) { "Destination folder could not be created" }
+                        FileOps.transfer(sources, target, move, Conflict.KEEP_BOTH).getOrThrow()
+                    }
+                    snack.showSnackbar(result.fold({ "${if (move) "Moved" else "Copied"} $it item(s)" }, { it.message ?: "Transfer failed" }))
+                    selected = emptySet(); tick++
+                }
+            }) { Text(if (move) "Move" else "Copy") } },
+            dismissButton = { TextButton(onClick = { transferMove = null }) { Text("Cancel") } })
+    }
+    renameTarget?.let { target ->
+        AlertDialog(onDismissRequest = { renameTarget = null }, title = { Text("Rename file") },
+            text = { OutlinedTextField(renameValue, { renameValue = it }, singleLine = true, label = { Text("New name") }) },
+            confirmButton = { TextButton(onClick = {
+                val old = File(target.path); val newName = renameValue.trim(); renameTarget = null
+                scope.launch { val result = withContext(Dispatchers.IO) { FileOps.batchRename(listOf(old), "", newName, false, 1) }; snack.showSnackbar(result.fold({ "Renamed" }, { it.message ?: "Rename failed" })); selected = emptySet(); tick++ }
+            }, enabled = renameValue.isNotBlank() && !renameValue.contains('/')) { Text("Rename") } },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } })
+    }
+    detailsTarget?.let { target ->
+        AlertDialog(onDismissRequest = { detailsTarget = null }, title = { Text(target.name) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Path: ${target.path}", style = MaterialTheme.typography.bodySmall)
+                Text("Size: ${formatBytes(target.size)}")
+                Text("Modified: ${DateFormat.getDateTimeInstance().format(Date(target.modified))}")
+                Text("Type: ${target.category?.label ?: "File"}")
+            } },
+            confirmButton = { TextButton(onClick = { detailsTarget = null }) { Text("Close") } })
     }
     if (tagDialog) AddTagDialog(selected.toList(), { tagDialog = false }) { selected = emptySet(); tagDialog = false; tick++; scope.launch { snack.showSnackbar("Tag added") } }
 }
