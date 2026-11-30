@@ -67,7 +67,9 @@ fun SearchScreen(
 ) {
     val context = LocalContext.current
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
-    val root = remember { android.os.Environment.getExternalStorageDirectory() }
+    // Search only the requested shared-storage directory, never filesystem '/'.
+    // /sdcard is Android's legacy alias for this same primary shared-storage directory.
+    val root = remember { File("/storage/emulated/0") }
     val engine = remember(context) { AndroidIndexedFileSearch(context.applicationContext) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
