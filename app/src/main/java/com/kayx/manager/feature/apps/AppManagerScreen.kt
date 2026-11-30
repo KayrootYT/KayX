@@ -18,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,7 +69,7 @@ private fun AppIcon(pm: PackageManager, pkg: String) {
         value = withContext(Dispatchers.IO) { runCatching { pm.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
     }
     val b = bmp
-    if (b != null) Image(b, null, Modifier.size(40.dp)) else Icon(Icons.Default.Android, null, Modifier.size(40.dp), tint = Accent)
+    if (b != null) Image(b, null, Modifier.size(48.dp)) else Icon(Icons.Default.Android, null, Modifier.size(48.dp), tint = Accent)
 }
 
 /** Installed apps: launch, app info, uninstall, extract/backup APK (incl. splits), open in APK inspector. */
@@ -119,15 +121,50 @@ fun AppManagerScreen(onBack: () -> Unit, onOpenApk: (String) -> Unit) {
         ))
     }
 
-    ToolScaffold("Apps (${shown.size})", onBack, snack) { pad ->
+    ToolScaffold("Installed apps", onBack, snack) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, placeholder = { Text("Search name or package") }, trailingIcon = { IconButton(onClick = { reloadKey++ }) { Icon(Icons.Default.Refresh, "Refresh apps") } })
+            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("APP LIBRARY", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text("${shown.size} applications", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            Text("Manage, inspect and back up installed apps", style = MaterialTheme.typography.bodySmall, color = Fg.copy(.58f))
+                        }
+                        Box(Modifier.size(54.dp).background(Accent.copy(.15f), RoundedCornerShape(17.dp)), Alignment.Center) {
+                            Icon(Icons.Default.Android, null, tint = Accent, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
+                            Text("${apps.orEmpty().count { !it.system }}", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text("User apps", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
+                        }
+                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
+                            Text("${apps.orEmpty().count { it.system }}", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text("System apps", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
+                        }
+                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
+                            Text(fmt(apps.orEmpty().sumOf { it.size }), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                            Text("APK storage", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = q, onValueChange = { q = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                singleLine = true, shape = RoundedCornerShape(16.dp),
+                placeholder = { Text("Search apps or package name") },
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = Accent) },
+                trailingIcon = { IconButton(onClick = { reloadKey++ }) { Icon(Icons.Default.Refresh, "Refresh apps") } }
+            )
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf("User", "System", "All").forEachIndexed { i, l -> FilterChip(filter == i, { filter = i }, { Text(l, maxLines = 1, softWrap = false) }) }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(6.dp))
                 listOf("A–Z", "Size", "Date").forEachIndexed { i, l -> FilterChip(sortBy == i, { sortBy = i }, { Text(l, maxLines = 1, softWrap = false) }) }
             }
             if (apps == null) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Accent) }
@@ -135,17 +172,25 @@ fun AppManagerScreen(onBack: () -> Unit, onOpenApk: (String) -> Unit) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text(loadError ?: if (q.isBlank()) "No installed applications found" else "No apps match your search", color = Fg.copy(.65f))
                 }
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(shown, key = { it.pkg }) { a ->
-                    GlassCard(Modifier.fillMaxWidth(), onClick = { sel = a }) {
-                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon(pm, a.pkg)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(a.pkg, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Fg.copy(.55f))
-                                Text("v${a.version} · ${fmt(a.size)}" + if (a.splits.isNotEmpty()) " · split" else "", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.55f))
+                    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), onClick = { sel = a }) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(58.dp).background(Accent.copy(.09f), RoundedCornerShape(17.dp)), Alignment.Center) {
+                                AppIcon(pm, a.pkg)
                             }
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(a.pkg, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Fg.copy(.52f))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text("v${a.version}", style = MaterialTheme.typography.labelSmall, color = Accent)
+                                    Text("•", color = Fg.copy(.35f))
+                                    Text(fmt(a.size), style = MaterialTheme.typography.labelSmall, color = Fg.copy(.6f))
+                                    if (a.splits.isNotEmpty()) Text("SPLIT", style = MaterialTheme.typography.labelSmall, color = Accent)
+                                }
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = Fg.copy(.48f))
                         }
                     }
                 }
