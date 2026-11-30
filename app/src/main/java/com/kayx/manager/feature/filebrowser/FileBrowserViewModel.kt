@@ -24,6 +24,7 @@ import com.kayx.manager.data.filesystem.FileSearchCategory
 import com.kayx.manager.data.storage.OfflineStorageInventory
 import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
 import com.kayx.manager.data.storage.OfflineKnowledgeIndex
+import com.kayx.manager.data.storage.StorageScanner
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.domain.model.FileItem
 import com.kayx.manager.domain.model.SortBy
@@ -701,12 +702,13 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         if (secondary) st.copy(secondarySelected = emptySet(), tabs = tabs)
         else st.copy(primarySelected = emptySet(), tabs = tabs)
     }
-    private suspend fun syncAssistantInventory(sourceKeys: List<String>, destinationKey: String? = null, move: Boolean = false) {
+    private suspend fun syncAssistantInventory(sourceKeys: List<String>, destinationKey: String? = null, move: Boolean = false, recursiveDestination: Boolean = false) {
         val context = appContext ?: return
         withContext(Dispatchers.IO) {
             val store = OfflineStorageInventorySnapshotStore(context.filesDir)
             val hadContentIndex = OfflineKnowledgeIndex.indexedChunkCount(context) > 0
-            store.syncAfterMutation(context, sourceKeys, destinationKey, move)
+            store.syncAfterMutation(context, sourceKeys, destinationKey, move, recursiveDestination)
+            StorageScanner.invalidate()
             if (hadContentIndex) runCatching { OfflineKnowledgeIndex.buildFromLastInventory(context) }
         }
     }
@@ -946,6 +948,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch {
             _s.update { it.copy(transferProgress = TransferProgress(0, keys.size, "Preparing", cut)) }
             val transferStartedAt = System.currentTimeMillis()
+            val hasDirectorySource = withContext(Dispatchers.IO) {
+                keys.any { key ->
+                    when (val source = locationOf(key)) {
+                        is StorageLocation.Local -> source.directory.isDirectory
+                        is StorageLocation.Saf -> appContext?.let { context ->
+                            SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)?.isDirectory == true
+                        } == true
+                    }
+                }
+            }
             val result = withContext(Dispatchers.IO) {
                 var lastPersistedCompleted = -1
                 storageTransfers.transfer(context, keys, destinationKey, cut, effectivePolicy, control) { completed, total, name, completedBytes, totalBytes ->
@@ -966,7 +978,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             repo.invalidateSearchCache()
             val outcome = result.getOrNull()
             val failed = outcome?.failed.orEmpty()
-            if (outcome != null && outcome.completed > 0) syncAssistantInventory(keys.filterNot { it in failed }, destinationKey, cut)
+            if (outcome != null && outcome.completed > 0) syncAssistantInventory(keys.filterNot { it in failed }, destinationKey, cut, recursiveDestination = hasDirectorySource)
             val transferFullyResolved = result.isSuccess && outcome != null &&
                 failed.isEmpty() && outcome.cleanupWarnings.isEmpty() &&
                 outcome.completed + outcome.skipped == keys.size

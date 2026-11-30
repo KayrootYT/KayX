@@ -344,14 +344,14 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     is OfflineAssistantCommand.Search -> vm.setQuery(command.query)
                                     is OfflineAssistantCommand.SearchContent -> { if (!s.grep) vm.toggleGrep(); vm.setQuery(command.query) }
                                     is OfflineAssistantCommand.OpenFolder -> {
-                                        val folder = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { it.isDir && it.name.equals(command.name, ignoreCase = true) }
-                                        if (folder != null) vm.openActive(folder.path) else vm.notify("Folder not found in this location")
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val folder = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name, requireDirectory = true)
+                                        if (folder != null) vm.openActive(folder.path) else vm.notify("Folder not found, ambiguous, or permission unavailable in this location")
                                     }
                                     is OfflineAssistantCommand.OpenItem -> {
-                                        val item = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { it.name.equals(command.name, ignoreCase = true) }
-                                        if (item == null) vm.notify("Item not found in this location")
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
+                                        if (item == null) vm.notify("Item not found, ambiguous, or permission unavailable in this location")
                                         else if (item.isDir) vm.openActive(item.path) else openItem(item)
                                     }
                                     OfflineAssistantCommand.GoBack -> vm.goBack()
@@ -362,9 +362,9 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     OfflineAssistantCommand.SelectAll -> vm.selectAll()
                                     OfflineAssistantCommand.ClearSelection -> vm.clearSelection()
                                     is OfflineAssistantCommand.SelectName -> {
-                                        val item = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { it.name.equals(command.name, ignoreCase = true) }
-                                        if (item != null) vm.selectPaths(setOf(item.path)) else vm.notify("Item not found in this location")
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
+                                        if (item != null) vm.selectPaths(setOf(item.path)) else vm.notify("Item not found, ambiguous, or permission unavailable in this location")
                                     }
                                     is OfflineAssistantCommand.Copy -> {
                                         if (s.selected.isEmpty()) vm.notify("Select files first")
