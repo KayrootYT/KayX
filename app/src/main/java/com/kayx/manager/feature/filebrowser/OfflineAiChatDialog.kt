@@ -495,11 +495,17 @@ internal fun OfflineAiChatDialog(
             activityFeed.add("Answer generated locally on this phone.")
             val answer = result.text.trim().ifBlank { "मैं जवाब तैयार नहीं कर पाया। कृपया सवाल थोड़ा छोटा करके पूछें।" }
             val proposedCommand = parseOfflineAiActionSuggestion(answer)
+            val userFacingAnswer = offlineAssistantUserFacingText(answer)
             if (proposedCommand != null) {
                 pendingCommand = proposedCommand
-                messages.add(OfflineAiMessage("assistant", "मैं यह KayX action तैयार कर सकता हूँ। नीचे Run दबाएँ; KayX फिर भी सुरक्षा की पुष्टि माँगेगा।"))
+                val preview = offlineAssistantActionSummary(proposedCommand)
+                messages.add(OfflineAiMessage("assistant", listOf(userFacingAnswer, preview,
+                    "आगे बढ़ने पर File Manager permission जाँचेगा और अंतिम confirmation दिखाएगा।")
+                    .filter { it.isNotBlank() }.joinToString("
+
+")))
             } else {
-                messages.add(OfflineAiMessage("assistant", answer))
+                messages.add(OfflineAiMessage("assistant", userFacingAnswer.ifBlank { answer }))
             }
             if (speechEnabled || liveVoiceMode) {
                 if (offlineVoiceReady) tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "kayx-offline-reply")
@@ -768,7 +774,7 @@ internal fun OfflineAiChatDialog(
                 if (pendingCommand != null) Button(onClick = {
                     pendingCommand?.let(onCommand); pendingCommand = null
                     messages.add(OfflineAiMessage("assistant", "Command KayX ko de diya gaya hai. File manager mein aane wali confirmation complete karein."))
-                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), enabled = !busy) { Text("Run suggested KayX action") }
+                }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), enabled = !busy) { Text("Continue to file confirmation") }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     androidx.compose.material3.IconButton(onClick = {
