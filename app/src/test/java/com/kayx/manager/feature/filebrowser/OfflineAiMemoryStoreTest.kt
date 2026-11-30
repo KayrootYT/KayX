@@ -11,6 +11,15 @@ class OfflineAiMemoryStoreTest {
         assertEquals("मुझे छोटे जवाब पसंद हैं", extractExplicitKayXMemoryRequest("याद रखना कि मुझे छोटे जवाब पसंद हैं"))
     }
 
+    @Test fun extractsCorrectionsOnlyWhenExplicitlyRequested() {
+        assertEquals("Use the Downloads folder for exports", extractExplicitKayXCorrection("That was wrong, remember this correction: Use the Downloads folder for exports"))
+        assertEquals("Hindi replies should be concise", extractExplicitKayXCorrection("meri correction yaad rakhna: Hindi replies should be concise"))
+        assertEquals("फोटो DCIM में सेव होते हैं", extractExplicitKayXCorrection("इस सुधार को याद रखना: फोटो DCIM में सेव होते हैं"))
+        assertNull(extractExplicitKayXCorrection("That was wrong, try again"))
+        assertNull(extractExplicitKayXCorrection("remember this correction:"))
+        assertNull(extractExplicitKayXCorrection("x".repeat(601)))
+    }
+
     @Test fun extractsOnlineSearchOnlyWhenExplicitlyRequested() {
         assertEquals("latest Android updates", extractExplicitOnlineSearchQuery("Google search for latest Android updates"))
         assertEquals("weather in Meerut", extractExplicitOnlineSearchQuery("google par search karo weather in Meerut"))
