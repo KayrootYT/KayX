@@ -98,31 +98,35 @@ internal fun OfflineAiChatDialog(
                             check(exists() || mkdirs()) { "Could not create the private model folder." }
                         }
                         val destination = File(destinationDir, "kayx-${System.currentTimeMillis()}.gguf")
-                        val available = StatFs(context.filesDir.absolutePath).availableBytes
-                        val inputStream = context.contentResolver.openInputStream(uri)
-                            ?: error("Android could not open the selected model.")
-                        inputStream.use { source ->
-                            FileOutputStream(destination).use { output ->
-                                val buffer = ByteArray(1024 * 1024)
-                                while (true) {
-                                    val count = source.read(buffer)
-                                    if (count < 0) break
-                                    check(destination.length() + count <= minOf(available, 4L * 1024L * 1024L * 1024L)) {
-                                        "Not enough free storage, or model exceeds KayX's 4 GB import safety limit."
+                        try {
+                            val available = StatFs(context.filesDir.absolutePath).availableBytes
+                            val inputStream = context.contentResolver.openInputStream(uri)
+                                ?: error("Android could not open the selected model.")
+                            inputStream.use { source ->
+                                FileOutputStream(destination).use { output ->
+                                    val buffer = ByteArray(1024 * 1024)
+                                    while (true) {
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        check(destination.length() + count <= minOf(available, 4L * 1024L * 1024L * 1024L)) {
+                                            "Not enough free storage, or model exceeds KayX's 4 GB import safety limit."
+                                        }
+                                        output.write(buffer, 0, count)
                                     }
-                                    output.write(buffer, 0, count)
+                                    output.fd.sync()
                                 }
-                                output.fd.sync()
                             }
-                        }
-                        check(destination.length() > 1_000_000L) { "The selected file is too small to be a language model." }
-                        val header = ByteArray(4)
-                        val headerRead = FileInputStream(destination).use { it.read(header) }
-                        if (headerRead < 4 || !OfflineAiModelPolicy.hasGgufMagic(header)) {
+                            check(destination.length() > 1_000_000L) { "The selected file is too small to be a language model." }
+                            val header = ByteArray(4)
+                            val headerRead = FileInputStream(destination).use { it.read(header) }
+                            check(headerRead >= 4 && OfflineAiModelPolicy.hasGgufMagic(header)) {
+                                "This file is not a valid GGUF model (missing GGUF header)."
+                            }
+                            destination
+                        } catch (error: Exception) {
                             destination.delete()
-                            error("This file is not a valid GGUF model (missing GGUF header).")
+                            throw error
                         }
-                        destination
                     }
                     modelPath = imported.absolutePath
                     modelName = imported.name
