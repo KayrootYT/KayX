@@ -291,16 +291,16 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        if (SettingsStore.icons3d && t.folderPath != null) {
+        if (t.folderPath != null) {
             com.kayx.manager.ui.FolderArtwork(path = t.folderPath, modified = 0L, size = HOME_TILE_ICON_SIZE, force = true)
-        } else if (SettingsStore.icons3d && t.artworkRes != null) {
+        } else if (t.artworkRes != null) {
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(t.artworkRes),
                 contentDescription = t.name,
                 modifier = Modifier.size(HOME_TILE_ICON_SIZE),
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
             )
-        } else if (SettingsStore.icons3d) {
+        } else if (true) {
             com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
         } else {
             Box(Modifier.size(HOME_TILE_ICON_SIZE).background(t.color, RoundedCornerShape(16.dp)), Alignment.Center) {
@@ -321,7 +321,7 @@ private fun StorageRow(title: String, icon: ImageVector, path: String, artworkRe
     val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val systemRoot = path == "/" // read-only system partition: free space is always 0, so a usage bar would be misleading
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        if (SettingsStore.icons3d && artworkRes != null) Image(painterResource(artworkRes), contentDescription = title, modifier = Modifier.size(44.dp)) else Box(Modifier.size(44.dp).background(Fg.copy(.08f), CircleShape), Alignment.Center) { Icon(icon, null, tint = Fg.copy(.85f)) }
+        if (artworkRes != null) Image(painterResource(artworkRes), contentDescription = title, modifier = Modifier.size(48.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit) else com.kayx.manager.ui.Icon3D(icon, Accent, size = 48.dp, contentDescription = title)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
