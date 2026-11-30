@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,6 +83,23 @@ internal fun OfflineAiChatDialog(
     val speechEnabled = remember(context) { context.getSharedPreferences("kayx_offline_assistant", Context.MODE_PRIVATE).getBoolean("speech_enabled", false) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var offlineVoiceReady by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var availableRamMb by remember { mutableStateOf(0L) }
+    var totalRamMb by remember { mutableStateOf(0L) }
+    var lowMemoryWarning by remember { mutableStateOf(false) }
+    var modelSizeMb by remember { mutableStateOf(0L) }
+    var modelLoadTimeMs by remember { mutableStateOf<Long?>(null) }
+    var lastTokensPerSecond by remember { mutableStateOf<Double?>(null) }
+    var runtimeThreads by remember { mutableStateOf(Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+
+    fun refreshMemoryDiagnostics() {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        availableRamMb = info.availMem / (1024L * 1024L)
+        totalRamMb = info.totalMem / (1024L * 1024L)
+        lowMemoryWarning = info.lowMemory
+    }
 
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
