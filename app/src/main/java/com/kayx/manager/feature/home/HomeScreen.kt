@@ -302,10 +302,6 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
             )
         } else {
             com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
-        } else {
-            Box(Modifier.size(HOME_TILE_ICON_SIZE).background(t.color, RoundedCornerShape(16.dp)), Alignment.Center) {
-                Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(29.dp))
-            }
         }
         Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted)
