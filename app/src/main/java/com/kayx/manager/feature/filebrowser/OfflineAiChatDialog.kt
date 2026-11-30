@@ -700,10 +700,12 @@ internal fun OfflineAiChatDialog(
                         val onDevice = Build.VERSION.SDK_INT >= 31 &&
                             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
                         if (!onDevice) status = "On-device speech recognizer unavailable. Install an offline language pack."
-                        else if (!offlineVoiceReady) status = "On-device speech is available; install a local Hindi TTS voice in Android settings."
+                        else if (model == null) status = "Load the local GGUF model before the end-to-end voice test."
                         else {
-                            tts?.speak("नमस्ते, KayX की ऑफलाइन आवाज़ जाँच सफल है।", TextToSpeech.QUEUE_FLUSH, null, "kayx-voice-self-test")
-                            status = "Local Hindi TTS test sent. Tap the microphone and speak to test offline recognition."
+                            speechEnabled = true
+                            status = "Offline voice test: speak a short Hindi sentence. KayX will transcribe, answer locally and speak the reply."
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startOnDeviceVoice()
+                            else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     }) { Text("VOICE TEST") }
                     TextButton(onClick = { showVoiceSettings = true }) { Text("VOICE") }
