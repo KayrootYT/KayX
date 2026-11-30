@@ -63,6 +63,9 @@ class OfflineAssistantParserTest {
     @Test fun parsesDirectNamedFileOperations() {
         assertEquals(OfflineAssistantCommand.RenameItem("report.pdf", "invoice.pdf"), OfflineAssistantParser.parse("rename report.pdf to invoice.pdf"))
         assertEquals(OfflineAssistantCommand.DeleteItem("old.txt"), OfflineAssistantParser.parse("delete old.txt"))
+        assertEquals(OfflineAssistantCommand.DeleteItem("old.txt"), OfflineAssistantParser.parse("old.txt delete karo"))
+        assertEquals(OfflineAssistantCommand.RenameItem("report.pdf", "invoice.pdf"), OfflineAssistantParser.parse("report.pdf ka naam invoice.pdf karo"))
+        assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Backup", false), OfflineAssistantParser.parse("report.pdf ko Backup mein copy karo"))
         assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Backup", false), OfflineAssistantParser.parse("copy report.pdf to Backup"))
         assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Documents", true), OfflineAssistantParser.parse("move report.pdf to Documents"))
         assertEquals(OfflineAssistantCommand.PreviewOrganize(Category.IMAGES, "/storage/emulated/0/Pictures/Sorted", true), OfflineAssistantParser.parse("move images to /storage/emulated/0/Pictures/Sorted"))

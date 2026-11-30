@@ -143,7 +143,7 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
             ?: if (!key.startsWith("saf:") && !key.startsWith("local:")) StorageLocation.Local(File(key)) else null
         val roots = linkedMapOf<String, StorageLocation>()
         fun parentOf(location: StorageLocation): StorageLocation? = when (location) {
-            is StorageLocation.Local -> location.directory.parentFile?.let(StorageLocation::Local)
+            is StorageLocation.Local -> location.directory.parentFile?.let { StorageLocation.Local(it) }
             is StorageLocation.Saf -> StorageLocation.Saf(location.treeUri, location.relativePath.substringBeforeLast('/', ""))
         }
         sourceKeys.forEach { key -> locationOf(key)?.let(::parentOf)?.let { roots[it.stableKey()] = it } }

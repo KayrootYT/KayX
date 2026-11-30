@@ -92,11 +92,14 @@ object OfflineAssistantParser {
             value in setOf("cut", "cut selected", "selected cut karo", "कट") -> OfflineAssistantCommand.Copy(true)
             value in setOf("paste", "paste here", "yahan paste karo", "पेस्ट") -> OfflineAssistantCommand.Paste
             value in setOf("delete", "delete selected", "selected delete karo", "चुनी हुई फाइलें हटाओ") -> OfflineAssistantCommand.DeleteSelected
-            Regex("^(?:delete|remove)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)?.let {
-                OfflineAssistantCommand.DeleteItem(it.groupValues[1].trim())
-            } != null -> Regex("^(?:delete|remove)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)!!.let {
-                OfflineAssistantCommand.DeleteItem(it.groupValues[1].trim())
-            }
+            Regex("^(?:delete|remove)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input) != null ->
+                Regex("^(?:delete|remove)\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)!!.let {
+                    OfflineAssistantCommand.DeleteItem(it.groupValues[1].trim())
+                }
+            Regex("^(.+?)\\s+delete\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input) != null ->
+                Regex("^(.+?)\\s+delete\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input)!!.let {
+                    OfflineAssistantCommand.DeleteItem(it.groupValues[1].trim())
+                }
             value in setOf("undo", "undo last", "last action undo karo") -> OfflineAssistantCommand.Undo
             value in setOf("open recycle bin", "recycle bin kholo", "recently deleted") -> OfflineAssistantCommand.OpenRecycleBin
             value in setOf("open tags", "tags kholo", "tag manager kholo") -> OfflineAssistantCommand.OpenTags
@@ -122,6 +125,10 @@ object OfflineAssistantParser {
             value in setOf("find apks", "find apk files", "apk dhundo", "एपीके खोजो") -> OfflineAssistantCommand.FindCategory(Category.APKS)
             value.startsWith("folder size ") || value.startsWith("size of folder ") || value.startsWith("folder ka size ") ->
                 tail("folder size", "size of folder", "folder ka size")?.let(OfflineAssistantCommand::FolderSize)
+            Regex("^(.+?)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
+                val match = Regex("^(.+?)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input)!!
+                OfflineAssistantCommand.TransferItem(match.groupValues[1].trim(), match.groupValues[2].trim(), match.groupValues[3].equals("move", true))
+            }
             Regex("^(copy|move)\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)?.let { match ->
                 !match.groupValues[1].equals("move", true) ||
                     match.groupValues[2].lowercase(Locale.ROOT) !in setOf("images", "photos", "videos", "audio", "music", "documents", "docs", "apks")
@@ -165,6 +172,10 @@ object OfflineAssistantParser {
                 tail("new file", "create file", "nayi file")?.let(OfflineAssistantCommand::NewFile)
             value.startsWith("rename selected to ") || value.startsWith("rename to ") ->
                 tail("rename selected to", "rename to")?.let(OfflineAssistantCommand::RenameSelected)
+            Regex("^(.+?)\\s+ka\\s+naam\\s+(.+?)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
+                val match = Regex("^(.+?)\\s+ka\\s+naam\\s+(.+?)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input)!!
+                OfflineAssistantCommand.RenameItem(match.groupValues[1].trim(), match.groupValues[2].trim())
+            }
             Regex("^rename\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
                 val match = Regex("^rename\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)!!
                 OfflineAssistantCommand.RenameItem(match.groupValues[1].trim(), match.groupValues[2].trim())
