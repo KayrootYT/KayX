@@ -565,6 +565,7 @@ internal fun OfflineAiChatDialog(
             }
         }
     }
+}
 
 private fun queryDisplayName(context: Context, uri: Uri): String {
     val cursor = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
