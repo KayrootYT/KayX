@@ -64,21 +64,18 @@ fun OfflineAssistantBar(
     var pendingAiPrompt by remember { mutableStateOf("") }
 
     fun submitCommand(raw: String) {
-        val command = OfflineAssistantParser.parse(raw)
-        if (command == null) {
-            pendingAiPrompt = raw.trim()
-            showAiChat = true
-            status = "Opening on-device AI chat…"
-            text = ""
-            return
-        }
-        onCommand(command)
+        // Every request goes through the local language model. The deterministic parser is
+        // retained only as an internal, validated action adapter; users never need its syntax.
+        val request = raw.trim()
+        if (request.isBlank()) return
+        pendingAiPrompt = request
+        showAiChat = true
+        status = "Sending your request to KayX AI on this phone…"
+        text = ""
         if (historyEnabled) {
-            history = (listOf(raw.trim()) + history.filterNot { it.equals(raw.trim(), ignoreCase = true) }).take(20)
+            history = (listOf(request) + history.filterNot { it.equals(request, ignoreCase = true) }).take(20)
             historyPrefs.edit().putString("history", history.joinToString("\n")).apply()
         }
-        status = "Executed offline"
-        text = ""
     }
 
     fun startOfflineVoice() {
@@ -151,7 +148,7 @@ fun OfflineAssistantBar(
                 onValueChange = { text = it },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                placeholder = { Text("Ask KayX: find large videos…") },
+                placeholder = { Text("Ask KayX naturally: find my latest report…") },
                 textStyle = MaterialTheme.typography.bodyMedium
             )
             IconButton(onClick = { speechEnabled = !speechEnabled; historyPrefs.edit().putBoolean("speech_enabled", speechEnabled).apply(); status = if (speechEnabled) "Spoken replies enabled" else "Spoken replies disabled" }) {
@@ -175,7 +172,7 @@ fun OfflineAssistantBar(
                 Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop voice input" else "Speak offline command")
             }
             IconButton(onClick = { submitCommand(text) }, enabled = text.isNotBlank()) {
-                Icon(Icons.Default.Send, contentDescription = "Run offline command")
+                Icon(Icons.Default.Send, contentDescription = "Ask KayX AI")
             }
         }
         Text(status + if (speechEnabled) " · replies spoken by device TTS" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
