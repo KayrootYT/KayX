@@ -27,19 +27,37 @@ internal class OfflineAiMemoryStore(context: Context) {
         return true
     }
 
-    fun clear() {
-        preferences.edit().remove(KEY_ITEMS).apply()
+    fun readCorrections(): List<String> = preferences.getString(KEY_CORRECTIONS, null)
+        .orEmpty()
+        .split(ITEM_SEPARATOR)
+        .mapNotNull { it.trim().takeIf { value -> value.isNotEmpty() } }
+        .takeLast(MAX_CORRECTIONS)
+
+    fun addCorrection(raw: String): Boolean {
+        val item = raw.replace(Regex("\\s+"), " ").trim().take(MAX_CORRECTION_CHARS)
+        if (item.isBlank()) return false
+        val current = readCorrections().filterNot { it.equals(item, ignoreCase = true) }
+        preferences.edit().putString(KEY_CORRECTIONS, (current + item).takeLast(MAX_CORRECTIONS).joinToString(ITEM_SEPARATOR)).apply()
+        return true
     }
 
-    fun promptContext(): String = readAll().takeIf { it.isNotEmpty() }
-        ?.joinToString("\n") { "- $it" }
-        .orEmpty()
+    fun clear() {
+        preferences.edit().remove(KEY_ITEMS).remove(KEY_CORRECTIONS).apply()
+    }
+
+    fun promptContext(): String = buildList {
+        readAll().forEach { add("- User memory: $it") }
+        readCorrections().forEach { add("- User correction to apply: $it") }
+    }.joinToString("\n")
 
     private companion object {
         const val KEY_ITEMS = "explicit_memories"
+        const val KEY_CORRECTIONS = "explicit_corrections"
         const val ITEM_SEPARATOR = "\u001E"
         const val MAX_ITEMS = 24
         const val MAX_ITEM_CHARS = 300
+        const val MAX_CORRECTIONS = 16
+        const val MAX_CORRECTION_CHARS = 400
     }
 }
 
@@ -78,4 +96,22 @@ internal fun extractExplicitOnlineSearchQuery(input: String): String? {
     val prefix = prefixes.firstOrNull { it.containsMatchIn(normalized) } ?: return null
     return normalized.replaceFirst(prefix, "").trim()
         .takeIf { it.isNotBlank() && it.length <= 256 }
+}
+
+/** Stores a correction only when the user explicitly asks KayX to remember it. */
+internal fun extractExplicitKayXCorrection(input: String): String? {
+    val normalized = input.trim().replace(Regex("\\s+"), " ")
+    if (normalized.isEmpty() || normalized.length > 600) return null
+    val prefixes = listOf(
+        Regex("(?i)^that was wrong,?\\s*remember this correction:?\\s*"),
+        Regex("(?i)^remember this correction:?\\s*"),
+        Regex("(?i)^correction to remember:?\\s*"),
+        Regex("(?i)^save this correction:?\\s*"),
+        Regex("(?i)^meri correction yaad rakhna:?\\s*"),
+        Regex("^यह गलत था,?\\s*यह सुधार याद रखना:?\\s*"),
+        Regex("^इस सुधार को याद रखना:?\\s*")
+    )
+    val prefix = prefixes.firstOrNull { it.containsMatchIn(normalized) } ?: return null
+    return normalized.replaceFirst(prefix, "").trim()
+        .takeIf { it.isNotBlank() && it.length <= 400 }
 }
