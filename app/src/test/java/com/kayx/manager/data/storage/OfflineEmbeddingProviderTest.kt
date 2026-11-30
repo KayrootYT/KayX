@@ -31,5 +31,6 @@ class OfflineEmbeddingProviderTest {
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             runBlocking { index.putText("too-long", "x".repeat(120_001), provider) }
         }
+        Unit
     }
 }
