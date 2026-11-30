@@ -33,15 +33,32 @@ internal object OfflineAssistantFileApi {
                 val safe = runCatching {
                     !java.nio.file.Files.isSymbolicLink(file.toPath()) && file.exists()
                 }.getOrDefault(false)
-                item.takeIf { safe }
+                item.takeIf { safe && file.canRead() }
             }
             is StorageLocation.Saf -> {
                 val tree = Uri.parse(location.treeUri)
                 if (tree !in SafRepository.persistedTrees(context)) return null
                 val document = SafRepository.findByRelativePath(context, tree, location.relativePath) ?: return null
-                item.takeIf { document.exists() && document.isDirectory == item.isDir }
+                item.takeIf { document.exists() && document.canRead() && document.isDirectory == item.isDir }
             }
             null -> null
+        }
+    }
+
+    fun canMutateItem(context: Context, item: FileItem): Boolean {
+        return when (val location = StorageLocation.fromStableKey(item.path)
+            ?: if (!item.path.startsWith("saf:") && !item.path.startsWith("local:")) StorageLocation.Local(File(item.path)) else null) {
+            is StorageLocation.Local -> runCatching {
+                val file = location.directory
+                file.exists() && file.canWrite() && file.parentFile?.canWrite() == true &&
+                    !java.nio.file.Files.isSymbolicLink(file.toPath())
+            }.getOrDefault(false)
+            is StorageLocation.Saf -> {
+                val tree = Uri.parse(location.treeUri)
+                if (tree !in SafRepository.persistedTrees(context) || !SafRepository.hasWriteAccess(context, tree)) return false
+                SafRepository.findByRelativePath(context, tree, location.relativePath)?.let { it.exists() && it.canWrite() } == true
+            }
+            null -> false
         }
     }
 

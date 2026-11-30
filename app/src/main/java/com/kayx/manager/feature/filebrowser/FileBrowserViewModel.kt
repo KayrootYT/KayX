@@ -1279,6 +1279,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 val pane = _s.value.activeIdx
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { runInterruptible { RecycleBin.trashWithEntries(files) } }
+                    if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                     val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
                         runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
                     } else false

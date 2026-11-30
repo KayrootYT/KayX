@@ -381,12 +381,14 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
                                         val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.currentName)
                                         if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
+                                        else if (!OfflineAssistantFileApi.canMutateItem(ctx, item)) vm.notify("Rename permission is missing. Grant write access to this Android/SD-card folder first.")
                                         else dlg = Dlg.Rename(item.path, command.newName)
                                     }
                                     is OfflineAssistantCommand.DeleteItem -> {
                                         val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
                                         val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
                                         if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
+                                        else if (!OfflineAssistantFileApi.canMutateItem(ctx, item)) vm.notify("Delete permission is missing. Grant write access to this Android/SD-card folder first.")
                                         else { vm.selectPaths(setOf(item.path)); dlg = Dlg.Delete }
                                     }
                                     is OfflineAssistantCommand.TransferItem -> {
@@ -396,6 +398,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         if (source == null) vm.notify("Source item not found, ambiguous, or no longer accessible in the active folder")
                                         else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible in the active folder")
                                         else if (source.path == destination.path) vm.notify("Source and destination cannot be the same item")
+                                        else if (command.move && !OfflineAssistantFileApi.canMutateItem(ctx, source)) vm.notify("Move needs write permission on the source as well as the destination")
                                         else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
                                         else dlg = Dlg.AssistantTransfer(listOf(source.path), destination.path, command.move, listOf(source.name), destination.name)
                                     }
@@ -408,6 +411,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         else if (names.size != sources.size) vm.notify("Some selected items are no longer visible in this folder")
                                         else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible")
                                         else if (sources.contains(destination.path)) vm.notify("Destination folder is part of the selection")
+                                        else if (command.move && sources.any { key -> visible.firstOrNull { it.path == key }?.let { !OfflineAssistantFileApi.canMutateItem(ctx, it) } != false }) vm.notify("Move needs write permission on every selected source item")
                                         else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
                                         else dlg = Dlg.AssistantTransfer(sources, destination.path, command.move, names, destination.name)
                                     }
