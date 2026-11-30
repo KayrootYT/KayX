@@ -142,8 +142,6 @@ class OfflineAssistantParserTest {
         assertEquals(OfflineAssistantCommand.GoBack, OfflineAssistantParser.parse("वापस जाओ"))
         assertEquals(OfflineAssistantCommand.ShowHidden(true), OfflineAssistantParser.parse("छिपी फाइलें दिखाओ"))
     }
-}
-
 
     @Test fun actionBridgeProducesHumanReadablePreviewsWithoutLeakingCommandSyntax() {
         assertEquals("मैं report.pdf को Backup में ले जाने की तैयारी कर रहा हूँ।",
@@ -155,5 +153,7 @@ class OfflineAssistantParserTest {
         assertEquals("मैं old.txt को हटाने की तैयारी कर रहा हूँ।",
             offlineAssistantActionSummary(OfflineAssistantCommand.DeleteItem("old.txt")))
         assertEquals("मुझे यह PDF ढूँढने में मदद करें।",
-            offlineAssistantUserFacingText("मुझे यह PDF ढूँढने में मदद करें।\nKAYX_COMMAND: open report.pdf"))
+            offlineAssistantUserFacingText("मुझे यह PDF ढूँढने में मदद करें।\\nKAYX_COMMAND: open report.pdf"))
     }
+
+}
