@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import java.util.TimeZone
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -94,6 +95,7 @@ private fun openScanFile(ctx: Context, f: ScanFile, onOpenTool: (String, Tool) -
  * Generic file list used by categories, tags, large files, duplicates and old videos.
  * [permanent] skips the recycle bin so deleting really frees space (cleanup lists).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileListScreen(
     title: String, onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit,
