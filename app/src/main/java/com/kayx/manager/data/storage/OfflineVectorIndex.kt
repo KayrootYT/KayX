@@ -9,9 +9,9 @@ import kotlin.math.sqrt
 
 /** Contract for a genuinely on-device text embedding model. Implementations must not use network I/O. */
 interface OfflineEmbeddingProvider {
+    /** Stable model/provider fingerprint; changing model weights must change this value. */
     val providerId: String
-    val dimensions: Int
-    fun embed(text: String): FloatArray
+    suspend fun embed(text: String): FloatArray
 }
 
 /**
@@ -61,6 +61,18 @@ class OfflineVectorIndex(
             .sortedByDescending { it.score }
             .take(limit.coerceIn(1, 50))
             .toList()
+    }
+
+    /** Embed and store one text item; embedding inference remains cancellable through its provider. */
+    suspend fun putText(id: String, text: String, provider: OfflineEmbeddingProvider) {
+        require(text.isNotBlank() && text.length <= 120_000)
+        put(id, provider.embed(text))
+    }
+
+    /** Embed a query with the same provider used to build this index. */
+    suspend fun searchText(query: String, provider: OfflineEmbeddingProvider, limit: Int = 8): List<Hit> {
+        require(query.isNotBlank() && query.length <= 8_000)
+        return search(provider.embed(query), limit)
     }
 
     @Synchronized fun remove(id: String): Boolean = entries.remove(id) != null

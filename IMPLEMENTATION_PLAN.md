@@ -214,8 +214,9 @@ AI is an optional extension and must not weaken KayX's offline-first/free produc
 
 ### AI Phase 4 — Semantic search (foundation added; provider/integration pending)
 - [x] Add a bounded cosine-similarity vector index with atomic persistence, corruption fail-closed behavior, dimension/finite-value validation, and entry/storage budgets.
-- [x] Add a network-free `OfflineEmbeddingProvider` contract for pluggable local embedding models.
-- [ ] Integrate a real on-device embedding model; no embedding weights are bundled or downloaded automatically.
+- [x] Add a network-free suspendable `OfflineEmbeddingProvider` contract and cancellable text-to-vector helper APIs.
+- [x] Add an adapter for the existing llama.cpp Android runtime's `Llama.embed` API; it accepts an explicitly supplied embedding-capable GGUF model and validates vector output.
+- [ ] Wire the llama.cpp embedding adapter to a separately selected embedding-capable GGUF model and a persisted document-chunk vector build/rebuild flow; no embedding weights are bundled or downloaded automatically.
 - [ ] Blend vector ranking with existing filename/keyword exact-match fallback in the assistant UI.
 - [ ] Add index lifecycle, deletion synchronization, cancellable batch indexing, and user-visible storage-budget controls.
 - [ ] Validate embedding latency, RAM and retrieval quality on physical Android devices.
