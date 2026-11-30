@@ -23,7 +23,6 @@ import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.FileSearchCategory
 import com.kayx.manager.data.storage.OfflineStorageInventory
 import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
-import com.kayx.manager.data.storage.OfflineKnowledgeIndex
 import com.kayx.manager.data.storage.StorageScanner
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.domain.model.FileItem
@@ -706,23 +705,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val context = appContext ?: return
         withContext(Dispatchers.IO) {
             val store = OfflineStorageInventorySnapshotStore(context.filesDir)
-            val hadContentIndex = OfflineKnowledgeIndex.indexedChunkCount(context) > 0
             store.syncAfterMutation(context, sourceKeys, destinationKey, move, recursiveDestination)
             StorageScanner.invalidate()
-            if (hadContentIndex) runCatching { OfflineKnowledgeIndex.buildFromLastInventory(context) }
         }
-    }
-
-    /** Executes a confirmed assistant transfer through KayX's normal cross-provider transfer engine. */
-    fun transferPaths(paths: List<String>, destinationPath: String, move: Boolean) {
-        val keys = paths.distinct().take(100)
-        if (keys.isEmpty()) { notify("No source items were resolved"); return }
-        val context = appContext ?: run { notify("Storage context is not ready"); return }
-        if (!OfflineAssistantFileApi.isWritableDestination(context, destinationPath)) {
-            notify("Destination is not writable or its Android/SAF write permission has expired")
-            return
-        }
-        startStorageTransfer(keys, destinationPath, move, Conflict.KEEP_BOTH, null, false)
     }
 
     fun notify(msg: String) = _s.update { it.copy(message = msg) }
