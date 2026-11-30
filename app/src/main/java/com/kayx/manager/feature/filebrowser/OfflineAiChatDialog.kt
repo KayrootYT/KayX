@@ -107,8 +107,8 @@ internal fun OfflineAiChatDialog(
                                 while (true) {
                                     val count = source.read(buffer)
                                     if (count < 0) break
-                                    check(destination.length() + count <= available) {
-                                        "Not enough free storage to import this model."
+                                    check(destination.length() + count <= minOf(available, 4L * 1024L * 1024L * 1024L)) {
+                                        "Not enough free storage, or model exceeds KayX's 4 GB import safety limit."
                                     }
                                     output.write(buffer, 0, count)
                                 }
@@ -153,6 +153,8 @@ internal fun OfflineAiChatDialog(
             status = "This local inference runtime currently supports arm64-v8a phones only."
             return@LaunchedEffect
         }
+        model?.let(Llama::releaseModel)
+        model = null
         val memoryManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo()
         memoryManager.getMemoryInfo(memoryInfo)
@@ -164,8 +166,6 @@ internal fun OfflineAiChatDialog(
         busy = true
         status = "Loading ${file.name}… This can take a little time."
         try {
-            model?.let(Llama::releaseModel)
-            model = null
             val loaded = Llama.loadModel(
                 modelPath = file.absolutePath,
                 config = LlamaConfig(
