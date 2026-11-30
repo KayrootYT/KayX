@@ -401,6 +401,31 @@ internal fun OfflineAiChatDialog(
                     }
                     TextButton(onClick = { showMemory = !showMemory }) { Text("Memory (${savedMemories.size})") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        showDiagnostics = !showDiagnostics
+                        if (showDiagnostics) refreshMemoryDiagnostics()
+                    }) { Text(if (showDiagnostics) "Hide diagnostics" else "Performance diagnostics") }
+                }
+                if (showDiagnostics) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("On-device runtime · CPU only", style = MaterialTheme.typography.titleSmall)
+                            Text("RAM available: " + availableRamMb + " MB / " + totalRamMb + " MB", style = MaterialTheme.typography.bodySmall)
+                            Text("Android low-memory warning: " + if (lowMemoryWarning) "Yes" else "No", style = MaterialTheme.typography.bodySmall)
+                            Text("Imported model: " + modelSizeMb + " MB", style = MaterialTheme.typography.bodySmall)
+                            Text("Model load time: " + (modelLoadTimeMs?.toString()?.plus(" ms") ?: "Not loaded this session"), style = MaterialTheme.typography.bodySmall)
+                            Text("Last generation speed: " + (lastTokensPerSecond?.let { String.format(Locale.ROOT, "%.1f tokens/sec", it) } ?: "No measured reply yet"), style = MaterialTheme.typography.bodySmall)
+                            Text("Inference threads: " + runtimeThreads + " · Context: 2,048 tokens · GPU layers: 0", style = MaterialTheme.typography.bodySmall)
+                            Text("These are session measurements. Model choice and background apps affect results.", style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { refreshMemoryDiagnostics() }) { Text("Refresh RAM reading") }
+                        }
+                    }
+                }
                 if (showMemory) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
