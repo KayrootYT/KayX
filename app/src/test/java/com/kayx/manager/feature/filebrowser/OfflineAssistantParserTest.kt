@@ -153,7 +153,7 @@ class OfflineAssistantParserTest {
         assertEquals("मैं old.txt को हटाने की तैयारी कर रहा हूँ।",
             offlineAssistantActionSummary(OfflineAssistantCommand.DeleteItem("old.txt")))
         assertEquals("मुझे यह PDF ढूँढने में मदद करें।",
-            offlineAssistantUserFacingText("मुझे यह PDF ढूँढने में मदद करें।\\nKAYX_COMMAND: open report.pdf"))
+            offlineAssistantUserFacingText("मुझे यह PDF ढूँढने में मदद करें।\nKAYX_COMMAND: open report.pdf"))
     }
 
 }

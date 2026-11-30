@@ -14,16 +14,16 @@ internal fun parseOfflineAiActionSuggestion(response: String): OfflineAssistantC
 
 /** Human-readable confirmation preview; implementation syntax is never shown to the user. */
 internal fun offlineAssistantActionSummary(command: OfflineAssistantCommand): String = when (command) {
-    is OfflineAssistantCommand.OpenItem -> "मैं \${command.name} खोलने जा रहा हूँ।"
-    is OfflineAssistantCommand.OpenFolder -> "मैं \${command.name} फ़ोल्डर खोलने जा रहा हूँ।"
+    is OfflineAssistantCommand.OpenItem -> "मैं ${command.name} खोलने जा रहा हूँ।"
+    is OfflineAssistantCommand.OpenFolder -> "मैं ${command.name} फ़ोल्डर खोलने जा रहा हूँ।"
     is OfflineAssistantCommand.TransferItem -> if (command.move)
-        "मैं \${command.name} को \${command.destinationName} में ले जाने की तैयारी कर रहा हूँ।"
-    else "मैं \${command.name} की कॉपी \${command.destinationName} में बनाने की तैयारी कर रहा हूँ।"
+        "मैं ${command.name} को ${command.destinationName} में ले जाने की तैयारी कर रहा हूँ।"
+    else "मैं ${command.name} की कॉपी ${command.destinationName} में बनाने की तैयारी कर रहा हूँ।"
     is OfflineAssistantCommand.TransferSelected -> if (command.move)
-        "मैं चुनी हुई फ़ाइलों को \${command.destinationName} में ले जाने की तैयारी कर रहा हूँ।"
-    else "मैं चुनी हुई फ़ाइलों की कॉपी \${command.destinationName} में बनाने की तैयारी कर रहा हूँ।"
-    is OfflineAssistantCommand.RenameItem -> "मैं \${command.currentName} का नाम \${command.newName} करने की तैयारी कर रहा हूँ।"
-    is OfflineAssistantCommand.DeleteItem -> "मैं \${command.name} को हटाने की तैयारी कर रहा हूँ।"
+        "मैं चुनी हुई फ़ाइलों को ${command.destinationName} में ले जाने की तैयारी कर रहा हूँ।"
+    else "मैं चुनी हुई फ़ाइलों की कॉपी ${command.destinationName} में बनाने की तैयारी कर रहा हूँ।"
+    is OfflineAssistantCommand.RenameItem -> "मैं ${command.currentName} का नाम ${command.newName} करने की तैयारी कर रहा हूँ।"
+    is OfflineAssistantCommand.DeleteItem -> "मैं ${command.name} को हटाने की तैयारी कर रहा हूँ।"
     OfflineAssistantCommand.DeleteSelected -> "मैं चुनी हुई फ़ाइलों को हटाने की तैयारी कर रहा हूँ।"
     else -> "मैंने आपका अनुरोध समझ लिया है। अगली स्क्रीन पर कार्रवाई की पुष्टि करें।"
 }
