@@ -1,5 +1,6 @@
 package com.kayx.manager.feature.filebrowser
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.util.Locale
 
 private data class OfflineAiMessage(val role: String, val text: String)
@@ -114,6 +116,12 @@ internal fun OfflineAiChatDialog(
                             }
                         }
                         check(destination.length() > 1_000_000L) { "The selected file is too small to be a language model." }
+                        val header = ByteArray(4)
+                        val headerRead = FileInputStream(destination).use { it.read(header) }
+                        if (headerRead < 4 || !OfflineAiModelPolicy.hasGgufMagic(header)) {
+                            destination.delete()
+                            error("This file is not a valid GGUF model (missing GGUF header).")
+                        }
                         destination
                     }
                     modelPath = imported.absolutePath
@@ -143,6 +151,14 @@ internal fun OfflineAiChatDialog(
         }
         if (!android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
             status = "This local inference runtime currently supports arm64-v8a phones only."
+            return@LaunchedEffect
+        }
+        val memoryManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        memoryManager.getMemoryInfo(memoryInfo)
+        val requiredRam = OfflineAiModelPolicy.minimumAvailableRamBytes(file.length())
+        if (memoryInfo.lowMemory || memoryInfo.availMem < requiredRam) {
+            status = "Not enough free RAM to load safely. Available: ${memoryInfo.availMem / (1024L * 1024L)} MB; estimated minimum: ${requiredRam / (1024L * 1024L)} MB. Close apps or use a smaller GGUF model."
             return@LaunchedEffect
         }
         busy = true
@@ -280,7 +296,7 @@ internal fun OfflineAiChatDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Chats run locally. Import a compatible .gguf model once; the model is stored in KayX private app storage.",
+                    "Chats run locally. Recommended for your 8 GB RAM / Dimensity 7300 phone: ${OfflineAiModelPolicy.RECOMMENDED_MODEL} (${OfflineAiModelPolicy.RECOMMENDED_MODEL_SIZE}). Import a compatible .gguf model; it stays in KayX private storage.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (messages.isNotEmpty()) {
@@ -331,6 +347,18 @@ internal fun OfflineAiChatDialog(
                         onClick = { scope.launch { sendMessage() } },
                         enabled = !busy && input.isNotBlank()
                     ) { Text("Send") }
+                    if (modelPath.isNotBlank()) {
+                        TextButton(onClick = {
+                            model?.let(Llama::releaseModel)
+                            model = null
+                            val oldPath = modelPath
+                            modelPath = ""
+                            modelName = ""
+                            preferences.edit().remove("model_path").apply()
+                            val removed = runCatching { File(oldPath).delete() }.getOrDefault(false)
+                            status = if (removed) "Imported model removed from KayX storage." else "Model unlinked; its file could not be deleted."
+                        }, enabled = !busy) { Text("Remove model") }
+                    }
                     TextButton(onClick = { showMemory = !showMemory }) { Text("Memory (${savedMemories.size})") }
                 }
                 if (showMemory) {
