@@ -58,10 +58,10 @@ object OfflineKnowledgeIndex {
         var totalChars = 0
         for (entry in candidates) {
             val old = previous[entry.key].orEmpty()
-            val reusable = old.takeIf {
-                it.isNotEmpty() && it.all { chunk ->
-                    chunk.size == entry.size && chunk.modified == entry.modified && isStillCurrent(app, chunk)
-                }
+            val reusable = old.takeIf { previousChunks ->
+                val first = previousChunks.firstOrNull()
+                first != null && first.size == entry.size && first.modified == entry.modified &&
+                    isStillCurrent(app, first) && previousChunks.all { it.size == entry.size && it.modified == entry.modified }
             }
             val pieces = if (reusable != null) {
                 reusable.map { it.text }
@@ -90,8 +90,10 @@ object OfflineKnowledgeIndex {
     fun search(context: Context, query: String, limit: Int = 4): List<SearchHit> {
         val terms = tokenize(query).distinct()
         if (terms.isEmpty()) return emptyList()
-        return load(context.applicationContext).asSequence()
-            .filter { isStillCurrent(context.applicationContext, it) }
+        val app = context.applicationContext
+        val validity = HashMap<String, Boolean>()
+        return load(app).asSequence()
+            .filter { chunk -> validity.getOrPut(chunk.path) { isStillCurrent(app, chunk) } }
             .mapNotNull { chunk ->
                 val score = score(query, chunk.text, chunk.name)
                 if (score == 0) null else SearchHit(chunk.name, chunk.path, makeSnippet(chunk.text, terms), score)
@@ -174,21 +176,25 @@ object OfflineKnowledgeIndex {
         }
     }
 
-    private fun openEntry(context: Context, entry: OfflineStorageInventory.Entry) =
+    private fun openEntry(context: Context, entry: OfflineStorageInventory.Entry): java.io.InputStream? {
         if (!entry.saf) {
             val file = File(entry.key)
             if (!file.isFile || !file.canRead() || file.length() != entry.size ||
                 file.lastModified() != entry.modified ||
-                runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(true)) null
-            else file.inputStream()
-        } else runCatching {
-            val location = StorageLocation.fromStableKey(entry.key) as? StorageLocation.Saf ?: return null
+                runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(true)) return null
+            return file.inputStream()
+        }
+        return runCatching {
+            val location = StorageLocation.fromStableKey(entry.key) as? StorageLocation.Saf
+                ?: error("Invalid SAF inventory key")
             val tree = Uri.parse(location.treeUri)
-            if (tree !in SafRepository.persistedTrees(context)) return null
+            check(tree in SafRepository.persistedTrees(context)) { "SAF permission is no longer available" }
             val document = SafRepository.findByRelativePath(context, tree, location.relativePath)
-                ?.takeIf { it.isFile && it.length() == entry.size && it.lastModified() == entry.modified } ?: return null
+                ?.takeIf { it.isFile && it.length() == entry.size && it.lastModified() == entry.modified }
+                ?: error("SAF document changed or is no longer available")
             context.contentResolver.openInputStream(document.uri)
         }.getOrNull()
+    }
 
     private fun isStillCurrent(context: Context, chunk: Chunk): Boolean {
         if (chunk.key.startsWith("/")) {
