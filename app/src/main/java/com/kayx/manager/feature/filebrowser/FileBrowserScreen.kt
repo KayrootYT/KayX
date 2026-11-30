@@ -558,9 +558,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         if (!s.searching) IconButton(vm::toggleSearch) {
                             Icon(Icons.Default.Search, "Search")
                         }
-                        IconButton(onClick = { showAiChat = true }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
-                        }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
                             DropdownMenu(menu, { menu = false; sortPage = false }) {
@@ -617,6 +614,15 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                             Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
                         }
                     }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { showAiChat = true }) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
                 }
             }
             if (s.searching) Row(

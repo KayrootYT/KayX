@@ -229,9 +229,6 @@ private fun DualHeader(
             if (!s.searching) IconButton(vm::toggleSearch) {
                 Icon(Icons.Default.Search, "Search")
             }
-            IconButton(onClick = onToggleAssistant) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = if (assistantMode) "Close offline assistant" else "Open offline assistant")
-            }
             Box {
                 IconButton({ menuOpen = true }) { Icon(Icons.Default.MoreVert, "More options") }
                 DropdownMenu(menuOpen, { menuOpen = false; sortPage = false }) {
@@ -269,6 +266,11 @@ private fun DualHeader(
                         DropdownMenuItem({ Text("Open terminal here") }, { menuOpen = false; onOpenFile(activePath, Tool.TERMINAL) })
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = onToggleAssistant) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = if (assistantMode) "Close offline assistant" else "Open offline assistant")
             }
         }
         s.transferProgress?.let { pr ->
