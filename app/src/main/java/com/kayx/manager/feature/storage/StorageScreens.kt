@@ -155,7 +155,7 @@ fun FileListScreen(
             if (selected.isNotEmpty()) GlassCard(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     @Composable fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = Fg, onClick: () -> Unit) {
-                        Column(Modifier.weight(1f).combinedClickable(onClick = onClick, onLongClick = onClick).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(62.dp).combinedClickable(onClick = onClick, onLongClick = onClick).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
                             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -164,7 +164,7 @@ fun FileListScreen(
                     Action(Icons.Default.ContentCopy, "Copy") { destination = StorageScanner.externalRoot().absolutePath; transferMove = false }
                     Action(Icons.Default.DriveFileMove, "Move") { destination = StorageScanner.externalRoot().absolutePath; transferMove = true }
                     Action(Icons.Default.Delete, "Delete", DANGER) { confirmDelete = true }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(62.dp), contentAlignment = Alignment.Center) {
                         Column(Modifier.combinedClickable(onClick = { moreActions = true }, onLongClick = { moreActions = true }).padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.MoreHoriz, "More")
                             Text("More", style = MaterialTheme.typography.labelSmall)
