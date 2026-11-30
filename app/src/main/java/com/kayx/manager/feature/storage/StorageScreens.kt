@@ -253,10 +253,10 @@ fun FileListScreen(
                 val sources = selected.map(::File); val target = File(destination.trim())
                 transferMove = null
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
+                    val result = withContext(Dispatchers.IO) { runCatching {
                         require(target.isDirectory || target.mkdirs()) { "Destination folder could not be created" }
                         FileOps.transfer(sources, target, move, Conflict.KEEP_BOTH).getOrThrow()
-                    }
+                    } }
                     snack.showSnackbar(result.fold({ "${if (move) "Moved" else "Copied"} $it item(s)" }, { it.message ?: "Transfer failed" }))
                     selected = emptySet(); tick++
                 }
