@@ -365,7 +365,7 @@ internal fun OfflineAiChatDialog(
             val name = voice.name.lowercase(Locale.ROOT)
             when (voiceGender) {
                 "female" -> name.contains("female") || name.contains("woman") || name.contains("fem")
-                "male" -> name.contains("male") || name.contains("man")
+                "male" -> name.contains("male") && !name.contains("female")
                 else -> true
             }
         }
