@@ -291,18 +291,10 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        if (t.folderPath != null) {
-            com.kayx.manager.ui.FolderArtwork(path = t.folderPath, modified = 0L, size = HOME_TILE_ICON_SIZE, force = true)
-        } else if (t.artworkRes != null) {
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(t.artworkRes),
-                contentDescription = t.name,
-                modifier = Modifier.size(HOME_TILE_ICON_SIZE),
-                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
-            )
-        } else {
-            com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
-        }
+        com.kayx.manager.ui.Icon3D(
+            t.icon, t.color, size = HOME_TILE_ICON_SIZE,
+            contentDescription = t.name
+        )
         Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted)
     }
