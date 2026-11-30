@@ -220,9 +220,19 @@ internal fun OfflineAiChatDialog(
             memoryStore.remember(explicitMemory)
             savedMemories = memoryStore.readAll()
             messages.add(OfflineAiMessage("user", prompt))
-            messages.add(OfflineAiMessage("assistant", "ठीक है, मैंने इसे KayX की private local memory में सेव कर लिया है। तुम Memory बटन से इसे देख या मिटा सकते हो।"))
+            messages.add(OfflineAiMessage("assistant", "ठीक है, इसे KayX की private local memory में सेव कर लिया है।"))
             input = ""
             status = "Memory saved locally · ${savedMemories.size} items"
+            return
+        }
+        val explicitCorrection = extractExplicitKayXCorrection(prompt)
+        if (explicitCorrection != null) {
+            memoryStore.addCorrection(explicitCorrection)
+            savedMemories = memoryStore.readAll()
+            messages.add(OfflineAiMessage("user", prompt))
+            messages.add(OfflineAiMessage("assistant", "सुधार KayX की private local memory में सेव कर लिया है। आगे के जवाबों में इसे ध्यान में रखूँगा।"))
+            input = ""
+            status = "Correction saved locally · ${memoryStore.readCorrections().size} corrections"
             return
         }
         val onlineQuery = extractExplicitOnlineSearchQuery(prompt)
@@ -372,10 +382,12 @@ internal fun OfflineAiChatDialog(
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Saved only when you explicitly say “remember…” / “याद रखना…”. Stored locally in KayX app data.", style = MaterialTheme.typography.bodySmall)
-                            if (savedMemories.isEmpty()) Text("No saved memories yet.", style = MaterialTheme.typography.bodySmall)
-                            else savedMemories.takeLast(8).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                            if (savedMemories.size > 8) Text("Showing 8 most recent of ${savedMemories.size} memories.", style = MaterialTheme.typography.labelSmall)
+                            Text("Only explicit memories and corrections are saved locally. Use “remember…” or “remember this correction: …”.", style = MaterialTheme.typography.bodySmall)
+                            val corrections = memoryStore.readCorrections()
+                            if (savedMemories.isEmpty() && corrections.isEmpty()) Text("No saved memories or corrections yet.", style = MaterialTheme.typography.bodySmall)
+                            savedMemories.takeLast(8).forEach { Text("• Memory: $it", style = MaterialTheme.typography.bodySmall) }
+                            corrections.takeLast(8).forEach { Text("• Correction: $it", style = MaterialTheme.typography.bodySmall) }
+                            if (savedMemories.size > 8 || corrections.size > 8) Text("Showing up to 8 recent items from each list.", style = MaterialTheme.typography.labelSmall)
                             TextButton(onClick = {
                                 memoryStore.clear()
                                 savedMemories = emptyList()
