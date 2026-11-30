@@ -122,6 +122,7 @@ internal fun OfflineAiChatDialog(
     val sourceFiles = remember { mutableStateListOf<String>() }
     var hasAllFilesAccess by remember { mutableStateOf(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()) }
     var listening by remember { mutableStateOf(false) }
+    var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
     val chatListState = rememberLazyListState()
     val accessSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasAllFilesAccess = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
@@ -130,7 +131,7 @@ internal fun OfflineAiChatDialog(
     val speechIntentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         listening = false
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (spoken.isNotBlank()) { input = spoken; status = "Voice captured · tap Send to ask KayX" }
+        if (spoken.isNotBlank()) { pendingVoicePrompt = spoken; status = "Voice captured · KayX is preparing your answer…" }
         else status = "No speech detected. Tap the microphone and try again."
     }
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -391,6 +392,13 @@ internal fun OfflineAiChatDialog(
         }
     }
 
+    LaunchedEffect(pendingVoicePrompt) {
+        val spoken = pendingVoicePrompt ?: return@LaunchedEffect
+        pendingVoicePrompt = null
+        input = spoken
+        sendMessage()
+    }
+
     fun openStorageAccessSettings() {
         if (Build.VERSION.SDK_INT >= 30) {
             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
@@ -566,7 +574,7 @@ private fun queryDisplayName(context: Context, uri: Uri): String {
 }
 
 
-private fun responseLanguageInstruction(userText: String): String {
+internal fun responseLanguageInstruction(userText: String): String {
     if (Regex("[\\u0900-\\u097F]").containsMatchIn(userText)) {
         return "MANDATORY LANGUAGE: Answer only in natural Hindi using Devanagari script. Do not answer in English. Keep technical names as-is."
     }

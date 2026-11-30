@@ -135,8 +135,8 @@ class MainActivity : ComponentActivity() {
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Storage access needed", style = MaterialTheme.typography.titleLarge)
-                            Text("KayX only needs file access to browse and manage your files. It uses the internet only for features you open yourself, like the FTP client.")
-                            Button(::requestAccess) { Text("Grant access") }
+                            Text("Android requires a separate All files access switch. Tap Grant access, choose KayX, and enable Allow access to manage all files. Return here when finished. Android still protects other apps’ private folders and system areas.")
+                            Button(::requestAccess) { Text("Grant all-files access") }
                             OutlinedButton(::requestSafTree) { Text("Choose SD card / SAF folder") }
                         }
                     }
