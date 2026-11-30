@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.LocalPalette
 
 @Composable
@@ -42,11 +43,12 @@ fun IosSection(
     val shape = RoundedCornerShape(12.dp)
     Column(modifier.fillMaxWidth()) {
         if (header != null) Text(header.uppercase(), Modifier.padding(start = 32.dp, bottom = 7.dp), fontSize = 13.sp, color = p.muted)
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
-                .background(p.groupFill).border(0.5.dp, p.separator, shape),
-            content = content
-        )
+        GlassCard(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
         if (footer != null) Text(footer, Modifier.padding(start = 32.dp, end = 32.dp, top = 7.dp), fontSize = 13.sp, color = p.muted)
     }
 }
