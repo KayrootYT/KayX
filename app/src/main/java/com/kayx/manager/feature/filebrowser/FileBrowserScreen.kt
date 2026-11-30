@@ -51,10 +51,10 @@ import android.net.Uri
 import com.kayx.manager.data.filesystem.FileOps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import com.kayx.manager.data.filesystem.FileSearchCategory
+import com.kayx.manager.data.storage.OfflineStorageInventory
 import java.io.File
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -344,15 +344,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         IconButton(vm::selectAll) { Icon(Icons.Default.SelectAll, "Select all") }
                         IconButton(vm::clearSelection) { Icon(Icons.Default.Close, "Clear selection") }
                     }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { showAiChat = true }) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
                 }
             }
             if (s.searching) Row(
