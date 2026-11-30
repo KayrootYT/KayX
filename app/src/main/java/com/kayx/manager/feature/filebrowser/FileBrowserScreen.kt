@@ -43,20 +43,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.kayx.manager.data.archive.MultiExtract
-import com.kayx.manager.data.assistant.DeviceInsightRepository
 import com.kayx.manager.data.filesystem.ExternalOps
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
 import android.content.Intent
 import android.net.Uri
-import android.speech.tts.TextToSpeech
 import com.kayx.manager.data.filesystem.FileOps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
-import com.kayx.manager.data.storage.OfflineStorageInventory
-import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
 import kotlinx.coroutines.withContext
 import com.kayx.manager.data.filesystem.FileSearchCategory
 import java.io.File
@@ -86,7 +82,6 @@ internal sealed interface Dlg {
     data class NewFolder(val initialName: String = "") : Dlg
     data class NewFile(val initialName: String = "") : Dlg
     data class Rename(val path: String, val name: String) : Dlg
-    data class AssistantTransfer(val sources: List<String>, val destinationPath: String, val move: Boolean, val names: List<String>, val destinationName: String) : Dlg
     data object Delete : Dlg
     data object Zip : Dlg
     data object Batch : Dlg
@@ -119,15 +114,11 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     var menu by remember { mutableStateOf(false) }
     var sortPage by remember { mutableStateOf(false) }
     var searchModeMenu by remember { mutableStateOf(false) }
-    var showAiChat by remember { mutableStateOf(false) }
-    var storageScanJob by remember { mutableStateOf<Job?>(null) }
     var openFor by remember { mutableStateOf<FileItem?>(null) }
     var webFor by remember { mutableStateOf<FileItem?>(null) }
     var itemMenu by remember { mutableStateOf<Pair<FileItem, Int>?>(null) }
     var infoFor by remember { mutableStateOf<FileItem?>(null) }
     val ctx = LocalContext.current
-    var jarvisTts by remember { mutableStateOf<TextToSpeech?>(null) }
-    var jarvisTtsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var moveSelectionToSaf by remember { mutableStateOf(false) }
@@ -189,34 +180,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             else openFor = f
         }
     }
-    DisposableEffect(ctx) {
-        lateinit var engine: TextToSpeech
-        engine = TextToSpeech(ctx.applicationContext) { result ->
-            val languageReady = if (result == TextToSpeech.SUCCESS) {
-                val languageResult = runCatching {
-                    engine.setLanguage(java.util.Locale.getDefault())
-                }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                languageResult >= TextToSpeech.LANG_AVAILABLE
-            } else false
-            jarvisTtsReady = languageReady
-        }
-        jarvisTts = engine
-        onDispose {
-            runCatching { engine.stop(); engine.shutdown() }
-            jarvisTts = null
-            jarvisTtsReady = false
-        }
-    }
-    LaunchedEffect(s.message, showAiChat, jarvisTtsReady) {
-        val message = s.message
-        val speechEnabled = ctx.getSharedPreferences("kayx_offline_assistant", android.content.Context.MODE_PRIVATE)
-            .getBoolean("speech_enabled", false)
-        if (showAiChat && speechEnabled && jarvisTtsReady && !message.isNullOrBlank()) {
-            runCatching {
-                jarvisTts?.speak(message.take(1200), TextToSpeech.QUEUE_FLUSH, null, "kayx-jarvis-reply")
-            }
-        }
-    }
     LaunchedEffect(ctx) { vm.attachSearchContext(ctx.applicationContext) }
     LaunchedEffect(startPath) { vm.start(startPath) }
     LaunchedEffect(s.searching) {
@@ -224,298 +187,14 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     }
     LaunchedEffect(Unit) { vm.syncDefaults() }
     LaunchedEffect(s.message) { s.message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show(); snack.showSnackbar(it); vm.consumeMessage() } }
-    BackHandler(enabled = !showAiChat) {
+    BackHandler {
         if (!vm.up()) onExit()
     }
-
-    val runInventoryQuery: (OfflineAssistantCommand) -> Unit = { query ->
-        if (storageScanJob?.isActive == true) {
-            vm.notify("Storage scan is already running. Say cancel scan first.")
-        } else {
-            storageScanJob = scope.launch {
-                vm.notify("Scanning accessible internal storage and granted SD-card folders…")
-                val result = try {
-                    withContext(Dispatchers.IO) {
-                        OfflineStorageInventory.scan(ctx, includeDuplicates = query == OfflineAssistantCommand.FindDuplicates, resume = query == OfflineAssistantCommand.ResumeStorageScan) { count ->
-                            if (count > 0 && count % 1024 == 0) vm.notify("Storage scan progress: $count files")
-                        }
-                    }
-                } catch (_: CancellationException) {
-                    vm.notify("Storage scan cancelled")
-                    null
-                } catch (error: Exception) {
-                    vm.notify("Storage scan failed: ${error.message ?: "storage unavailable"}")
-                    null
-                }
-                if (result != null) {
-                    val matches = when (query) {
-                        OfflineAssistantCommand.ScanStorage, OfflineAssistantCommand.ResumeStorageScan -> result.entries
-                        OfflineAssistantCommand.FindLargeFiles -> result.largeFiles
-                        OfflineAssistantCommand.FindOldFiles -> result.oldFiles
-                        OfflineAssistantCommand.FindDuplicates -> result.duplicateCandidates
-                        is OfflineAssistantCommand.FindCategory -> result.entries.filter { it.category == query.category }.sortedByDescending { it.size }
-                        is OfflineAssistantCommand.PreviewOrganize -> result.entries.filter { it.category == query.category }.sortedByDescending { it.size }
-                        else -> emptyList()
-                    }
-                    val heading = when (query) {
-                        OfflineAssistantCommand.FindLargeFiles -> "Large files (100 MB+)"
-                        OfflineAssistantCommand.FindOldFiles -> "Old files (180+ days)"
-                        OfflineAssistantCommand.FindDuplicates -> "Duplicate candidates (SHA-256 match)"
-                        is OfflineAssistantCommand.FindCategory -> "${query.category.label} files"
-                        is OfflineAssistantCommand.FolderSize -> "Folder size: ${query.folderName}"
-                        is OfflineAssistantCommand.PreviewOrganize -> "Organization preview: ${query.category.label}"
-                        else -> "Storage inventory"
-                    }
-                    val folderMatches = if (query is OfflineAssistantCommand.FolderSize) {
-                        result.entries.filter { entry ->
-                            entry.path.replace("\\", "/").split('/').dropLast(1).any { it.equals(query.folderName, ignoreCase = true) }
-                        }
-                    } else emptyList()
-                    val details = when (query) {
-                        OfflineAssistantCommand.ScanStorage, OfflineAssistantCommand.ResumeStorageScan ->
-                            "Files: ${result.entries.size} · Data: ${fmtSize(result.totalBytes)} · Large: ${result.largeFiles.size} · Old: ${result.oldFiles.size}"
-                        is OfflineAssistantCommand.FolderSize ->
-                            if (folderMatches.isEmpty()) "No accessible files found inside a folder named '${query.folderName}'."
-                            else "Matching files: ${folderMatches.size} · Combined size: ${fmtSize(folderMatches.sumOf { it.size })}. This combines folders with the same name."
-                        is OfflineAssistantCommand.PreviewOrganize -> "Preparing a confirmation-only preview."
-                        else -> if (matches.isEmpty()) {
-                            "No matching files found in the accessible scan."
-                        } else {
-                            matches.take(8).joinToString("\n") { "• ${it.name} — ${fmtSize(it.size)}" } +
-                                if (matches.size > 8) "\n…and ${matches.size - 8} more" else ""
-                        }
-                    }
-                    val coverage = "Roots: ${result.scannedRoots} · Inaccessible: ${result.inaccessibleRoots}" +
-                        (if (result.truncated) " · Scan capped at ${OfflineStorageInventory.DEFAULT_MAX_ENTRIES} files" else "") +
-                        (if (result.checkpointWarning) " · Recovery metadata could not be saved; resume or last-scan recovery may be unavailable" else "")
-                    if (query is OfflineAssistantCommand.PreviewOrganize) {
-                        val activeFolder = if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir
-                        val destination = if (query.destinationPath.equals("here", ignoreCase = true)) {
-                            StorageLocation.fromStableKey(activeFolder)?.stableKey()
-                                ?: StorageLocation.Local(File(activeFolder).canonicalFile).stableKey()
-                        } else query.destinationPath
-                        OfflineOrganizationPlanner.create(result.entries, query.category, destination)
-                            .onSuccess { dlg = Dlg.OrganizationPreview(it, query.move) }
-                            .onFailure { vm.notify(it.message ?: "Could not prepare organization preview") }
-                    } else if (query == OfflineAssistantCommand.FindDuplicates) {
-                        dlg = Dlg.DuplicateReview(result.duplicateGroups)
-                    } else vm.notify("$heading\n$details\n$coverage")
-                }
-                storageScanJob = null
-            }
-        }
-    }
-
-    val executeAssistantCommand: (OfflineAssistantCommand) -> Unit = { command ->
-                                when (command) {
-                                    OfflineAssistantCommand.WakeUp -> vm.notify("Hello! KayX Jarvis is ready. Try: battery status, app usage, or app permissions.")
-                                    OfflineAssistantCommand.BatteryStatus -> {
-                                        val battery = DeviceInsightRepository(ctx).batterySnapshot()
-                                        vm.notify(battery?.let {
-                                            "Battery: " + (it.percent?.let { value -> "$value%" } ?: "Unavailable") + " · " + it.status +
-                                                (it.temperatureCelsius?.let { value -> " · " + "%.1f".format(value) + "°C" } ?: "")
-                                        } ?: "Battery information is unavailable on this device.")
-                                    }
-                                    OfflineAssistantCommand.AppUsageReport -> scope.launch {
-                                        val insights = DeviceInsightRepository(ctx)
-                                        if (!insights.hasUsageAccess()) {
-                                            vm.notify("Android Usage Access is required for app foreground usage. Opening system settings.")
-                                            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                        } else {
-                                            val report = withContext(Dispatchers.IO) { insights.appUsageLast24Hours(8) }
-                                            vm.notify(
-                                                if (report.apps.isEmpty()) "No app usage data was returned for the last 24 hours."
-                                                else "App usage · last 24 hours\n" + report.apps.joinToString("\n") {
-                                                    it.label + ": " + (it.foregroundMillis / 3_600_000) + "h " + ((it.foregroundMillis / 60_000) % 60) + "m"
-                                                }
-                                            )
-                                        }
-                                    }
-                                    OfflineAssistantCommand.AppPermissionAudit -> scope.launch {
-                                        val rows = withContext(Dispatchers.IO) { DeviceInsightRepository(ctx).appPermissionAudit(8) }
-                                        vm.notify(
-                                            if (rows.isEmpty()) "No installed app declared the monitored sensitive permissions."
-                                            else "Permission review signals (not malware verdicts):\n" + rows.joinToString("\n") {
-                                                it.label + (if (it.systemApp) " · system" else "") + ": " + it.sensitivePermissions.joinToString(", ")
-                                            }
-                                        )
-                                    }
-                                    OfflineAssistantCommand.Help -> vm.notify(OfflineAssistantParser.HELP_TEXT)
-                                    is OfflineAssistantCommand.Search -> vm.setQuery(command.query)
-                                    is OfflineAssistantCommand.SearchContent -> { if (!s.grep) vm.toggleGrep(); vm.setQuery(command.query) }
-                                    is OfflineAssistantCommand.OpenFolder -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val folder = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name, requireDirectory = true)
-                                        if (folder != null) vm.openActive(folder.path) else vm.notify("Folder not found, ambiguous, or permission unavailable in this location")
-                                    }
-                                    is OfflineAssistantCommand.OpenItem -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        scope.launch {
-                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
-                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
-                                            else if (source.isDirectory) vm.openActive(source.key)
-                                            else {
-                                                val visibleFile = visible.firstOrNull { it.path == source.key }
-                                                val opened = if (visibleFile != null) { openItem(visibleFile); true }
-                                                    else if (source.isSaf) OfflineAssistantFileApi.openSafSource(ctx, source)
-                                                    else ExternalOps.openWith(ctx, File(source.key))
-                                                if (!opened) vm.notify("No installed app can open ${source.name}")
-                                            }
-                                        }
-                                    }
-                                    OfflineAssistantCommand.GoBack -> vm.goBack()
-                                    OfflineAssistantCommand.GoUp -> vm.goUp()
-                                    OfflineAssistantCommand.Refresh -> vm.reload()
-                                    is OfflineAssistantCommand.ShowHidden -> if (s.showHidden != command.visible) vm.toggleHidden()
-                                    is OfflineAssistantCommand.Sort -> vm.setSort(command.by)
-                                    OfflineAssistantCommand.SelectAll -> vm.selectAll()
-                                    OfflineAssistantCommand.ClearSelection -> vm.clearSelection()
-                                    is OfflineAssistantCommand.SelectName -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
-                                        if (item != null) vm.selectPaths(setOf(item.path)) else vm.notify("Item not found, ambiguous, or permission unavailable in this location")
-                                    }
-                                    is OfflineAssistantCommand.Copy -> {
-                                        if (s.selected.isEmpty()) vm.notify("Select files first")
-                                        else vm.copySelected(command.cut)
-                                    }
-                                    OfflineAssistantCommand.Paste -> if (s.clipboard.isEmpty()) vm.notify("Clipboard is empty") else dlg = Dlg.ConfirmPaste
-                                    is OfflineAssistantCommand.NewFolder -> { dlg = Dlg.NewFolder(command.name) }
-                                    is OfflineAssistantCommand.NewFile -> { dlg = Dlg.NewFile(command.name) }
-                                    is OfflineAssistantCommand.RenameSelected -> {
-                                        if (s.selected.size != 1) vm.notify("Select exactly one item to rename")
-                                        else dlg = Dlg.Rename(s.selected.first(), command.newName)
-                                    }
-                                    is OfflineAssistantCommand.RenameItem -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        scope.launch {
-                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.currentName) }
-                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
-                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Rename permission is missing. Grant write access to this Android/SD-card folder first.")
-                                            else dlg = Dlg.Rename(source.key, command.newName)
-                                        }
-                                    }
-                                    is OfflineAssistantCommand.DeleteItem -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        scope.launch {
-                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
-                                            if (source == null) vm.notify("File not found in the saved inventory, ambiguous, or permission unavailable")
-                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Delete permission is missing. Grant write access to this Android/SD-card folder first.")
-                                            else { vm.selectPaths(setOf(source.key)); dlg = Dlg.Delete }
-                                        }
-                                    }
-                                    is OfflineAssistantCommand.TransferItem -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        scope.launch {
-                                            val source = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveSource(ctx, visible, command.name) }
-                                            val destination = withContext(Dispatchers.IO) { OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true) }
-                                            if (source == null) vm.notify("Source file not found in the saved inventory, ambiguous, or permission unavailable")
-                                            else if (destination == null) vm.notify("Destination folder must be visible in the active File Manager pane")
-                                            else if (source.key == destination.path) vm.notify("Source and destination cannot be the same item")
-                                            else if (command.move && !withContext(Dispatchers.IO) { OfflineAssistantFileApi.canMutateSource(ctx, source) }) vm.notify("Move needs write permission on the source as well as the destination")
-                                            else if (!withContext(Dispatchers.IO) { OfflineAssistantFileApi.isWritableDestination(ctx, destination.path) }) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
-                                            else dlg = Dlg.AssistantTransfer(listOf(source.key), destination.path, command.move, listOf(source.name), destination.name)
-                                        }
-                                    }
-                                    is OfflineAssistantCommand.TransferSelected -> {
-                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
-                                        val destination = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true)
-                                        val sources = s.selected.toList()
-                                        val names = sources.mapNotNull { key -> visible.firstOrNull { it.path == key }?.name }
-                                        if (sources.isEmpty()) vm.notify("Select files first")
-                                        else if (names.size != sources.size) vm.notify("Some selected items are no longer visible in this folder")
-                                        else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible")
-                                        else if (sources.contains(destination.path)) vm.notify("Destination folder is part of the selection")
-                                        else if (command.move && sources.any { key -> visible.firstOrNull { it.path == key }?.let { !OfflineAssistantFileApi.canMutateItem(ctx, it) } != false }) vm.notify("Move needs write permission on every selected source item")
-                                        else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
-                                        else dlg = Dlg.AssistantTransfer(sources, destination.path, command.move, names, destination.name)
-                                    }
-                                    OfflineAssistantCommand.DeleteSelected -> {
-                                        if (s.selected.isEmpty()) vm.notify("Select files first") else dlg = Dlg.Delete
-                                    }
-                                    OfflineAssistantCommand.Undo -> vm.undoLastOperation()
-                                    OfflineAssistantCommand.ZipSelected -> if (s.selected.isEmpty()) vm.notify("Select files first") else dlg = Dlg.Zip
-                                    OfflineAssistantCommand.ShareSelected -> {
-                                        if (s.selected.isEmpty()) vm.notify("Select files first")
-                                        else if (s.selected.any { StorageLocation.fromStableKey(it) is StorageLocation.Saf }) vm.notify("Sharing SAF items is not available from this menu yet")
-                                        else ExternalOps.share(ctx, s.selected.map(::File))
-                                    }
-                                    OfflineAssistantCommand.InvertSelection -> vm.invertSelection()
-                                    is OfflineAssistantCommand.SelectPattern -> vm.selectPattern(command.pattern)
-                                    is OfflineAssistantCommand.Extract -> {
-                                        val item = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { it.name.equals(command.name, ignoreCase = true) }
-                                        if (item == null) vm.notify("Archive not found in this location") else vm.extractHere(item.path)
-                                    }
-                                    OfflineAssistantCommand.BookmarkCurrent -> {
-                                        val activePath = if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir
-                                        vm.notify(if (SettingsStore.addBookmark(activePath)) "Bookmark added" else "Already bookmarked")
-                                    }
-                                    OfflineAssistantCommand.ToggleDualPane -> vm.toggleDualPane()
-                                    OfflineAssistantCommand.OpenRecycleBin -> onOpenFile("", Tool.RECYCLE)
-                                    OfflineAssistantCommand.OpenTags -> onOpenFile("", Tool.TAGS)
-                                    OfflineAssistantCommand.OpenPrivateSpace -> onOpenFile("", Tool.PRIVATE)
-                                    OfflineAssistantCommand.OpenNetworkStorage -> onOpenFile("", Tool.FTP)
-                                    is OfflineAssistantCommand.InspectApk -> {
-                                        val item = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { !it.isDir && it.name.equals(command.name, ignoreCase = true) }
-                                        if (item == null || !item.name.endsWith(".apk", ignoreCase = true)) vm.notify("APK not found in this folder")
-                                        else onOpenFile(item.path, Tool.APK)
-                                    }
-                                    is OfflineAssistantCommand.BrowseArchive -> {
-                                        val item = (if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items)
-                                            .firstOrNull { !it.isDir && it.name.equals(command.name, ignoreCase = true) }
-                                        if (item == null || !MultiExtract.canExtract(item.path)) vm.notify("Supported archive not found in this folder")
-                                        else onOpenFile(item.path, Tool.ZIP)
-                                    }
-                                    OfflineAssistantCommand.TagSelected -> {
-                                        if (s.selected.isEmpty()) vm.notify("Select files first")
-                                        else dlg = Dlg.Tag
-                                    }
-                                    OfflineAssistantCommand.TransferRecoveryStatus -> vm.notify(vm.transferRecoveryStatus())
-                                    OfflineAssistantCommand.AcknowledgeTransferRecovery -> dlg = Dlg.AcknowledgeTransferRecovery
-                                    OfflineAssistantCommand.ShowLastScan -> scope.launch {
-                                        val cached = withContext(Dispatchers.IO) {
-                                            OfflineStorageInventorySnapshotStore(ctx.filesDir).load()
-                                        }
-                                        if (cached == null) vm.notify("No valid saved inventory is available. Say scan storage first.")
-                                        else vm.notify(
-                                            "Last saved inventory\nFiles: ${cached.entries.size} · Data: ${fmtSize(cached.totalBytes)} · Large: ${cached.largeFiles.size} · Old: ${cached.oldFiles.size}\n" +
-                                                "Roots: ${cached.scannedRoots} · Inaccessible: ${cached.inaccessibleRoots}" +
-                                                (if (cached.truncated) " · Scan was capped" else "") +
-                                                "\nDuplicate hashes are not restored from the saved snapshot; say find duplicates to rescan and hash."
-                                        )
-                                    }
-                                    OfflineAssistantCommand.ScanStorage,
-                                    OfflineAssistantCommand.ResumeStorageScan,
-                                    OfflineAssistantCommand.FindLargeFiles,
-                                    OfflineAssistantCommand.FindOldFiles,
-                                    OfflineAssistantCommand.FindDuplicates,
-                                    is OfflineAssistantCommand.FindCategory,
-                                    is OfflineAssistantCommand.FolderSize,
-                                    is OfflineAssistantCommand.PreviewOrganize -> runInventoryQuery(command)
-                                    OfflineAssistantCommand.CancelStorageScan -> {
-                                        storageScanJob?.cancel()
-                                        storageScanJob = null
-                                        vm.notify("Storage scan cancellation requested")
-                                    }
-                                    OfflineAssistantCommand.StorageSummary -> {
-                                        val snapshot = DeviceInsightRepository(ctx).storageSnapshot()
-                                        val usage = snapshot?.let {
-                                            "Internal shared storage · Used: ${fmtSize(it.usedBytes)} / ${fmtSize(it.totalBytes)} · Free: ${fmtSize(it.freeBytes)}"
-                                        } ?: "Internal shared storage information is unavailable"
-                                        vm.notify(usage)
-                                    }
-                                }
-                            }
 
     if (s.dualPane) DualPaneBrowser(
         s, vm, snack, onExit, onSettings, onBrowseSaf = { safLocationPicker.launch(null) }, onOpenFile = onOpenFile,
         onDialog = { dlg = it }, onOpenItem = openItem, onOpenWith = { openFor = it }, onProperties = { infoFor = it },
         onItemMenu = { f, pane -> itemMenu = f to pane },
-        assistantMode = false,
-        onToggleAssistant = { showAiChat = true },
-        onAssistantCommand = executeAssistantCommand
     ) else Scaffold(
         modifier = Modifier.glassBackground(), containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
@@ -926,25 +605,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         is Dlg.Delete -> AlertDialog({ dlg = null }, title = { Text("Delete ${s.selected.size} item(s)?") }, text = { Text("This cannot be undone.") },
             confirmButton = { TextButton({ vm.deleteSelected(); dlg = null }) { Text("Delete", color = Color(0xFFFF6B6B)) } },
             dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } })
-        is Dlg.AssistantTransfer -> AlertDialog(
-            onDismissRequest = { dlg = null },
-            title = { Text(if (d.move) "Confirm move" else "Confirm copy") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${if (d.move) "Move" else "Copy"} the following item(s)?")
-                    d.names.forEach { Text("• $it", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text("Destination: ${d.destinationName}")
-                    Text("Existing names will be kept; a numbered name will be used. No existing file will be overwritten.")
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    vm.transferPaths(d.sources, d.destinationPath, d.move)
-                    dlg = null
-                }) { Text(if (d.move) "Confirm move" else "Confirm copy") }
-            },
-            dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } }
-        )
         is Dlg.AcknowledgeTransferRecovery -> AlertDialog(
             onDismissRequest = { dlg = null },
             title = { Text("Clear transfer recovery record?") },
@@ -1138,7 +798,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         ItemContextMenu(f, entries) { itemMenu = null }
     }
     infoFor?.let { f -> PropertiesDialog(f, { infoFor = null }, vm::reload) }
-    if (showAiChat) OfflineAiChatDialog(onCommand = executeAssistantCommand, onDismiss = { showAiChat = false })
 }
 
 @Composable
