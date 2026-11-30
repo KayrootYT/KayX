@@ -137,6 +137,8 @@ internal fun OfflineAiChatDialog(
     var modelSizeMb by remember { mutableStateOf(0L) }
     var modelLoadTimeMs by remember { mutableStateOf<Long?>(null) }
     var lastTokensPerSecond by remember { mutableStateOf<Double?>(null) }
+    var benchmarkRunning by remember { mutableStateOf(false) }
+    var benchmarkSummary by remember { mutableStateOf("Hindi benchmark not run yet") }
     var runtimeThreads by remember { mutableStateOf(Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
     var knowledgeChunkCount by remember { mutableStateOf(OfflineKnowledgeIndex.indexedChunkCount(context)) }
     val activityFeed = remember { mutableStateListOf<String>() }
@@ -666,6 +668,44 @@ internal fun OfflineAiChatDialog(
                         Text(if (modelName.isBlank()) "Offline assistant · model not loaded" else "Offline · ${modelName}",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
+                    TextButton(onClick = {
+                        val active = model
+                        if (active == null || benchmarkRunning || busy) {
+                            status = "Load the local GGUF model before running the Hindi benchmark."
+                        } else {
+                            benchmarkRunning = true
+                            benchmarkSummary = "Running Hindi prompts locally…"
+                            scope.launch {
+                                val samples = mutableListOf<OfflineHindiBenchmark.Sample>()
+                                try {
+                                    for (prompt in OfflineHindiBenchmark.prompts) {
+                                        val started = SystemClock.elapsedRealtime()
+                                        val result = withContext(Dispatchers.Default) {
+                                            Llama.complete(model = active, prompt = prompt + "\\nAssistant:",
+                                                systemPrompt = "You are KayX. Reply in the same language as the user. Be concise, safe and honest.", maxTokens = 96)
+                                        }
+                                        samples.add(OfflineHindiBenchmark.Sample(prompt, result.text, result.tokensPerSecond.toDouble(),
+                                            SystemClock.elapsedRealtime() - started))
+                                    }
+                                    benchmarkSummary = OfflineHindiBenchmark.summarize(samples)
+                                    status = benchmarkSummary
+                                } catch (error: Exception) {
+                                    benchmarkSummary = "Benchmark stopped: " + (error.message ?: "inference error")
+                                    status = benchmarkSummary
+                                } finally { benchmarkRunning = false }
+                            }
+                        }
+                    }, enabled = !benchmarkRunning && !busy) { Text(if (benchmarkRunning) "TEST…" else "HI TEST") }
+                    TextButton(onClick = {
+                        val onDevice = Build.VERSION.SDK_INT >= 31 &&
+                            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+                        if (!onDevice) status = "On-device speech recognizer unavailable. Install an offline language pack."
+                        else if (!offlineVoiceReady) status = "On-device speech is available; install a local Hindi TTS voice in Android settings."
+                        else {
+                            tts?.speak("नमस्ते, KayX की ऑफलाइन आवाज़ जाँच सफल है।", TextToSpeech.QUEUE_FLUSH, null, "kayx-voice-self-test")
+                            status = "Local Hindi TTS test sent. Tap the microphone and speak to test offline recognition."
+                        }
+                    }) { Text("VOICE TEST") }
                     TextButton(onClick = { showVoiceSettings = true }) { Text("VOICE") }
                     TextButton(onClick = {
                         liveVoiceMode = !liveVoiceMode
