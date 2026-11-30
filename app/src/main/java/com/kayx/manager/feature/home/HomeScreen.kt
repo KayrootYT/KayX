@@ -298,13 +298,13 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                 painter = androidx.compose.ui.res.painterResource(t.artworkRes),
                 contentDescription = t.name,
                 modifier = Modifier.size(HOME_TILE_ICON_SIZE),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds
             )
         } else if (SettingsStore.icons3d) {
             com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
         } else {
-            Box(Modifier.size(44.dp).background(t.color, RoundedCornerShape(13.dp)), Alignment.Center) {
-                Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
+            Box(Modifier.size(HOME_TILE_ICON_SIZE).background(t.color, RoundedCornerShape(16.dp)), Alignment.Center) {
+                Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(29.dp))
             }
         }
         Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
