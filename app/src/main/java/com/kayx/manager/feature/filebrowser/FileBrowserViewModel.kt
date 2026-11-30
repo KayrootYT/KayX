@@ -22,6 +22,8 @@ import com.kayx.manager.data.filesystem.StorageLocationRepository
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.FileSearchCategory
 import com.kayx.manager.data.storage.OfflineStorageInventory
+import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
+import com.kayx.manager.data.storage.OfflineKnowledgeIndex
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.domain.model.FileItem
 import com.kayx.manager.domain.model.SortBy
@@ -699,6 +701,28 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         if (secondary) st.copy(secondarySelected = emptySet(), tabs = tabs)
         else st.copy(primarySelected = emptySet(), tabs = tabs)
     }
+    private suspend fun syncAssistantInventory(sourceKeys: List<String>, destinationKey: String? = null, move: Boolean = false) {
+        val context = appContext ?: return
+        withContext(Dispatchers.IO) {
+            val store = OfflineStorageInventorySnapshotStore(context.filesDir)
+            val hadContentIndex = OfflineKnowledgeIndex.indexedChunkCount(context) > 0
+            store.syncAfterMutation(context, sourceKeys, destinationKey, move)
+            if (hadContentIndex) runCatching { OfflineKnowledgeIndex.buildFromLastInventory(context) }
+        }
+    }
+
+    /** Executes a confirmed assistant transfer through KayX's normal cross-provider transfer engine. */
+    fun transferPaths(paths: List<String>, destinationPath: String, move: Boolean) {
+        val keys = paths.distinct().take(100)
+        if (keys.isEmpty()) { notify("No source items were resolved"); return }
+        val context = appContext ?: run { notify("Storage context is not ready"); return }
+        if (!OfflineAssistantFileApi.isWritableDestination(context, destinationPath)) {
+            notify("Destination is not writable or its Android/SAF write permission has expired")
+            return
+        }
+        startStorageTransfer(keys, destinationPath, move, Conflict.KEEP_BOTH, null, false)
+    }
+
     fun notify(msg: String) = _s.update { it.copy(message = msg) }
     fun consumeMessage() = _s.update { it.copy(message = null) }
     /** Copy a previewed set into an explicitly selected local or persisted SAF destination. */
@@ -942,6 +966,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             repo.invalidateSearchCache()
             val outcome = result.getOrNull()
             val failed = outcome?.failed.orEmpty()
+            if (outcome != null && outcome.completed > 0) syncAssistantInventory(keys.filterNot { it in failed }, destinationKey, cut)
             val transferFullyResolved = result.isSuccess && outcome != null &&
                 failed.isEmpty() && outcome.cleanupWarnings.isEmpty() &&
                 outcome.completed + outcome.skipped == keys.size
@@ -1108,6 +1133,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 val destination = File(source.parentFile, n)
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { repo.rename(source, n) }
+                    if (result.isSuccess) syncAssistantInventory(listOf(path), StorageLocation.Local(source.parentFile ?: source).stableKey(), move = true)
                     val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                         runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordRename(source, destination) }.isSuccess
                     }
@@ -1131,6 +1157,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     val doc = SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)
                     doc?.let { SafRepository.rename(context, it.uri, n) }
                 }
+                if (renamed != null) syncAssistantInventory(listOf(path), StorageLocation.Saf(source.treeUri, source.relativePath.substringBeforeLast('/', "")).stableKey(), move = true)
                 val undoRecorded = renamed != null && withContext(Dispatchers.IO) {
                     runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordSafRename(source, destination) }.isSuccess
                 }
@@ -1250,7 +1277,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     clearPaneSelection(pane)
                     reload()
                 }
-            } else run({ repo.delete(files) }, "Deleted ${files.size}", FileActionSound.DELETE)
+            } else run({
+                val result = repo.delete(files)
+                if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
+                result
+            }, "Deleted ${files.size}", FileActionSound.DELETE)
             return
         }
         viewModelScope.launch {
@@ -1266,6 +1297,8 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     }
                 }
             }
+            val deletedKeys = keys.filterIndexed { index, _ -> results.getOrNull(index) == true }
+            if (deletedKeys.isNotEmpty()) syncAssistantInventory(deletedKeys, null, move = true)
             notify("Deleted ${results.count { it }} of ${results.size} item(s)")
             clearSelection()
             reload()

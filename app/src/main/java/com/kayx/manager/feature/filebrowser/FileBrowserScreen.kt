@@ -86,6 +86,7 @@ internal sealed interface Dlg {
     data class NewFolder(val initialName: String = "") : Dlg
     data class NewFile(val initialName: String = "") : Dlg
     data class Rename(val path: String, val name: String) : Dlg
+    data class AssistantTransfer(val sources: List<String>, val destinationPath: String, val move: Boolean, val names: List<String>, val destinationName: String) : Dlg
     data object Delete : Dlg
     data object Zip : Dlg
     data object Batch : Dlg
@@ -375,6 +376,28 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     is OfflineAssistantCommand.RenameSelected -> {
                                         if (s.selected.size != 1) vm.notify("Select exactly one item to rename")
                                         else dlg = Dlg.Rename(s.selected.first(), command.newName)
+                                    }
+                                    is OfflineAssistantCommand.RenameItem -> {
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.currentName)
+                                        if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
+                                        else dlg = Dlg.Rename(item.path, command.newName)
+                                    }
+                                    is OfflineAssistantCommand.DeleteItem -> {
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val item = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
+                                        if (item == null) vm.notify("File not found, ambiguous, or no longer accessible in the active folder")
+                                        else { vm.selectPaths(setOf(item.path)); dlg = Dlg.Delete }
+                                    }
+                                    is OfflineAssistantCommand.TransferItem -> {
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val source = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.name)
+                                        val destination = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true)
+                                        if (source == null) vm.notify("Source item not found, ambiguous, or no longer accessible in the active folder")
+                                        else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible in the active folder")
+                                        else if (source.path == destination.path) vm.notify("Source and destination cannot be the same item")
+                                        else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
+                                        else dlg = Dlg.AssistantTransfer(listOf(source.path), destination.path, command.move, listOf(source.name), destination.name)
                                     }
                                     OfflineAssistantCommand.DeleteSelected -> {
                                         if (s.selected.isEmpty()) vm.notify("Select files first") else dlg = Dlg.Delete
@@ -872,6 +895,25 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         is Dlg.Delete -> AlertDialog({ dlg = null }, title = { Text("Delete ${s.selected.size} item(s)?") }, text = { Text("This cannot be undone.") },
             confirmButton = { TextButton({ vm.deleteSelected(); dlg = null }) { Text("Delete", color = Color(0xFFFF6B6B)) } },
             dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } })
+        is Dlg.AssistantTransfer -> AlertDialog(
+            onDismissRequest = { dlg = null },
+            title = { Text(if (d.move) "Confirm move" else "Confirm copy") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${if (d.move) "Move" else "Copy"} the following item(s)?")
+                    d.names.forEach { Text("• $it", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text("Destination: ${d.destinationName}")
+                    Text("Existing names will be kept; a numbered name will be used. No existing file will be overwritten.")
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    vm.transferPaths(d.sources, d.destinationPath, d.move)
+                    dlg = null
+                }) { Text(if (d.move) "Confirm move" else "Confirm copy") }
+            },
+            dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } }
+        )
         is Dlg.AcknowledgeTransferRecovery -> AlertDialog(
             onDismissRequest = { dlg = null },
             title = { Text("Clear transfer recovery record?") },

@@ -5,6 +5,11 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import android.content.Context
+import android.net.Uri
+import com.kayx.manager.data.filesystem.SafRepository
+import com.kayx.manager.data.filesystem.StorageLocation
+import java.util.ArrayDeque
 
 /**
  * Bounded app-private snapshot of the last completed inventory.
@@ -126,6 +131,114 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
         if (backup.renameTo(primary)) return recovered
         return recovered
     }
+
+    /**
+     * Refreshes only source/destination parent subtrees after a File Manager mutation.
+     * The bounded walk never triggers a whole-device scan.
+     */
+    @Synchronized
+    fun syncAfterMutation(context: Context, sourceKeys: List<String>, destinationKey: String?, move: Boolean): Boolean = runCatching {
+        val previous = load() ?: return false
+        val roots = linkedMapOf<String, StorageLocation>()
+        fun parentOf(location: StorageLocation): StorageLocation? = when (location) {
+            is StorageLocation.Local -> location.directory.parentFile?.let(StorageLocation::Local)
+            is StorageLocation.Saf -> StorageLocation.Saf(location.treeUri, location.relativePath.substringBeforeLast('/', ""))
+        }
+        sourceKeys.forEach { key -> StorageLocation.fromStableKey(key)?.let(::parentOf)?.let { roots[it.stableKey()] = it } }
+        destinationKey?.let { StorageLocation.fromStableKey(it) }?.let { roots[it.stableKey()] = it }
+        if (roots.isEmpty()) return true
+
+        fun under(key: String, root: StorageLocation): Boolean {
+            val entry = StorageLocation.fromStableKey(key) ?: return false
+            return when {
+                entry is StorageLocation.Local && root is StorageLocation.Local ->
+                    runCatching { entry.directory.canonicalPath == root.directory.canonicalPath ||
+                        entry.directory.canonicalPath.startsWith(root.directory.canonicalPath.trimEnd(File.separatorChar) + File.separator) }.getOrDefault(false)
+                entry is StorageLocation.Saf && root is StorageLocation.Saf && entry.treeUri == root.treeUri ->
+                    entry.relativePath == root.relativePath || entry.relativePath.startsWith(root.relativePath.trimEnd('/') + "/")
+                else -> false
+            }
+        }
+        val movedRoots = if (move) sourceKeys.mapNotNull(StorageLocation::fromStableKey) else emptyList()
+        val kept = previous.entries.filterNot { entry ->
+            movedRoots.any { under(entry.key, it) } || roots.values.any { root ->
+                val entryLocation = StorageLocation.fromStableKey(entry.key) ?: return@any false
+                parentOf(entryLocation)?.stableKey() == root.stableKey()
+            }
+        }.toMutableList()
+
+        val refreshed = LinkedHashMap<String, OfflineStorageInventory.Entry>()
+        var visitedFiles = 0
+        var truncated = false
+        for (root in roots.values) {
+            when (root) {
+                is StorageLocation.Local -> {
+                    val base = root.directory.canonicalFile
+                    if (!base.isDirectory || !base.canRead()) continue
+                    val queue = ArrayDeque<Pair<File, Int>>()
+                    queue.add(base to 0)
+                    val visited = HashSet<String>()
+                    while (queue.isNotEmpty()) {
+                        val (directory, depth) = queue.removeFirst()
+                        val canonical = runCatching { directory.canonicalFile }.getOrNull() ?: continue
+                        if (canonical.path != directory.absolutePath || !visited.add(canonical.path) ||
+                            java.nio.file.Files.isSymbolicLink(directory.toPath())) continue
+                        for (child in directory.listFiles() ?: emptyArray()) {
+                            if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
+                            if (child.isDirectory) {
+                                if (depth < 24 && !(directory.name == "Android" && child.name in setOf("data", "obb"))) queue.add(child to depth + 1)
+                            } else if (child.isFile && child.canRead()) {
+                                if (++visitedFiles > 5_000) { truncated = true; break }
+                                val path = runCatching { child.canonicalPath }.getOrNull() ?: continue
+                                val key = StorageLocation.Local(child).stableKey()
+                                refreshed[key] = OfflineStorageInventory.Entry(key, path, child.name, child.length().coerceAtLeast(0L),
+                                    child.lastModified().coerceAtLeast(0L), Category.of(child.name), saf = false)
+                            }
+                        }
+                        if (truncated) break
+                    }
+                }
+                is StorageLocation.Saf -> {
+                    val tree = Uri.parse(root.treeUri)
+                    if (tree !in SafRepository.persistedTrees(context)) continue
+                    val start = SafRepository.findByRelativePath(context, tree, root.relativePath)?.takeIf { it.isDirectory } ?: continue
+                    val queue = ArrayDeque<Triple<androidx.documentfile.provider.DocumentFile, String, Int>>()
+                    queue.add(Triple(start, root.relativePath, 0))
+                    val visited = HashSet<String>()
+                    while (queue.isNotEmpty()) {
+                        val (directory, relative, depth) = queue.removeFirst()
+                        if (!visited.add(directory.uri.toString())) continue
+                        for (child in runCatching { directory.listFiles().toList() }.getOrDefault(emptyList())) {
+                            val name = child.name ?: continue
+                            if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
+                            val childPath = if (relative.isBlank()) name else "$relative/$name"
+                            if (child.isDirectory) {
+                                if (depth < 24 && !(directory.name == "Android" && name in setOf("data", "obb"))) queue.add(Triple(child, childPath, depth + 1))
+                            } else if (child.isFile) {
+                                if (++visitedFiles > 5_000) { truncated = true; break }
+                                val key = StorageLocation.Saf(root.treeUri, childPath).stableKey()
+                                refreshed[key] = OfflineStorageInventory.Entry(key, root.treeUri + "/" + childPath, name,
+                                    child.length().coerceAtLeast(0L), child.lastModified().coerceAtLeast(0L), Category.of(name), saf = true)
+                            }
+                        }
+                        if (truncated) break
+                    }
+                }
+            }
+            if (truncated) break
+        }
+        val entries = (kept + refreshed.values).distinctBy { it.key }.take(MAX_ENTRIES)
+        val oldCutoff = System.currentTimeMillis() - DEFAULT_OLD_AGE_DAYS * 24L * 60L * 60L * 1000L
+        save(previous.copy(
+            entries = entries,
+            largeFiles = entries.filter { it.size >= DEFAULT_LARGE_BYTES }.sortedByDescending { it.size }.take(100),
+            oldFiles = entries.filter { it.modified in 1 until oldCutoff }.sortedBy { it.modified }.take(100),
+            duplicateCandidates = emptyList(),
+            duplicateGroups = emptyList(),
+            totalBytes = entries.sumOf { it.size },
+            truncated = previous.truncated || truncated || entries.size >= MAX_ENTRIES
+        ))
+    }.getOrDefault(false)
 
     @Synchronized
     fun clear() {
