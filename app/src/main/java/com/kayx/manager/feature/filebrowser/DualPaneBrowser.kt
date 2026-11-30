@@ -174,7 +174,11 @@ private fun DualHeader(
         if (s.selected.isNotEmpty()) append("  Selected: ${s.selected.size}")
         if (disk != null) append("  Disk: $disk")
     }
-    Column(Modifier.fillMaxWidth().background(p.surface).statusBarsPadding()) {
+    GlassCard(
+        Modifier.fillMaxWidth().statusBarsPadding(),
+        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+    ) {
+    Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 IconButton({ navOpen = true }) { Icon(Icons.Default.Menu, "Menu") }
@@ -274,6 +278,7 @@ private fun DualHeader(
                 LinearProgressIndicator(progress = { pr.fraction }, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
     }
 }
 
