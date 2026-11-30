@@ -681,7 +681,7 @@ internal fun OfflineAiChatDialog(
                                     for (prompt in OfflineHindiBenchmark.prompts) {
                                         val started = SystemClock.elapsedRealtime()
                                         val result = withContext(Dispatchers.Default) {
-                                            Llama.complete(model = active, prompt = prompt + "\\nAssistant:",
+                                            Llama.complete(model = active, prompt = prompt + "\nAssistant:",
                                                 systemPrompt = "You are KayX. Reply in the same language as the user. Be concise, safe and honest.", maxTokens = 96)
                                         }
                                         samples.add(OfflineHindiBenchmark.Sample(prompt, result.text, result.tokensPerSecond.toDouble(),
