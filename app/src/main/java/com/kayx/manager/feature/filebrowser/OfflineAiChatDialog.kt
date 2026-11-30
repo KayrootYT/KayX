@@ -114,6 +114,7 @@ internal fun OfflineAiChatDialog(
     var showMemory by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<OfflineAiMessage>() }
     var modelPath by remember { mutableStateOf(preferences.getString("model_path", null).orEmpty()) }
+    var modelLoadAttempt by remember { mutableStateOf(0) }
     var model by remember { mutableStateOf<LlamaModel?>(null) }
     val currentModel by rememberUpdatedState(model)
     var input by remember(initialPrompt) { mutableStateOf(initialPrompt) }
@@ -285,7 +286,9 @@ internal fun OfflineAiChatDialog(
                         }
                     }
                     modelPath = imported.absolutePath
-                    modelName = imported.name
+                    modelName = ""
+                    model?.let(Llama::releaseModel)
+                    model = null
                     preferences.edit().putString("model_path", modelPath).apply()
                     status = "Model imported. Loading on-device…"
                 } catch (error: Exception) {
@@ -297,7 +300,7 @@ internal fun OfflineAiChatDialog(
         }
     }
 
-    LaunchedEffect(modelPath) {
+    LaunchedEffect(modelPath, modelLoadAttempt) {
         if (modelPath.isBlank()) {
             modelName = ""
             return@LaunchedEffect
@@ -322,6 +325,7 @@ internal fun OfflineAiChatDialog(
         modelSizeMb = file.length() / (1024L * 1024L)
         refreshMemoryDiagnostics()
         if (memoryInfo.lowMemory || memoryInfo.availMem < requiredRam) {
+            modelName = ""
             status = "Not enough free RAM to load safely. Available: ${memoryInfo.availMem / (1024L * 1024L)} MB; estimated minimum: ${requiredRam / (1024L * 1024L)} MB. Close apps or use a smaller GGUF model."
             return@LaunchedEffect
         }
@@ -347,10 +351,12 @@ internal fun OfflineAiChatDialog(
             status = "Ready · ${file.length() / (1024L * 1024L)} MB · CPU inference · offline"
         } catch (error: OutOfMemoryError) {
             model = null
+            modelName = ""
             status = "Not enough free RAM to load this model. Close other apps or import a smaller GGUF model."
         } catch (error: Exception) {
             model = null
-            status = error.message ?: "Model could not be loaded. Try a compatible GGUF instruct model."
+            modelName = ""
+            status = "Model load failed: " + (error.message ?: "incompatible GGUF model. Try a GGUF instruct model.")
         } finally {
             busy = false
         }
@@ -456,8 +462,8 @@ internal fun OfflineAiChatDialog(
         messages.add(OfflineAiMessage("user", prompt))
         input = ""
         if (activeModel == null) {
-            messages.add(OfflineAiMessage("assistant", "Pehle ek local GGUF AI model import karein. Model is APK mein bundled nahi hai; aapka message yahin chat mein safe rahega."))
-            status = "Model not loaded · import a GGUF model to start chatting."
+            messages.add(OfflineAiMessage("assistant", if (modelPath.isNotBlank()) "GGUF file import ho chuki hai, lekin model abhi load nahi hua. Neeche status dekhein aur load retry karein." else "Pehle ek local GGUF AI model import karein. Model APK mein bundled nahi hai; aapka message yahin chat mein safe rahega."))
+            if (modelPath.isBlank()) status = "Model not loaded · import a GGUF model to start chatting."
             return
         }
         busy = true
@@ -501,9 +507,7 @@ internal fun OfflineAiChatDialog(
                 val preview = offlineAssistantActionSummary(proposedCommand)
                 messages.add(OfflineAiMessage("assistant", listOf(userFacingAnswer, preview,
                     "आगे बढ़ने पर File Manager permission जाँचेगा और अंतिम confirmation दिखाएगा।")
-                    .filter { it.isNotBlank() }.joinToString("
-
-")))
+                    .filter { it.isNotBlank() }.joinToString("\n\n")))
             } else {
                 messages.add(OfflineAiMessage("assistant", userFacingAnswer.ifBlank { answer }))
             }
@@ -686,7 +690,11 @@ internal fun OfflineAiChatDialog(
                         Text(if (knowledgeChunkCount > 0) "Refresh phone files" else "Connect phone files")
                     }
                     if (storageScanJob != null) TextButton(onClick = { storageScanJob?.cancel() }) { Text("Cancel") }
-                    if (modelName.isBlank()) TextButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Import AI model") }
+                    if (modelName.isBlank()) {
+                        TextButton(onClick = {
+                            if (modelPath.isNotBlank()) modelLoadAttempt++ else modelPicker.launch(arrayOf("*/*"))
+                        }, enabled = !busy) { Text(if (modelPath.isNotBlank()) "Retry model load" else "Import AI model") }
+                    }
                 }
                 if (!hasStorageAccess) {
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
@@ -742,7 +750,19 @@ internal fun OfflineAiChatDialog(
                         Spacer(Modifier.height(6.dp))
                         Text("Talk naturally. KayX can search the phone files you allow it to access and answer from local documents.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (modelName.isBlank()) { Spacer(Modifier.height(14.dp)); Button(onClick = { modelPicker.launch(arrayOf("*/*")) }) { Text("Import offline AI model") } }
+                        if (modelName.isBlank()) {
+                            Spacer(Modifier.height(14.dp))
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(if (modelPath.isNotBlank()) "Model imported · waiting to load" else "Your private on-device AI")
+                                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = {
+                                        if (modelPath.isNotBlank()) modelLoadAttempt++ else modelPicker.launch(arrayOf("*/*"))
+                                    }, enabled = !busy) { Text(if (modelPath.isNotBlank()) "Retry loading model" else "Import GGUF model") }
+                                }
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = chatListState,
