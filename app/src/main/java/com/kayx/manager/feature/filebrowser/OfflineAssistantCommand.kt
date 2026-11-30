@@ -31,6 +31,7 @@ sealed interface OfflineAssistantCommand {
     data class RenameItem(val currentName: String, val newName: String) : OfflineAssistantCommand
     data class DeleteItem(val name: String) : OfflineAssistantCommand
     data class TransferItem(val name: String, val destinationName: String, val move: Boolean) : OfflineAssistantCommand
+    data class TransferSelected(val destinationName: String, val move: Boolean) : OfflineAssistantCommand
     data object DeleteSelected : OfflineAssistantCommand
     data object Undo : OfflineAssistantCommand
     data object ZipSelected : OfflineAssistantCommand
@@ -125,6 +126,14 @@ object OfflineAssistantParser {
             value in setOf("find apks", "find apk files", "apk dhundo", "एपीके खोजो") -> OfflineAssistantCommand.FindCategory(Category.APKS)
             value.startsWith("folder size ") || value.startsWith("size of folder ") || value.startsWith("folder ka size ") ->
                 tail("folder size", "size of folder", "folder ka size")?.let(OfflineAssistantCommand::FolderSize)
+            Regex("^(copy|move)\\s+selected(?:\\s+files)?\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
+                val match = Regex("^(copy|move)\\s+selected(?:\\s+files)?\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)!!
+                OfflineAssistantCommand.TransferSelected(match.groupValues[2].trim(), match.groupValues[1].equals("move", true))
+            }
+            Regex("^selected(?:\\s+files|\\s+items)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
+                val match = Regex("^selected(?:\\s+files|\\s+items)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input)!!
+                OfflineAssistantCommand.TransferSelected(match.groupValues[1].trim(), match.groupValues[2].equals("move", true))
+            }
             Regex("^(.+?)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
                 val match = Regex("^(.+?)\\s+ko\\s+(.+?)\\s+mein\\s+(copy|move)\\s+karo$", RegexOption.IGNORE_CASE).matchEntire(input)!!
                 OfflineAssistantCommand.TransferItem(match.groupValues[1].trim(), match.groupValues[2].trim(), match.groupValues[3].equals("move", true))

@@ -399,6 +399,18 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                         else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
                                         else dlg = Dlg.AssistantTransfer(listOf(source.path), destination.path, command.move, listOf(source.name), destination.name)
                                     }
+                                    is OfflineAssistantCommand.TransferSelected -> {
+                                        val visible = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
+                                        val destination = OfflineAssistantFileApi.resolveVisibleItem(ctx, visible, command.destinationName, requireDirectory = true)
+                                        val sources = s.selected.toList()
+                                        val names = sources.mapNotNull { key -> visible.firstOrNull { it.path == key }?.name }
+                                        if (sources.isEmpty()) vm.notify("Select files first")
+                                        else if (names.size != sources.size) vm.notify("Some selected items are no longer visible in this folder")
+                                        else if (destination == null) vm.notify("Destination folder not found, ambiguous, or no longer accessible")
+                                        else if (sources.contains(destination.path)) vm.notify("Destination folder is part of the selection")
+                                        else if (!OfflineAssistantFileApi.isWritableDestination(ctx, destination.path)) vm.notify("Destination is read-only or its Android/SAF write permission is missing")
+                                        else dlg = Dlg.AssistantTransfer(sources, destination.path, command.move, names, destination.name)
+                                    }
                                     OfflineAssistantCommand.DeleteSelected -> {
                                         if (s.selected.isEmpty()) vm.notify("Select files first") else dlg = Dlg.Delete
                                     }

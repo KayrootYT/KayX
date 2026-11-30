@@ -68,6 +68,8 @@ class OfflineAssistantParserTest {
         assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Backup", false), OfflineAssistantParser.parse("report.pdf ko Backup mein copy karo"))
         assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Backup", false), OfflineAssistantParser.parse("copy report.pdf to Backup"))
         assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Documents", true), OfflineAssistantParser.parse("move report.pdf to Documents"))
+        assertEquals(OfflineAssistantCommand.TransferSelected("Backup", false), OfflineAssistantParser.parse("copy selected files to Backup"))
+        assertEquals(OfflineAssistantCommand.TransferSelected("Documents", true), OfflineAssistantParser.parse("selected files ko Documents mein move karo"))
         assertEquals(OfflineAssistantCommand.PreviewOrganize(Category.IMAGES, "/storage/emulated/0/Pictures/Sorted", true), OfflineAssistantParser.parse("move images to /storage/emulated/0/Pictures/Sorted"))
     }
 
