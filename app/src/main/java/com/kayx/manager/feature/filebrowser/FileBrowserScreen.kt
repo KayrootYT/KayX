@@ -119,6 +119,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     var sortPage by remember { mutableStateOf(false) }
     var searchModeMenu by remember { mutableStateOf(false) }
     var assistantMode by remember { mutableStateOf(false) }
+    var showAiChat by remember { mutableStateOf(false) }
     var storageScanJob by remember { mutableStateOf<Job?>(null) }
     var openFor by remember { mutableStateOf<FileItem?>(null) }
     var webFor by remember { mutableStateOf<FileItem?>(null) }
@@ -206,14 +207,11 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             jarvisTtsReady = false
         }
     }
-    LaunchedEffect(assistantMode, jarvisTts) {
-        if (!assistantMode) runCatching { jarvisTts?.stop() }
-    }
-    LaunchedEffect(s.message, assistantMode, jarvisTtsReady) {
+    LaunchedEffect(s.message, showAiChat, jarvisTtsReady) {
         val message = s.message
         val speechEnabled = ctx.getSharedPreferences("kayx_offline_assistant", android.content.Context.MODE_PRIVATE)
             .getBoolean("speech_enabled", false)
-        if (assistantMode && speechEnabled && jarvisTtsReady && !message.isNullOrBlank()) {
+        if (showAiChat && speechEnabled && jarvisTtsReady && !message.isNullOrBlank()) {
             runCatching {
                 jarvisTts?.speak(message.take(1200), TextToSpeech.QUEUE_FLUSH, null, "kayx-jarvis-reply")
             }
@@ -226,9 +224,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     }
     LaunchedEffect(Unit) { vm.syncDefaults() }
     LaunchedEffect(s.message) { s.message?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show(); snack.showSnackbar(it); vm.consumeMessage() } }
-    BackHandler {
-        if (assistantMode) assistantMode = false
-        else if (!vm.up()) onExit()
+    BackHandler(enabled = !showAiChat) {
+        if (!vm.up()) onExit()
     }
 
     val runInventoryQuery: (OfflineAssistantCommand) -> Unit = { query ->
@@ -485,9 +482,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             ) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ if (!vm.up()) onExit() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    if (s.searching && assistantMode) OfflineAssistantBar(
-                        onCommand = executeAssistantCommand
-                    ) else if (s.searching) TextField(
+                    if (s.searching) TextField(
                         value = s.query,
                         onValueChange = vm::setQuery,
                         modifier = Modifier.weight(1f).focusRequester(searchFocusRequester),
@@ -564,11 +559,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         if (!s.searching) IconButton(vm::toggleSearch) {
                             Icon(Icons.Default.Search, "Search")
                         }
-                        IconButton(onClick = {
-                            if (!s.searching) vm.toggleSearch()
-                            assistantMode = !assistantMode
-                        }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = if (assistantMode) "Close offline assistant" else "Open offline assistant")
+                        IconButton(onClick = { showAiChat = true }) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
                         }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
@@ -622,8 +614,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         }
                         IconButton(vm::selectAll) { Icon(Icons.Default.SelectAll, "Select all") }
                         IconButton(vm::clearSelection) { Icon(Icons.Default.Close, "Clear selection") }
-                        IconButton(onClick = { if (!s.searching) vm.toggleSearch(); assistantMode = !assistantMode }) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "Open offline assistant")
+                        IconButton(onClick = { showAiChat = true }) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = "Open KayX AI assistant")
                         }
                     }
                 }
@@ -1071,6 +1063,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         ItemContextMenu(f, entries) { itemMenu = null }
     }
     infoFor?.let { f -> PropertiesDialog(f, { infoFor = null }, vm::reload) }
+    if (showAiChat) OfflineAiChatDialog(onCommand = executeAssistantCommand, onDismiss = { showAiChat = false })
 }
 
 @Composable

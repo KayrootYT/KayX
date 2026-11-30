@@ -93,3 +93,13 @@ Hindi and Hinglish aliases are provided for common navigation, selection, hidden
 - Relevant local excerpts are retrieved for each offline AI prompt and included as reference context. The model is instructed to treat excerpts as untrusted data and identify source filenames. Search is local lexical matching, not semantic/vector search; exact wording and spelling affect recall.
 - Extracted text stays in KayX app-private storage in a bounded binary index. It is not encrypted separately and is not uploaded. **Clear index** removes extracted document text; **Clear all memory** remains a separate control. Clearing app data also removes the index.
 - The index is supplementary to the metadata inventory. KayX can answer storage counts, sizes, categories and paths from inventory commands; it can answer document-content questions only for indexed, text-extractable files. OCR, scanned-image PDF recognition, Office document parsing and full semantic retrieval are future work.
+
+
+## KayX AI full-screen chat and phone access
+
+- The AI sparkle icon opens a dedicated full-screen chat page, not the file search field.
+- Chat bubbles, a bottom microphone/message/send composer, live activity and source filenames are shown.
+- **Connect phone files** checks Android all-files access, opens the app-specific permission settings when missing, scans accessible storage read-only, persists the inventory snapshot, then builds the local content index. Persisting the snapshot is essential: the AI reads this saved inventory.
+- Devanagari Hindi prompts receive a strict Hindi-only response instruction; common Roman-Hindi prompts receive a Hinglish instruction. The chosen GGUF model must also support Hindi well.
+- Android still blocks Android/data, Android/obb, other apps' private internal storage and system partitions. SD-card/document-provider roots need a user-granted SAF tree.
+- Microphone access is requested only when the mic button is tapped. Speech recognition uses the device language and may need an offline language pack.
