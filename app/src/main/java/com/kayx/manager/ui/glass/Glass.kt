@@ -244,24 +244,14 @@ fun GlassCard(
     // continuously invalidating composables or adding expensive blur/render-effect layers.
     val lightSweep = rememberInfiniteTransition(label = "kayx-glass-light")
         .animateFloat(
-            initialValue = -.35f,
-            targetValue = 1.35f,
+            initialValue = -.45f,
+            targetValue = 1.45f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 8_000, easing = LinearEasing)
+                animation = tween(durationMillis = 6_800, easing = LinearEasing)
             ),
             label = "kayx-glass-sweep"
         )
-    val sweepAlpha = if (p.amoled) .10f else if (p.dark) .16f else .22f
-    val sweepBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.Transparent,
-            Color.White.copy(alpha = sweepAlpha),
-            p.accent.copy(alpha = sweepAlpha * .45f),
-            Color.Transparent
-        ),
-        start = Offset(lightSweep.value * 900f, 0f),
-        end = Offset(lightSweep.value * 900f + 240f, 240f)
-    )
+    val sweepAlpha = if (p.amoled) .16f else if (p.dark) .25f else .30f
     val base = modifier
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .shadow(
@@ -273,11 +263,33 @@ fun GlassCard(
         .background(fill, shape)
         .background(specular, shape)
         .drawBehind {
-            // Restrained animated reflection clipped by the card shape below.
-            drawRect(sweepBrush)
+            // Animated diagonal reflection is drawn in the draw phase only.
+            val x = lightSweep.value * size.width
+            val shine = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = sweepAlpha),
+                    p.accent.copy(alpha = sweepAlpha * .55f),
+                    Color.Transparent
+                ),
+                start = Offset(x - size.width * .24f, 0f),
+                end = Offset(x + size.width * .18f, size.height)
+            )
+            drawRect(shine)
+            // Iridescent upper rim and a soft lower edge give the surface real glass depth.
+            drawLine(
+                Brush.horizontalGradient(listOf(Color.White.copy(.68f), p.accent.copy(.38f), Color.White.copy(.12f), p.accent2.copy(.35f))),
+                Offset(size.width * .07f, 1.2f), Offset(size.width * .93f, 1.2f),
+                strokeWidth = 1.4f
+            )
+            drawLine(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(.24f), p.accent.copy(.18f), Color.Transparent)),
+                Offset(size.width * .12f, size.height - 1.4f), Offset(size.width * .88f, size.height - 1.4f),
+                strokeWidth = 1f
+            )
         }
-        // One clean luminous perimeter; avoid stacked strokes and inset seams.
-        .border(1.dp, edge, shape)
+        // Luminous iridescent perimeter.
+        .border(1.2.dp, edge, shape)
 
     val m = if (onClick != null || onLongClick != null)
         base.combinedClickable(interactionSource = interaction, indication = null,
