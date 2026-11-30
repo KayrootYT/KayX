@@ -45,7 +45,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
     return when (resolved) {
         ThemeMode.LIGHT -> KayXPalette(
             dark = false, amoled = false,
-            bg = Color(0xFFF5F5F7), surface = Color(0xFFFFFFFF), dialog = Color(0xFFFFFFFF),
+            bg = Color(0xFFF5F5F7), surface = Color(0xFFFFFFFF), dialog = Color(0xEAF7FAFF),
             groupFill = Color.White, separator = Color(0x263C3C43),
             fg = Color(0xFF1C1C1E), muted = Color(0xFF6E6E73),
             accent = accent.light, accent2 = Color(0xFF5856D6),
@@ -53,7 +53,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
         )
         ThemeMode.AMOLED -> KayXPalette(
             dark = true, amoled = true,
-            bg = Color(0xFF000000), surface = Color(0xFF000000), dialog = Color(0xFF171719),
+            bg = Color(0xFF000000), surface = Color(0xFF000000), dialog = Color(0xE61C202A),
             groupFill = Color(0xFF111113), separator = Color(0xFF303034),
             fg = Color(0xFFF5F5F7), muted = Color(0xFF98989F),
             accent = accent.dark, accent2 = Color(0xFF9B83FF),
@@ -61,7 +61,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
         )
         else -> KayXPalette(
             dark = true, amoled = false,
-            bg = Color(0xFF101014), surface = Color(0xFF1C1C1E), dialog = Color(0xFF2C2C2E),
+            bg = Color(0xFF101014), surface = Color(0xFF1C1C1E), dialog = Color(0xD92C3444),
             groupFill = Color.White.copy(alpha = .055f), separator = Color.White.copy(alpha = .11f),
             fg = Color(0xFFF5F5F7), muted = Color(0xFF98989F),
             accent = accent.dark, accent2 = Color(0xFF9B83FF),
