@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import com.kayx.manager.data.storage.OfflineKnowledgeIndex
 import com.kayx.manager.data.storage.OfflineStorageInventory
 import com.kayx.manager.data.storage.OfflineStorageInventorySnapshotStore
+import com.kayx.manager.data.filesystem.SafRepository
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -117,11 +118,11 @@ internal fun OfflineAiChatDialog(
     var knowledgeChunkCount by remember { mutableStateOf(OfflineKnowledgeIndex.indexedChunkCount(context)) }
     val activityFeed = remember { mutableStateListOf<String>() }
     val sourceFiles = remember { mutableStateListOf<String>() }
-    var hasAllFilesAccess by remember { mutableStateOf(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()) }
+    var hasAllFilesAccess by remember { mutableStateOf(Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()) }
     var listening by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
     val accessSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        hasAllFilesAccess = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+        hasAllFilesAccess = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager() || SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
         status = if (hasAllFilesAccess) "Phone storage access granted. Tap Connect phone files to scan." else "Storage access is still off. Enable 'Allow access to manage all files' in Android settings."
     }
     val speechIntentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -401,7 +402,8 @@ internal fun OfflineAiChatDialog(
     }
     fun connectPhoneFiles() {
         if (busy) return
-        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+        val hasGrantedSafRoot = SafRepository.persistedTrees(context.applicationContext).isNotEmpty()
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && !hasGrantedSafRoot) {
             hasAllFilesAccess = false
             status = "Android storage access is required. Opening permission settings…"
             openStorageAccessSettings()

@@ -118,7 +118,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
     var menu by remember { mutableStateOf(false) }
     var sortPage by remember { mutableStateOf(false) }
     var searchModeMenu by remember { mutableStateOf(false) }
-    var assistantMode by remember { mutableStateOf(false) }
     var showAiChat by remember { mutableStateOf(false) }
     var storageScanJob by remember { mutableStateOf<Job?>(null) }
     var openFor by remember { mutableStateOf<FileItem?>(null) }
@@ -460,8 +459,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         s, vm, snack, onExit, onSettings, onBrowseSaf = { safLocationPicker.launch(null) }, onOpenFile = onOpenFile,
         onDialog = { dlg = it }, onOpenItem = openItem, onOpenWith = { openFor = it }, onProperties = { infoFor = it },
         onItemMenu = { f, pane -> itemMenu = f to pane },
-        assistantMode = assistantMode,
-        onToggleAssistant = { if (!s.searching) vm.toggleSearch(); assistantMode = !assistantMode },
+        assistantMode = false,
+        onToggleAssistant = { showAiChat = true },
         onAssistantCommand = executeAssistantCommand
     ) else Scaffold(
         modifier = Modifier.glassBackground(), containerColor = Color.Transparent,
