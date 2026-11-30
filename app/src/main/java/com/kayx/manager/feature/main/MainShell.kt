@@ -10,6 +10,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -113,31 +116,32 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
             }
             }
         }
-        if (!searchOpen) Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(66.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        if (!searchOpen) GlassCard(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 7.dp).height(66.dp),
+            shape = RoundedCornerShape(28.dp)
         ) {
-            MainTab.values().forEachIndexed { i, t ->
-                val selected = tab == i
-                Column(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { tab = i }
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (SettingsStore.icons3d) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                MainTab.values().forEachIndexed { i, t ->
+                    val selected = tab == i
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .then(if (selected) Modifier.background(
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = if (darkTheme) .22f else .68f), Accent.copy(alpha = .13f))),
+                                RoundedCornerShape(22.dp)
+                            ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.62f), Accent.copy(.22f), Color.White.copy(.12f))), RoundedCornerShape(22.dp)) else Modifier)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { tab = i }
+                            .padding(vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Image(
                             painterResource(if (amoledTheme) t.amoledArtwork else if (darkTheme) t.darkArtwork else t.lightArtwork),
                             contentDescription = t.label,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(if (selected) 30.dp else 27.dp)
                         )
-                    } else {
-                        Icon(t.icon, t.label, tint = if (selected) Accent else Fg.copy(.6f), modifier = Modifier.size(25.dp))
+                        Text(t.label, style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) Fg else Fg.copy(.62f), maxLines = 1)
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) Accent else Fg.copy(.6f), maxLines = 1)
                 }
             }
         }
