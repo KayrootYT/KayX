@@ -107,7 +107,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 IconButton(onClick = onSettings) {
-                    if (true) Image(painterResource(R.drawable.home3d_settings), contentDescription = "Settings", modifier = Modifier.size(34.dp)) else Icon(Icons.Default.MoreVert, "More options", tint = Fg, modifier = Modifier.size(28.dp))
+                    Image(painterResource(R.drawable.home3d_settings), contentDescription = "Settings", modifier = Modifier.size(34.dp))
                 }
             }
         }
@@ -213,7 +213,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 StorageRow("Root directory", Icons.Default.PhoneAndroid, "/", R.drawable.kayx_extra_root_directory) { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (true) Image(painterResource(R.drawable.kayx_extra_cross_device), contentDescription = null, modifier = Modifier.size(40.dp)) else Icon(Icons.Default.Devices, null, tint = Fg.copy(.85f), modifier = Modifier.size(40.dp))
+                    Image(painterResource(R.drawable.kayx_extra_cross_device), contentDescription = null, modifier = Modifier.size(44.dp))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Cross-device services", style = MaterialTheme.typography.titleSmall)
@@ -223,7 +223,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.RECYCLE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (true) Image(painterResource(R.drawable.kayx_extra_recently_deleted), contentDescription = null, modifier = Modifier.size(40.dp)) else Icon(Icons.Default.DeleteOutline, null, tint = Fg.copy(.85f), modifier = Modifier.size(40.dp))
+                    Image(painterResource(R.drawable.kayx_extra_recently_deleted), contentDescription = null, modifier = Modifier.size(44.dp))
                     Spacer(Modifier.width(14.dp))
                     Text("Recently deleted", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
