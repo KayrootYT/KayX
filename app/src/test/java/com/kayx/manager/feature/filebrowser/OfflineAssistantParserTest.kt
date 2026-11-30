@@ -60,6 +60,14 @@ class OfflineAssistantParserTest {
         assertEquals(OfflineAssistantCommand.Extract("archive.zip"), OfflineAssistantParser.parse("extract archive.zip"))
     }
 
+    @Test fun parsesDirectNamedFileOperations() {
+        assertEquals(OfflineAssistantCommand.RenameItem("report.pdf", "invoice.pdf"), OfflineAssistantParser.parse("rename report.pdf to invoice.pdf"))
+        assertEquals(OfflineAssistantCommand.DeleteItem("old.txt"), OfflineAssistantParser.parse("delete old.txt"))
+        assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Backup", false), OfflineAssistantParser.parse("copy report.pdf to Backup"))
+        assertEquals(OfflineAssistantCommand.TransferItem("report.pdf", "Documents", true), OfflineAssistantParser.parse("move report.pdf to Documents"))
+        assertEquals(OfflineAssistantCommand.PreviewOrganize(Category.IMAGES, "/storage/emulated/0/Pictures/Sorted", true), OfflineAssistantParser.parse("move images to /storage/emulated/0/Pictures/Sorted"))
+    }
+
     @Test fun parsesOfflineRecoveryCommands() {
         assertEquals(OfflineAssistantCommand.ShowLastScan, OfflineAssistantParser.parse("show last scan"))
         assertEquals(OfflineAssistantCommand.TransferRecoveryStatus, OfflineAssistantParser.parse("transfer status"))

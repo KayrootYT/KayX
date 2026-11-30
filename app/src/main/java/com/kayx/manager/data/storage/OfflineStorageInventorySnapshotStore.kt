@@ -139,17 +139,19 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
     @Synchronized
     fun syncAfterMutation(context: Context, sourceKeys: List<String>, destinationKey: String?, move: Boolean): Boolean = runCatching {
         val previous = load() ?: return false
+        fun locationOf(key: String): StorageLocation? = StorageLocation.fromStableKey(key)
+            ?: if (!key.startsWith("saf:") && !key.startsWith("local:")) StorageLocation.Local(File(key)) else null
         val roots = linkedMapOf<String, StorageLocation>()
         fun parentOf(location: StorageLocation): StorageLocation? = when (location) {
             is StorageLocation.Local -> location.directory.parentFile?.let(StorageLocation::Local)
             is StorageLocation.Saf -> StorageLocation.Saf(location.treeUri, location.relativePath.substringBeforeLast('/', ""))
         }
-        sourceKeys.forEach { key -> StorageLocation.fromStableKey(key)?.let(::parentOf)?.let { roots[it.stableKey()] = it } }
-        destinationKey?.let { StorageLocation.fromStableKey(it) }?.let { roots[it.stableKey()] = it }
+        sourceKeys.forEach { key -> locationOf(key)?.let(::parentOf)?.let { roots[it.stableKey()] = it } }
+        destinationKey?.let(::locationOf)?.let { roots[it.stableKey()] = it }
         if (roots.isEmpty()) return true
 
         fun under(key: String, root: StorageLocation): Boolean {
-            val entry = StorageLocation.fromStableKey(key) ?: return false
+            val entry = locationOf(key) ?: return false
             return when {
                 entry is StorageLocation.Local && root is StorageLocation.Local ->
                     runCatching { entry.directory.canonicalPath == root.directory.canonicalPath ||
@@ -159,10 +161,10 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                 else -> false
             }
         }
-        val movedRoots = if (move) sourceKeys.mapNotNull(StorageLocation::fromStableKey) else emptyList()
+        val movedRoots = if (move) sourceKeys.mapNotNull(::locationOf) else emptyList()
         val kept = previous.entries.filterNot { entry ->
             movedRoots.any { under(entry.key, it) } || roots.values.any { root ->
-                val entryLocation = StorageLocation.fromStableKey(entry.key) ?: return@any false
+                val entryLocation = locationOf(entry.key) ?: return@any false
                 parentOf(entryLocation)?.stableKey() == root.stableKey()
             }
         }.toMutableList()
@@ -190,7 +192,7 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                             } else if (child.isFile && child.canRead()) {
                                 if (++visitedFiles > 5_000) { truncated = true; break }
                                 val path = runCatching { child.canonicalPath }.getOrNull() ?: continue
-                                val key = StorageLocation.Local(child).stableKey()
+                                val key = child.absolutePath
                                 refreshed[key] = OfflineStorageInventory.Entry(key, path, child.name, child.length().coerceAtLeast(0L),
                                     child.lastModified().coerceAtLeast(0L), Category.of(child.name), saf = false)
                             }

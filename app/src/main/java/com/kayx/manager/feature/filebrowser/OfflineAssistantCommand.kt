@@ -122,7 +122,10 @@ object OfflineAssistantParser {
             value in setOf("find apks", "find apk files", "apk dhundo", "एपीके खोजो") -> OfflineAssistantCommand.FindCategory(Category.APKS)
             value.startsWith("folder size ") || value.startsWith("size of folder ") || value.startsWith("folder ka size ") ->
                 tail("folder size", "size of folder", "folder ka size")?.let(OfflineAssistantCommand::FolderSize)
-            Regex("^(copy|move)\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input) != null -> {
+            Regex("^(copy|move)\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)?.let { match ->
+                !match.groupValues[1].equals("move", true) ||
+                    match.groupValues[2].lowercase(Locale.ROOT) !in setOf("images", "photos", "videos", "audio", "music", "documents", "docs", "apks")
+            } == true -> {
                 val match = Regex("^(copy|move)\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).matchEntire(input)!!
                 OfflineAssistantCommand.TransferItem(match.groupValues[2].trim(), match.groupValues[3].trim(), match.groupValues[1].equals("move", true))
             }

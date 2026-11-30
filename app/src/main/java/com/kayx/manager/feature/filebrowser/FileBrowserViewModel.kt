@@ -1077,6 +1077,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         when (val location = activeLocation()) {
             is StorageLocation.Local -> viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFolder(location.directory, n) }
+                if (result.isSuccess) syncAssistantInventory(emptyList(), location.stableKey())
                 val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                     runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
                 }
@@ -1089,6 +1090,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
                 val result = withContext(Dispatchers.IO) { SafRepository.createFolder(context, Uri.parse(location.treeUri), location.relativePath, n) }
+                if (result != null) syncAssistantInventory(emptyList(), location.stableKey())
                 notify(if (result != null) "Folder created: $n" else "Could not create folder")
                 reload()
             }
@@ -1098,6 +1100,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         when (val location = activeLocation()) {
             is StorageLocation.Local -> viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFile(location.directory, n) }
+                if (result.isSuccess) syncAssistantInventory(emptyList(), location.stableKey())
                 val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                     runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
                 }
@@ -1110,6 +1113,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
                 val result = withContext(Dispatchers.IO) { SafRepository.createFile(context, Uri.parse(location.treeUri), location.relativePath, n) }
+                if (result != null) syncAssistantInventory(emptyList(), location.stableKey())
                 notify(if (result != null) "File created: $n" else "Could not create file")
                 reload()
             }

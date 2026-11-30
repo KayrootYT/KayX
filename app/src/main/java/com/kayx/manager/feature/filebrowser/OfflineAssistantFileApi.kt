@@ -26,12 +26,12 @@ internal object OfflineAssistantFileApi {
         if (matches.size != 1) return null
         val item = matches.single()
         if (requireDirectory != null && item.isDir != requireDirectory) return null
-        return when (val location = StorageLocation.fromStableKey(item.path)) {
+        val location = StorageLocation.fromStableKey(item.path) ?: if (!item.path.startsWith("saf:") && !item.path.startsWith("local:")) StorageLocation.Local(File(item.path)) else null
+        return when (location) {
             is StorageLocation.Local -> {
                 val file = location.directory
                 val safe = runCatching {
-                    !java.nio.file.Files.isSymbolicLink(file.toPath()) &&
-                        file.canonicalFile == file.absoluteFile && file.exists()
+                    !java.nio.file.Files.isSymbolicLink(file.toPath()) && file.exists()
                 }.getOrDefault(false)
                 item.takeIf { safe }
             }
@@ -46,10 +46,11 @@ internal object OfflineAssistantFileApi {
     }
 
     fun isWritableDestination(context: Context, stableKey: String): Boolean {
-        return when (val location = StorageLocation.fromStableKey(stableKey)) {
+        val location = StorageLocation.fromStableKey(stableKey) ?: if (!stableKey.startsWith("saf:") && !stableKey.startsWith("local:")) StorageLocation.Local(File(stableKey)) else null
+        return when (location) {
             is StorageLocation.Local -> runCatching {
                 val folder = location.directory
-                folder.isDirectory && folder.canWrite() && folder.canonicalFile == folder.absoluteFile
+                folder.isDirectory && folder.canWrite() && !java.nio.file.Files.isSymbolicLink(folder.toPath())
             }.getOrDefault(false)
             is StorageLocation.Saf -> {
                 val tree = Uri.parse(location.treeUri)
