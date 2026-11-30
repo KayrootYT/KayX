@@ -14,11 +14,14 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.provider.Settings
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,6 +70,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -113,7 +121,12 @@ internal fun OfflineAiChatDialog(
     var busy by remember { mutableStateOf(false) }
     var modelName by remember { mutableStateOf("") }
     var pendingCommand by remember { mutableStateOf<OfflineAssistantCommand?>(null) }
-    val speechEnabled = remember(context) { context.getSharedPreferences("kayx_offline_assistant", Context.MODE_PRIVATE).getBoolean("speech_enabled", false) }
+    val voicePreferences = remember(context) { context.getSharedPreferences("kayx_offline_assistant", Context.MODE_PRIVATE) }
+    var speechEnabled by remember(context) { mutableStateOf(voicePreferences.getBoolean("speech_enabled", false)) }
+    var liveVoiceMode by remember(context) { mutableStateOf(voicePreferences.getBoolean("live_voice_mode", false)) }
+    var voiceLanguage by remember(context) { mutableStateOf(preferences.getString("voice_language", "hi-IN") ?: "hi-IN") }
+    var voiceGender by remember(context) { mutableStateOf(preferences.getString("voice_gender", "auto") ?: "auto") }
+    var showVoiceSettings by remember { mutableStateOf(false) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var offlineVoiceReady by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
@@ -199,7 +212,7 @@ internal fun OfflineAiChatDialog(
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLanguage)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
@@ -343,18 +356,50 @@ internal fun OfflineAiChatDialog(
         }
     }
 
+    fun configureOfflineVoice(engine: TextToSpeech) {
+        val requestedLocale = Locale.forLanguageTag(voiceLanguage)
+        val localVoices = engine.voices.orEmpty().filter {
+            !it.isNetworkConnectionRequired && it.locale.language == requestedLocale.language
+        }
+        val genderMatches = localVoices.filter { voice ->
+            val name = voice.name.lowercase(Locale.ROOT)
+            when (voiceGender) {
+                "female" -> name.contains("female") || name.contains("woman") || name.contains("fem")
+                "male" -> name.contains("male") || name.contains("man")
+                else -> true
+            }
+        }
+        val selected = genderMatches.firstOrNull() ?: localVoices.firstOrNull()
+        if (selected != null) {
+            engine.voice = selected
+            engine.setLanguage(requestedLocale)
+            offlineVoiceReady = true
+            if (voiceGender != "auto" && genderMatches.isEmpty()) status = "No installed offline " + voiceGender + " voice for " + requestedLocale.displayName + "; using an available local voice."
+        } else {
+            offlineVoiceReady = false
+            status = "No offline TTS voice installed for " + requestedLocale.displayName + ". Install it in Android Text-to-speech settings."
+        }
+    }
+
+    val liveVoiceActive by rememberUpdatedState(liveVoiceMode)
+    val restartLiveVoice by rememberUpdatedState(newValue = { startOnDeviceVoice() })
     DisposableEffect(context) {
         var engineRef: TextToSpeech? = null
         val engine = TextToSpeech(context) { result ->
             val activeEngine = engineRef
-            if (result == TextToSpeech.SUCCESS && activeEngine != null) {
-                val preferredLanguage = Locale.getDefault().language
-                val offlineVoice = activeEngine.voices.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == preferredLanguage }
-                if (offlineVoice != null) { activeEngine.voice = offlineVoice; offlineVoiceReady = true }
-                else offlineVoiceReady = false
-            }
+            if (result == TextToSpeech.SUCCESS && activeEngine != null) configureOfflineVoice(activeEngine)
         }
         engineRef = engine
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                if (liveVoiceActive) Handler(Looper.getMainLooper()).post { if (liveVoiceActive) restartLiveVoice() }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (liveVoiceActive) Handler(Looper.getMainLooper()).post { if (liveVoiceActive) restartLiveVoice() }
+            }
+        })
         tts = engine
         onDispose { engineRef = null; engine.stop(); engine.shutdown(); tts = null }
     }
@@ -368,8 +413,8 @@ internal fun OfflineAiChatDialog(
         }
     }
 
-    suspend fun sendMessage() {
-        val prompt = input.trim()
+    suspend fun sendMessage(promptOverride: String? = null) {
+        val prompt = (promptOverride ?: input).trim()
         if (prompt.isEmpty() || busy) return
         val explicitMemory = extractExplicitKayXMemoryRequest(prompt)
         if (explicitMemory != null) {
@@ -407,13 +452,14 @@ internal fun OfflineAiChatDialog(
             return
         }
         val activeModel = model
-        if (activeModel == null) {
-            status = "Import a GGUF model first. No AI model is bundled in the APK."
-            return
-        }
         pendingCommand = null
         messages.add(OfflineAiMessage("user", prompt))
         input = ""
+        if (activeModel == null) {
+            messages.add(OfflineAiMessage("assistant", "Pehle ek local GGUF AI model import karein. Model is APK mein bundled nahi hai; aapka message yahin chat mein safe rahega."))
+            status = "Model not loaded · import a GGUF model to start chatting."
+            return
+        }
         busy = true
         status = "Thinking on this phone…"
         try {
@@ -425,7 +471,7 @@ internal fun OfflineAiChatDialog(
             activityFeed.add("Checking your phone file inventory…")
             val memoryContext = memoryStore.promptContext()
             val phoneInventoryContext = withContext(Dispatchers.IO) { OfflineKnowledgeIndex.inventoryContext(context, prompt) }
-            activityFeed.add("Searching indexed phone documents…")
+            activityFeed.add("Searching the saved KayX document index · no full storage rescan…")
             val knowledgeHits = withContext(Dispatchers.IO) { OfflineKnowledgeIndex.search(context, prompt, 4) }
             knowledgeHits.forEach { hit -> sourceFiles.add(hit.name); activityFeed.add("Found file: ${hit.name}") }
             activityFeed.add("Preparing the local AI response…")
@@ -455,9 +501,9 @@ internal fun OfflineAiChatDialog(
             } else {
                 messages.add(OfflineAiMessage("assistant", answer))
             }
-            if (speechEnabled) {
+            if (speechEnabled || liveVoiceMode) {
                 if (offlineVoiceReady) tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "kayx-offline-reply")
-                else status = "Offline reply · install an offline TTS voice for spoken answers"
+                else status = "Offline reply · install an offline TTS voice for the selected language"
             }
             if (status.startsWith("Thinking")) status = "Offline reply · " + "%.1f".format(Locale.ROOT, result.tokensPerSecond) + " tokens/sec"
         } catch (error: OutOfMemoryError) {
@@ -474,8 +520,7 @@ internal fun OfflineAiChatDialog(
     LaunchedEffect(pendingVoicePrompt) {
         val spoken = pendingVoicePrompt ?: return@LaunchedEffect
         pendingVoicePrompt = null
-        input = spoken
-        sendMessage()
+        sendMessage(spoken)
     }
 
     fun openStorageAccessSettings() {
@@ -554,8 +599,55 @@ internal fun OfflineAiChatDialog(
             }
         }
     }
+    if (showVoiceSettings) {
+        AlertDialog(
+            onDismissRequest = { showVoiceSettings = false },
+            title = { Text("Voice & language · offline") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Recognition and speech output language")
+                    listOf("hi-IN" to "Hindi · India", "en-IN" to "English · India", "en-US" to "English · US").forEach { (tag, label) ->
+                        TextButton(onClick = {
+                            voiceLanguage = tag
+                            preferences.edit().putString("voice_language", tag).apply()
+                            tts?.let(::configureOfflineVoice)
+                        }) { Text((if (voiceLanguage == tag) "✓ " else "") + label) }
+                    }
+                    HorizontalDivider()
+                    Text("Voice preference · depends on voices installed on Android")
+                    listOf("auto" to "Auto / default", "female" to "Female", "male" to "Male").forEach { (key, label) ->
+                        TextButton(onClick = {
+                            voiceGender = key
+                            preferences.edit().putString("voice_gender", key).apply()
+                            tts?.let(::configureOfflineVoice)
+                        }) { Text((if (voiceGender == key) "✓ " else "") + label) }
+                    }
+                    Text("Only locally installed TTS voices are used. Android engines do not always label voice gender; if the requested voice is unavailable, KayX falls back to an installed offline voice.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        speechEnabled = !speechEnabled
+                        voicePreferences.edit().putBoolean("speech_enabled", speechEnabled).apply()
+                    }) { Text(if (speechEnabled) "Disable spoken replies" else "Enable spoken replies") }
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    }) { Text("Android TTS settings") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showVoiceSettings = false }) { Text("Done") } }
+        )
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        MaterialTheme(colorScheme = darkColorScheme(
+            primary = Color(0xFF00F5FF), onPrimary = Color(0xFF001014),
+            secondary = Color(0xFFFF38D1), onSecondary = Color(0xFF160014),
+            background = Color(0xFF050711), onBackground = Color(0xFFE7FAFF),
+            surface = Color(0xFF0A1020), onSurface = Color(0xFFE7FAFF),
+            surfaceVariant = Color(0xFF111D31), onSurfaceVariant = Color(0xFF9AB4C9),
+            primaryContainer = Color(0xFF073746), onPrimaryContainer = Color(0xFFB9FAFF),
+            secondaryContainer = Color(0xFF3A1238), onSecondaryContainer = Color(0xFFFFD7F8),
+            outline = Color(0xFF246879)
+        )) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFF050711)) {
             Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.IconButton(onClick = onDismiss) { androidx.compose.material3.Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
@@ -564,6 +656,21 @@ internal fun OfflineAiChatDialog(
                         Text(if (modelName.isBlank()) "Offline assistant · model not loaded" else "Offline · ${modelName}",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
+                    TextButton(onClick = { showVoiceSettings = true }) { Text("VOICE") }
+                    TextButton(onClick = {
+                        liveVoiceMode = !liveVoiceMode
+                        voicePreferences.edit().putBoolean("live_voice_mode", liveVoiceMode).apply()
+                        if (liveVoiceMode) {
+                            speechEnabled = true
+                            voicePreferences.edit().putBoolean("speech_enabled", true).apply()
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startOnDeviceVoice()
+                            else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            speechRecognizer?.cancel()
+                            listening = false
+                            status = "Live voice mode paused."
+                        }
+                    }) { Text(if (liveVoiceMode) "■ LIVE" else "● LIVE", color = if (liveVoiceMode) Color(0xFFFF38D1) else MaterialTheme.colorScheme.primary) }
                     androidx.compose.material3.IconButton(onClick = { showMemory = !showMemory }) { Text("M", fontWeight = FontWeight.Bold) }
                 }
                 HorizontalDivider()
@@ -674,13 +781,16 @@ internal fun OfflineAiChatDialog(
                         } else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }, enabled = !busy) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop listening" else "Speak offline") }
                     OutlinedTextField(input, { input = it }, Modifier.weight(1f), enabled = !busy,
-                        placeholder = { Text("Message KayX…") }, maxLines = 5)
+                        placeholder = { Text("Message KayX…") }, maxLines = 5,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { scope.launch { sendMessage() } }))
                     androidx.compose.material3.FilledIconButton(onClick = { scope.launch { sendMessage() } },
                         enabled = !busy && input.isNotBlank()) { Icon(Icons.Default.Send, contentDescription = "Send message") }
                 }
                 Text(status, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
+        }
         }
     }
 }
