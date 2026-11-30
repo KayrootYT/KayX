@@ -151,6 +151,7 @@ internal fun OfflineAiChatDialog(
     }
     var listening by remember { mutableStateOf(false) }
     var pendingVoicePrompt by remember { mutableStateOf<String?>(null) }
+    var pendingContactPrompt by remember { mutableStateOf<String?>(null) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var hasSafAccess by remember { mutableStateOf(SafRepository.persistedTrees(context.applicationContext).isNotEmpty()) }
     var scanProgress by remember { mutableStateOf(0) }
@@ -231,6 +232,15 @@ internal fun OfflineAiChatDialog(
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startOnDeviceVoice() else status = "Microphone permission was not granted."
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val waiting = pendingContactPrompt
+        pendingContactPrompt = null
+        if (granted && !waiting.isNullOrBlank()) {
+            status = "Contacts permission granted · resolving recipient…"
+            scope.launch { sendMessage(waiting) }
+        } else status = "Contacts permission denied. Use a phone number instead."
     }
 
     fun refreshMemoryDiagnostics() {
@@ -424,6 +434,13 @@ internal fun OfflineAiChatDialog(
     suspend fun sendMessage(promptOverride: String? = null) {
         val prompt = (promptOverride ?: input).trim()
         if (prompt.isEmpty() || busy) return
+        if (OfflineDeviceAssistant.requiresContactsPermission(prompt) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingContactPrompt = prompt
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            status = "Contacts permission is needed to resolve the recipient by name."
+            return
+        }
         val deviceReply = runCatching { OfflineDeviceAssistant.handle(context, prompt) }.getOrNull()
         if (deviceReply != null) {
             messages.add(OfflineAiMessage("user", prompt))
@@ -701,7 +718,7 @@ internal fun OfflineAiChatDialog(
                                         samples.add(OfflineHindiBenchmark.Sample(prompt, result.text, result.tokensPerSecond.toDouble(),
                                             SystemClock.elapsedRealtime() - started))
                                     }
-                                    benchmarkSummary = OfflineHindiBenchmark.summarize(samples)
+                                    benchmarkSummary = OfflineHindiBenchmark.summarize(samples, modelSizeMb, modelLoadTimeMs)
                                     status = benchmarkSummary
                                 } catch (error: Exception) {
                                     benchmarkSummary = "Benchmark stopped: " + (error.message ?: "inference error")

@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import android.net.Uri
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -229,6 +231,25 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                         }
                     )
                 }
+            }
+
+            // ---------------- Phone assistant access ----------------
+            IosSection("Phone assistant access", "Optional integrations. Android asks you to grant or revoke each sensitive permission.") {
+                IosRow("App permissions", icon = Icons.Default.Security, iconBg = Blue, chevron = true,
+                    subtitle = "Contacts, microphone and other app permissions",
+                    onClick = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) })
+                IosDivider(58.dp)
+                IosRow("Notification access", icon = Icons.Default.Notifications, iconBg = Purple, chevron = true,
+                    subtitle = "Read recent notifications locally after you enable access",
+                    onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } })
+                IosDivider(58.dp)
+                IosRow("Usage access", icon = Icons.Default.Info, iconBg = Teal, chevron = true,
+                    subtitle = "Optional app-usage information",
+                    onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } })
+                IosDivider(58.dp)
+                IosRow("Battery optimization", icon = Icons.Default.BatteryAlert, iconBg = Green, chevron = true,
+                    subtitle = "Manage background restrictions for KayX",
+                    onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } })
             }
 
             // ---------------- Advanced access ----------------
