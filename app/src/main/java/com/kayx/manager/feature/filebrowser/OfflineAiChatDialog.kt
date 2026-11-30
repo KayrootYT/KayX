@@ -378,8 +378,8 @@ internal fun OfflineAiChatDialog(
         val selected = genderMatches.firstOrNull() ?: localVoices.firstOrNull()
         if (selected != null) {
             engine.voice = selected
-            engine.setLanguage(requestedLocale)
-            offlineVoiceReady = true
+            val languageStatus = engine.setLanguage(requestedLocale)
+            offlineVoiceReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
             if (voiceGender != "auto" && genderMatches.isEmpty()) status = "No installed offline " + voiceGender + " voice for " + requestedLocale.displayName + "; using an available local voice."
         } else {
             offlineVoiceReady = false
@@ -671,10 +671,17 @@ internal fun OfflineAiChatDialog(
                         liveVoiceMode = !liveVoiceMode
                         voicePreferences.edit().putBoolean("live_voice_mode", liveVoiceMode).apply()
                         if (liveVoiceMode) {
-                            speechEnabled = true
-                            voicePreferences.edit().putBoolean("speech_enabled", true).apply()
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startOnDeviceVoice()
-                            else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            if (model == null) {
+                                liveVoiceMode = false
+                                voicePreferences.edit().putBoolean("live_voice_mode", false).apply()
+                                status = "Import and load a GGUF model before starting hands-free voice chat."
+                            } else {
+                                speechEnabled = true
+                                voicePreferences.edit().putBoolean("speech_enabled", true).apply()
+                                status = "Hands-free offline voice · turn-based speech recognition and local TTS."
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startOnDeviceVoice()
+                                else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         } else {
                             speechRecognizer?.cancel()
                             listening = false
@@ -742,25 +749,87 @@ internal fun OfflineAiChatDialog(
                     }
                 }
                 if (messages.isEmpty()) {
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 26.dp),
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(14.dp))
-                        Text("Ask KayX anything", style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Talk naturally. KayX can search the phone files you allow it to access and answer from local documents.",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (modelName.isBlank()) {
-                            Spacer(Modifier.height(14.dp))
-                            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
-                                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(if (modelPath.isNotBlank()) "Model imported · waiting to load" else "Your private on-device AI")
+                        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(28.dp)) {
+                            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                                        Icon(Icons.Default.AutoAwesome, contentDescription = null,
+                                            modifier = Modifier.padding(12.dp).size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Column {
+                                        Text("KayX Intelligence", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                        Text("Private · On-device · No cloud", style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text("Ask naturally. Your assistant can understand requests, work with permitted phone files and answer from local documents.",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                HorizontalDivider()
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("AI MODEL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(if (model != null) "Ready" else if (modelPath.isNotBlank()) "Imported · not loaded" else "Not imported",
+                                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("VOICE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(if (liveVoiceMode) "Hands-free on" else if (offlineVoiceReady) "Offline ready" else "Device voice",
+                                                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                                if (modelName.isBlank()) {
                                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.height(8.dp))
                                     Button(onClick = {
                                         if (modelPath.isNotBlank()) modelLoadAttempt++ else modelPicker.launch(arrayOf("*/*"))
-                                    }, enabled = !busy) { Text(if (modelPath.isNotBlank()) "Retry loading model" else "Import GGUF model") }
+                                    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (modelPath.isNotBlank()) "Retry loading imported model" else "Import GGUF model")
+                                    }
                                 }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text("Phone files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(if (knowledgeChunkCount > 0) "${knowledgeChunkCount} indexed chunks" else "Connect storage to begin",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { connectPhoneFiles() }, enabled = !busy && storageScanJob == null) {
+                                        Text("Connect")
+                                    }
+                                }
+                            }
+                            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Icon(Icons.Default.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text("Voice assistant", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("On-device speech + local TTS", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { showVoiceSettings = true }) { Text("Configure") }
+                                }
+                            }
+                        }
+                        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(20.dp)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Local memory", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("${savedMemories.size} saved preferences · private to this device",
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { showMemory = !showMemory }) { Text("Open") }
                             }
                         }
                     }
