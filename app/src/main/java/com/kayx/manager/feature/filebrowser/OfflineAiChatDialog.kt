@@ -1,6 +1,7 @@
 package com.kayx.manager.feature.filebrowser
 
 import android.app.ActivityManager
+import com.kayx.manager.data.storage.OfflineKnowledgeIndex
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -91,6 +92,7 @@ internal fun OfflineAiChatDialog(
     var modelLoadTimeMs by remember { mutableStateOf<Long?>(null) }
     var lastTokensPerSecond by remember { mutableStateOf<Double?>(null) }
     var runtimeThreads by remember { mutableStateOf(Runtime.getRuntime().availableProcessors().coerceIn(2, 6)) }
+    var knowledgeChunkCount by remember { mutableStateOf(OfflineKnowledgeIndex.indexedChunkCount(context)) }
 
     fun refreshMemoryDiagnostics() {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -289,6 +291,10 @@ internal fun OfflineAiChatDialog(
                 (if (it.role == "user") "User" else "Assistant") + ": " + it.text
             }
             val memoryContext = memoryStore.promptContext()
+            val knowledgeHits = withContext(Dispatchers.IO) { OfflineKnowledgeIndex.search(context, prompt, 4) }
+            val knowledgeContext = knowledgeHits.joinToString("\\n") {
+                "Source: ${it.name} (\\${it.path})\\nRelevant excerpt: ${it.snippet}"
+            }
             val result = Llama.complete(
                 model = activeModel,
                 prompt = conversation + "\nAssistant:",
@@ -401,6 +407,27 @@ internal fun OfflineAiChatDialog(
                     }
                     TextButton(onClick = { showMemory = !showMemory }) { Text("Memory (${savedMemories.size})") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scope.launch {
+                            busy = true
+                            status = "Building local knowledge index from the last storage scan…"
+                            try {
+                                val result = withContext(Dispatchers.IO) { OfflineKnowledgeIndex.buildFromLastInventory(context) }
+                                knowledgeChunkCount = result.chunks
+                                status = "Knowledge index ready · ${result.indexedDocuments} documents · ${result.chunks} chunks · ${result.skippedDocuments} skipped"
+                            } catch (error: Exception) {
+                                status = error.message ?: "Could not build the local knowledge index."
+                            } finally { busy = false }
+                        }
+                    }, enabled = !busy) { Text("Index phone documents") }
+                    TextButton(onClick = {
+                        OfflineKnowledgeIndex.clear(context)
+                        knowledgeChunkCount = 0
+                        status = "Local document knowledge index cleared."
+                    }, enabled = !busy && knowledgeChunkCount > 0) { Text("Clear index") }
+                }
+                Text("Local document index: $knowledgeChunkCount text chunks. Run 'scan storage' first, then build or refresh this index.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         showDiagnostics = !showDiagnostics
