@@ -84,7 +84,7 @@ object OfflineKnowledgeIndex {
             indexed++
         }
         save(app, chunks)
-        return BuildResult(indexed, (candidates.size - indexed).coerceAtLeast(skipped), chunks.size)
+        return BuildResult(indexed, skipped, chunks.size)
     }
 
     fun search(context: Context, query: String, limit: Int = 4): List<SearchHit> {

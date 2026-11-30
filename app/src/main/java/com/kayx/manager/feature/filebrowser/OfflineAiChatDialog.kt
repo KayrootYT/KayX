@@ -292,8 +292,8 @@ internal fun OfflineAiChatDialog(
             }
             val memoryContext = memoryStore.promptContext()
             val knowledgeHits = withContext(Dispatchers.IO) { OfflineKnowledgeIndex.search(context, prompt, 4) }
-            val knowledgeContext = knowledgeHits.joinToString("\\n") {
-                "Source: ${it.name} (\\${it.path})\\nRelevant excerpt: ${it.snippet}"
+            val knowledgeContext = knowledgeHits.joinToString("\n") {
+                "Source: ${it.name} (${it.path})\nRelevant excerpt: ${it.snippet}"
             }
             val result = Llama.complete(
                 model = activeModel,
