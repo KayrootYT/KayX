@@ -212,10 +212,13 @@ AI is an optional extension and must not weaken KayX's offline-first/free produc
 - [x] Run Build & Test, APK artifact verification and Security Scan on final PR head `8b32b38` (2026-11-27); Release/minified APK build passed.
 - [ ] Physical-device validation of Storage Access Framework picker and provider consent behavior.
 
-### AI Phase 4 — Semantic search
-- [ ] Add an on-device vector index and embedding-provider abstraction.
-- [ ] Keep filename search available offline and retain exact-match fallback.
-- [ ] Add index lifecycle, deletion synchronization and storage-budget controls.
+### AI Phase 4 — Semantic search (foundation added; provider/integration pending)
+- [x] Add a bounded cosine-similarity vector index with atomic persistence, corruption fail-closed behavior, dimension/finite-value validation, and entry/storage budgets.
+- [x] Add a network-free `OfflineEmbeddingProvider` contract for pluggable local embedding models.
+- [ ] Integrate a real on-device embedding model; no embedding weights are bundled or downloaded automatically.
+- [ ] Blend vector ranking with existing filename/keyword exact-match fallback in the assistant UI.
+- [ ] Add index lifecycle, deletion synchronization, cancellable batch indexing, and user-visible storage-budget controls.
+- [ ] Validate embedding latency, RAM and retrieval quality on physical Android devices.
 
 ### AI Phase 5 — Agent and MCP
 - [ ] Add bounded agent orchestration only after the tool registry is stable.
