@@ -873,7 +873,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         startStorageTransfer(selected, StorageLocation.Saf(treeUri.toString(), "").stableKey(), cut, Conflict.KEEP_BOTH, _s.value.activeIdx, false)
     }
 
-    private fun startStorageTransfer(keys: List<String>, destinationKey: String, cut: Boolean, policy: Conflict?, sourcePane: Int?, fromClipboard: Boolean) {
+    private fun startStorageTransfer(keys: List<String>, destinationKey: String, cut: Boolean, policy: Conflict?, sourcePane: Int?, fromClipboard: Boolean, explicitRetry: Boolean = false) {
         val context = appContext
         if (context == null) { notify("Storage context is not ready"); return }
         if (keys.isEmpty()) { notify("Nothing selected to transfer"); return }
@@ -919,20 +919,21 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         } else emptyList()
         val control = FileOps.TransferControl()
         val recoveryStore = transferRecoveryStore
-        if (recoveryStore?.load() != null) {
-            notify("A previous transfer needs review. Say transfer status, inspect source and destination, then say acknowledge transfer recovery.")
+        val pendingRecovery = recoveryStore?.load()
+        if (pendingRecovery != null && (!explicitRetry || pendingRecovery.state == OfflineTransferRecoveryStore.State.RUNNING)) {
+            notify("A previous transfer needs review. Inspect source and destination before retrying or acknowledging recovery.")
             return
         }
-        val recoverySaved = recoveryStore?.begin(
-            OfflineTransferRecoveryStore.Record(
-                sources = keys,
-                destination = destinationKey,
-                moving = cut,
-                conflictPolicy = effectivePolicy,
-                state = OfflineTransferRecoveryStore.State.RUNNING,
-                startedAtMillis = System.currentTimeMillis()
-            )
-        ) ?: false
+        val recoveryRecord = OfflineTransferRecoveryStore.Record(
+            sources = keys,
+            destination = destinationKey,
+            moving = cut,
+            conflictPolicy = effectivePolicy,
+            state = OfflineTransferRecoveryStore.State.RUNNING,
+            startedAtMillis = System.currentTimeMillis()
+        )
+        val recoverySaved = if (explicitRetry) recoveryStore?.replaceAfterExplicitRetry(recoveryRecord) == true
+            else recoveryStore?.begin(recoveryRecord) == true
         if (!recoverySaved) {
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
@@ -1076,7 +1077,8 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun cancelTransfer() { _s.value.transferControl?.cancel() }
     fun retryTransfer() {
         val r = _s.value.retryTransfer ?: return
-        startStorageTransfer(r.files, r.dst, r.cut, r.policy, r.sourcePane, r.fromClipboard)
+        // Explicit user action may replace a stale recovery marker, never a running transfer.
+        startStorageTransfer(r.files, r.dst, r.cut, r.policy, r.sourcePane, r.fromClipboard, explicitRetry = true)
     }
     fun newFolder(n: String) {
         when (val location = activeLocation()) {
