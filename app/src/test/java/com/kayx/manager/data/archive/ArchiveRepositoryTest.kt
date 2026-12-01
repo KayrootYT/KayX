@@ -28,7 +28,7 @@ class ArchiveRepositoryTest {
         try {
             val archive = File(root, "safe.zip")
             zip(archive, listOf("docs/readme.txt" to "hello".toByteArray()))
-            val (destination, count) = ArchiveRepository().extract(archive).getOrThrow()
+            val (destination, count) = ArchiveRepository().extract(archive, names = null).getOrThrow()
             assertEquals(1, count)
             assertEquals("hello", File(destination, "docs/readme.txt").readText())
             assertTrue(destination.canonicalPath.startsWith(root.canonicalPath))
@@ -42,7 +42,7 @@ class ArchiveRepositoryTest {
         try {
             val archive = File(root, "traversal.zip")
             zip(archive, listOf("safe.txt" to byteArrayOf(1), "../escape.txt" to byteArrayOf(2)))
-            val result = ArchiveRepository().extract(archive)
+            val result = ArchiveRepository().extract(archive, names = null)
             assertTrue(result.isFailure)
             assertFalse(File(root, "escape.txt").exists())
             assertFalse(File(root, "traversal").exists())
@@ -58,6 +58,7 @@ class ArchiveRepositoryTest {
             zip(archive, listOf("payload.bin" to ByteArray(1024) { 7 }))
             val result = ArchiveRepository().extract(
                 archive,
+                names = null,
                 limits = ArchiveRepository.ArchiveLimits(maxEntries = 10, maxExtractedBytes = 128)
             )
             assertTrue(result.isFailure)
