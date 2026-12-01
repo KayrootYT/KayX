@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.kayx.manager.data.apk.AxmlDecoder
 import com.kayx.manager.data.archive.ArchiveEdit
 import com.kayx.manager.data.archive.ZIP_SEP
+import com.kayx.manager.data.editor.EditorDraft
+import com.kayx.manager.data.editor.EditorDraftStore
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.editor.SyntaxColors
 import com.kayx.manager.ui.editor.SyntaxLang
@@ -44,6 +46,7 @@ import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 import com.kayx.manager.ui.theme.LocalPalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,7 +58,7 @@ private val ENCODINGS = listOf("UTF-8", "UTF-16", "ISO-8859-1", "windows-1252", 
 @Composable
 fun EditorCore(
     title: String, fileName: String, readOnly: Boolean = false, onPreview: ((String) -> Unit)? = null, previewPath: String? = null,
-    load: suspend (Charset) -> String, save: suspend (String, Charset) -> Unit, onBack: () -> Unit
+    draftKey: String? = null, load: suspend (Charset) -> String, save: suspend (String, Charset) -> Unit, onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val ctxLocal = androidx.compose.ui.platform.LocalContext.current
@@ -64,6 +67,7 @@ fun EditorCore(
     var original by remember { mutableStateOf<String?>(null) }
     var tv by remember { mutableStateOf(TextFieldValue("")) }
     var error by remember { mutableStateOf<String?>(null) }
+    var recoveryDraft by remember { mutableStateOf<EditorDraft?>(null) }
     val undo = remember { ArrayDeque<TextFieldValue>() }
     val redo = remember { ArrayDeque<TextFieldValue>() }
     val lastEdit = remember { longArrayOf(0L) }
@@ -98,12 +102,41 @@ fun EditorCore(
 
     LaunchedEffect(charset, reloadKey) {
         error = null
+        recoveryDraft = null
         val r = withContext(Dispatchers.IO) { runCatching { load(charset) } }
-        r.onSuccess { original = it; tv = TextFieldValue(it); undo.clear(); redo.clear() }
-            .onFailure { error = it.message ?: "Cannot open file" }
+        if (r.isSuccess) {
+            val loaded = r.getOrThrow()
+            original = loaded
+            tv = TextFieldValue(loaded)
+            undo.clear()
+            redo.clear()
+            val draft = if (!readOnly && draftKey != null) {
+                withContext(Dispatchers.IO) { EditorDraftStore.read(ctxLocal.filesDir, draftKey) }
+            } else null
+            if (draft != null && draft.text != loaded && EditorDraftStore.matchesBase(draft, loaded)) {
+                recoveryDraft = draft
+            } else if (draft != null && draftKey != null) {
+                withContext(Dispatchers.IO) { EditorDraftStore.clear(ctxLocal.filesDir, draftKey) }
+            }
+        } else {
+            error = r.exceptionOrNull()?.message ?: "Cannot open file"
+        }
     }
 
     val dirty = original != null && tv.text != original
+
+    LaunchedEffect(draftKey, tv.text, original, readOnly) {
+        val base = original
+        val key = draftKey
+        val current = tv.text
+        if (!readOnly && key != null && base != null && current != base &&
+            current.toByteArray(Charsets.UTF_8).size <= EditorDraftStore.MAX_DRAFT_BYTES) {
+            delay(900)
+            withContext(Dispatchers.IO) {
+                runCatching { EditorDraftStore.save(ctxLocal.filesDir, key, base, current) }
+            }
+        }
+    }
     val palette = LocalPalette.current
     val autoLang = remember(fileName) { SyntaxLang.fromFileName(fileName) }
     val lang = langOverride ?: autoLang
@@ -207,8 +240,13 @@ fun EditorCore(
     }
     fun doSave(after: () -> Unit = {}) {
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { save(tv.text, charset) } }
-            if (r.isSuccess) { original = tv.text; after() }
+            val savedText = tv.text
+            val r = withContext(Dispatchers.IO) { runCatching { save(savedText, charset) } }
+            if (r.isSuccess) {
+                original = savedText
+                if (draftKey != null) withContext(Dispatchers.IO) { EditorDraftStore.clear(ctxLocal.filesDir, draftKey) }
+                after()
+            }
             snack.showSnackbar(r.exceptionOrNull()?.message ?: if (readOnly) "Exported" else "Saved")
         }
     }
@@ -342,6 +380,19 @@ fun EditorCore(
             }
         }
     }
+    if (recoveryDraft != null) AlertDialog(
+        onDismissRequest = { recoveryDraft = null },
+        title = { Text("Recover unsaved changes?") },
+        text = { Text("KayX found an editor draft based on the current file. Recover it?") },
+        confirmButton = { TextButton({
+            recoveryDraft?.let { tv = TextFieldValue(it.text) }
+            recoveryDraft = null
+        }) { Text("Recover") } },
+        dismissButton = { TextButton({
+            recoveryDraft = null
+            if (draftKey != null) scope.launch(Dispatchers.IO) { EditorDraftStore.clear(ctxLocal.filesDir, draftKey) }
+        }) { Text("Discard draft") } }
+    )
     if (gotoDlg) {
         var n by remember { mutableStateOf("") }
         AlertDialog({ gotoDlg = false }, title = { Text("Go to line") },
@@ -428,7 +479,7 @@ private fun looksBinary(b: ByteArray) = b.take(4096).any { it == 0.toByte() }
 fun TextEditorPro(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.manager.domain.model.Tool) -> Unit = { _, _ -> }) {
     val file = remember(path) { File(path) }
     val web = file.extension.lowercase() in setOf("html", "htm", "xhtml", "svg")
-    EditorCore(file.name, file.name,
+    EditorCore(file.name, file.name, draftKey = "file:" + file.canonicalPath,
         onPreview = if (web) ({ root: String -> onOpenTool(path + "\u001f" + root, com.kayx.manager.domain.model.Tool.HTML) }) else null,
         previewPath = if (web) path else null, load = { cs ->
         require(file.length() <= 5_000_000) { "File too large for the text editor (max 5 MB)" }
@@ -446,7 +497,7 @@ fun TextEditorPro(path: String, onBack: () -> Unit, onOpenTool: (String, com.kay
 fun ZipEntryEditorScreen(spec: String, onBack: () -> Unit) {
     val zip = remember(spec) { File(spec.substringBefore(ZIP_SEP)) }
     val entry = remember(spec) { spec.substringAfter(ZIP_SEP) }
-    EditorCore(entry.substringAfterLast('/'), entry.substringAfterLast('/'), load = { cs ->
+    EditorCore(entry.substringAfterLast('/'), entry.substringAfterLast('/'), draftKey = "zip:" + spec, load = { cs ->
         val b = ArchiveEdit.readEntry(zip, entry)
         require(cs.name().startsWith("UTF-16") || !looksBinary(b)) { "Binary entry. Use Hex view (or Decoded XML for AndroidManifest/layouts)." }
         require(b.size <= 5_000_000) { "Entry too large (max 5 MB)" }
