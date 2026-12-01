@@ -918,8 +918,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
         } else emptyList()
         val control = FileOps.TransferControl()
-        val recoveryStore = transferRecoveryStore
-        val pendingRecovery = recoveryStore?.load()
+        val recoveryStore = transferRecoveryStore ?: run {
+            notify("Transfer recovery is unavailable. Reopen the file browser and try again.")
+            return
+        }
+        val pendingRecovery = recoveryStore.load()
         if (pendingRecovery != null && (!explicitRetry || pendingRecovery.state == OfflineTransferRecoveryStore.State.RUNNING)) {
             notify("A previous transfer needs review. Inspect source and destination before retrying or acknowledging recovery.")
             return
@@ -932,8 +935,8 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             state = OfflineTransferRecoveryStore.State.RUNNING,
             startedAtMillis = System.currentTimeMillis()
         )
-        val recoverySaved = if (explicitRetry) recoveryStore?.replaceAfterExplicitRetry(recoveryRecord) == true
-            else recoveryStore?.begin(recoveryRecord) == true
+        val recoverySaved = if (explicitRetry) recoveryStore.replaceAfterExplicitRetry(recoveryRecord)
+            else recoveryStore.begin(recoveryRecord)
         if (!recoverySaved) {
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
