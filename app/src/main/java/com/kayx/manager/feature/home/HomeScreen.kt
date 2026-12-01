@@ -101,13 +101,13 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = { barcodeScanner.launch(ScanOptions().setPrompt("Scan QR code or barcode").setBeepEnabled(false).setOrientationLocked(false)) }) {
-                    Icon(Icons.Default.QrCodeScanner, "Scan storage", tint = Fg, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { barcodeScanner.launch(ScanOptions().setPrompt("Scan QR code or barcode").setBeepEnabled(false).setOrientationLocked(true)) }) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 34.dp, contentDescription = "Scan QR code")
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 IconButton(onClick = onSettings) {
-                    Image(painterResource(R.drawable.home3d_settings), contentDescription = "Settings", modifier = Modifier.size(34.dp))
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 34.dp, contentDescription = "Settings")
                 }
             }
         }
@@ -208,12 +208,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Text("Storage and services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                StorageRow("Phone storage", Icons.Default.PieChart, root.absolutePath, R.drawable.home3d_storage) { onOpen(root.absolutePath) }
+                StorageRow("Phone storage", Icons.Default.PieChart, Accent, root.absolutePath) { onOpen(root.absolutePath) }
                 HorizontalDivider(color = Fg.copy(.08f))
-                StorageRow("Root directory", Icons.Default.PhoneAndroid, "/", R.drawable.kayx_extra_root_directory) { onOpen("/") }
+                StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.kayx_extra_cross_device), contentDescription = null, modifier = Modifier.size(44.dp))
+                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF35A9F5), size = 52.dp, contentDescription = "Cross-device services")
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Cross-device services", style = MaterialTheme.typography.titleSmall)
@@ -223,7 +223,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.RECYCLE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.kayx_extra_recently_deleted), contentDescription = null, modifier = Modifier.size(44.dp))
+                    com.kayx.manager.ui.Icon3D(Icons.Default.DeleteOutline, Color(0xFFFF735F), size = 52.dp, contentDescription = "Recently deleted")
                     Spacer(Modifier.width(14.dp))
                     Text("Recently deleted", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
@@ -301,7 +301,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
 }
 
 @Composable
-private fun StorageRow(title: String, icon: ImageVector, path: String, artworkRes: Int? = null, onClick: () -> Unit) {
+private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path: String, onClick: () -> Unit) {
     val stat = remember(path) { runCatching { StatFs(path) }.getOrNull() }
     val total = stat?.totalBytes ?: 0L
     val avail = stat?.availableBytes ?: 0L
@@ -309,7 +309,7 @@ private fun StorageRow(title: String, icon: ImageVector, path: String, artworkRe
     val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val systemRoot = path == "/" // read-only system partition: free space is always 0, so a usage bar would be misleading
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        if (artworkRes != null) Image(painterResource(artworkRes), contentDescription = title, modifier = Modifier.size(48.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit) else com.kayx.manager.ui.Icon3D(icon, Accent, size = 48.dp, contentDescription = title)
+        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
