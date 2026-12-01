@@ -63,7 +63,7 @@ object SettingsBackup {
         val root = JSONObject(json)
         require(root.optString("format") == FORMAT) { "This is not a KayX settings backup" }
         require(root.optInt("version", -1) == VERSION) { "Unsupported KayX settings backup version" }
-        val settings = root.optJSONObject("settings") ?: error("Settings section is missing")
+        val settings = root.optJSONObject("settings") ?: throw IllegalArgumentException("Settings section is missing")
         val result = LinkedHashMap<String, Any>()
         val keys = settings.keys()
         while (keys.hasNext()) {
@@ -71,7 +71,7 @@ object SettingsBackup {
             require(key in allowedKeys) { "Unsupported or sensitive setting: $key" }
             val raw = settings.get(key)
             val value: Any = when (key) {
-                in booleanKeys -> raw as? Boolean ?: error("Invalid value for $key")
+                in booleanKeys -> raw as? Boolean ?: throw IllegalArgumentException("Invalid value for $key")
                 in stringKeys -> (raw as? String)?.also { validateString(key, it) }
                     ?: error("Invalid value for $key")
                 in intKeys -> (raw as? Number)?.let { number -> number.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 && it in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() }?.toInt() }?.also { validateInt(key, it) }
@@ -80,7 +80,7 @@ object SettingsBackup {
                     ?: error("Invalid value for $key")
                 in floatKeys -> (raw as? Number)?.toFloat()?.also { require(it.isFinite() && it in 2f..16f) }
                     ?: error("Invalid value for $key")
-                else -> error("Unsupported setting: $key")
+                else -> throw IllegalArgumentException("Unsupported setting: $key")
             }
             result[key] = value
         }
