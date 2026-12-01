@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import android.net.Uri
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import com.kayx.manager.data.settings.BgStyle
 import com.kayx.manager.data.settings.PrivilegedBackend
 import com.kayx.manager.data.settings.AccentChoice
 import com.kayx.manager.data.settings.SettingsStore
+import com.kayx.manager.data.settings.SettingsBackup
 import com.kayx.manager.data.settings.ThemeMode
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.domain.model.SearchMode
@@ -38,7 +40,9 @@ import com.kayx.manager.domain.model.SortBy
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.ios.*
 import com.kayx.manager.ui.theme.LocalPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Blue = Color(0xFF007AFF)
 private val Green = Color(0xFF34C759)
@@ -64,6 +68,26 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
         if (uri != null) {
             SafRepository.persistTreePermission(ctx, uri)
             safTrees = SafRepository.persistedTrees(ctx)
+        }
+    }
+    var pendingSettingsImport by remember { mutableStateOf<Uri?>(null) }
+    var confirmSettingsImport by remember { mutableStateOf(false) }
+    val exportSettingsPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val json = SettingsBackup.export(ctx)
+                    ctx.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(json) }
+                        ?: error("Cannot write settings backup")
+                }
+            }
+            Toast.makeText(ctx, if (result.isSuccess) "Settings backup exported" else "Export failed: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+    val importSettingsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pendingSettingsImport = uri
+            confirmSettingsImport = true
         }
     }
     DisposableEffect(Unit) {
@@ -160,6 +184,15 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 }
                 IosDivider()
                 IosSegmentedRow("Add new bookmarks at", listOf("Bottom", "Top"), if (SettingsStore.bookmarksOnTop) 1 else 0) { SettingsStore.updateBookmarksOnTop(it == 1) }
+            }
+
+            // ---------------- Settings backup ----------------
+            IosSection("Settings backup", "Export and restore appearance and tool preferences. File paths, SAF grants, credentials and private data are never included.") {
+                IosRow("Export settings", icon = Icons.Default.FileUpload, iconBg = Blue, chevron = true,
+                    onClick = { exportSettingsPicker.launch("KayX-settings.json") })
+                IosDivider(58.dp)
+                IosRow("Import settings", icon = Icons.Default.FileDownload, iconBg = Teal, chevron = true,
+                    onClick = { importSettingsPicker.launch(arrayOf("application/json", "text/*")) })
             }
 
             // ---------------- Text editor ----------------
@@ -310,6 +343,32 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
         title = { Text("Open-source licences") },
         text = { Text("smali / baksmali 2.5.2\nBSD 3-Clause License\n© 2010 Ben Gruver\n\nFull text is in THIRD_PARTY_NOTICES.md.") },
         confirmButton = { TextButton({ showLicenses = false }) { Text("Close") } }
+    )
+    if (confirmSettingsImport) AlertDialog(
+        onDismissRequest = { confirmSettingsImport = false; pendingSettingsImport = null },
+        title = { Text("Restore KayX settings?") },
+        text = { Text("Supported preferences in this backup will replace their current values. File paths, SAF permissions, network credentials and private data are excluded.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val uri = pendingSettingsImport
+                confirmSettingsImport = false
+                pendingSettingsImport = null
+                if (uri != null) scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            val json = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                                val value = reader.readText()
+                                require(value.length <= 256 * 1024) { "Settings backup is too large" }
+                                value
+                            } ?: error("Cannot read settings backup")
+                            SettingsBackup.restore(ctx, json)
+                        }
+                    }
+                    Toast.makeText(ctx, result.fold({ "Restored ${it} settings" }, { "Restore failed: ${it.message}" }), Toast.LENGTH_LONG).show()
+                }
+            }) { Text("Restore", color = Red) }
+        },
+        dismissButton = { TextButton(onClick = { confirmSettingsImport = false; pendingSettingsImport = null }) { Text("Cancel") } }
     )
     if (confirmReset) AlertDialog(
         onDismissRequest = { confirmReset = false },
