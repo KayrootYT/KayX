@@ -50,12 +50,14 @@ import com.kayx.manager.ui.theme.Accent2
 import com.kayx.manager.ui.theme.TextMuted
 import java.io.File
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.journeyapps.barcodescanner.DecoratedBarcodeView
+import com.journeyapps.barcodescanner.BarcodeCallback
 import androidx.compose.ui.text.style.TextAlign
 import com.kayx.manager.data.storage.Category
 import com.kayx.manager.data.storage.PrivateSpace
@@ -73,12 +75,45 @@ import kotlinx.coroutines.runInterruptible
 fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -> Unit = {}, onPush: (String, Tool) -> Unit = { _, _ -> }, onOpen: (String) -> Unit, onSearch: () -> Unit = {}) {
     val ctx = LocalContext.current
     val root = Environment.getExternalStorageDirectory()
-    val barcodeScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val scanned = result.contents
-        if (!scanned.isNullOrBlank()) {
-            val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
-            Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
+    var showQrScanner by remember { mutableStateOf(false) }
+
+    if (showQrScanner) {
+        Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.88f),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+                tonalElevation = 8.dp
+            ) {
+                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Scan QR code", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton(onClick = { showQrScanner = false }) { Icon(Icons.Default.Close, contentDescription = "Close scanner") }
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(300.dp),
+                        factory = { viewContext ->
+                            DecoratedBarcodeView(viewContext).apply {
+                                decodeSingle(object : BarcodeCallback {
+                                    override fun barcodeResult(result: com.journeyapps.barcodescanner.BarcodeResult?) {
+                                        val scanned = result?.text?.takeIf { it.isNotBlank() } ?: return
+                                        post {
+                                            val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
+                                            Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
+                                            showQrScanner = false
+                                        }
+                                    }
+                                    override fun possibleResultPoints(points: List<com.google.zxing.ResultPoint>?) = Unit
+                                })
+                                resume()
+                            }
+                        },
+                        onRelease = { it.pause() }
+                    )
+                    Text("Point your camera at a QR code or barcode", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                }
+            }
         }
     }
 
@@ -101,7 +136,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = { barcodeScanner.launch(ScanOptions().setPrompt("Scan QR code or barcode").setBeepEnabled(false).setOrientationLocked(true)) }) {
+                IconButton(onClick = { showQrScanner = true }) {
                     com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 34.dp, contentDescription = "Scan QR code")
                 }
             }
