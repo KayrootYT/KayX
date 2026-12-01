@@ -364,6 +364,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                             SettingsBackup.restore(ctx, json)
                         }
                     }
+                    if (result.isSuccess) SettingsStore.reload(ctx)
                     Toast.makeText(ctx, result.fold({ "Restored ${it} settings" }, { "Restore failed: ${it.message}" }), Toast.LENGTH_LONG).show()
                 }
             }) { Text("Restore", color = Red) }
