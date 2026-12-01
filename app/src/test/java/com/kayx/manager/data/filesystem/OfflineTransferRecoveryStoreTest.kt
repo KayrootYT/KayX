@@ -41,6 +41,25 @@ class OfflineTransferRecoveryStoreTest {
         assertEquals(record().sources, restored.sources)
     }
 
+    @Test fun beginRefusesToOverwriteAnExistingRecoveryPlan() {
+        val directory = temporaryFolder.newFolder()
+        val store = OfflineTransferRecoveryStore(directory)
+        val original = record()
+        assertTrue(store.begin(original))
+
+        val second = original.copy(
+            sources = listOf("local:/storage/emulated/0/Download/other.txt"),
+            destination = "local:/storage/emulated/0/Pictures",
+            startedAtMillis = 987654321L,
+            totalItems = 1
+        )
+
+        assertTrue(!store.begin(second))
+        assertEquals(original.sources, store.load()!!.sources)
+        assertEquals(original.destination, store.load()!!.destination)
+        assertEquals(original.startedAtMillis, store.load()!!.startedAtMillis)
+    }
+
     @Test fun explicitRetryAtomicallyReplacesOnlyAStaleRecoveryRecord() {
         val directory = temporaryFolder.newFolder()
         val store = OfflineTransferRecoveryStore(directory)
