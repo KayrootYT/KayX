@@ -73,13 +73,13 @@ object SettingsBackup {
             val value: Any = when (key) {
                 in booleanKeys -> raw as? Boolean ?: throw IllegalArgumentException("Invalid value for $key")
                 in stringKeys -> (raw as? String)?.also { validateString(key, it) }
-                    ?: IllegalArgumentException("Invalid value for $key")
+                    ?: throw IllegalArgumentException("Invalid value for $key")
                 in intKeys -> (raw as? Number)?.let { number -> number.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 && it in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() }?.toInt() }?.also { validateInt(key, it) }
-                    ?: IllegalArgumentException("Invalid value for $key")
+                    ?: throw IllegalArgumentException("Invalid value for $key")
                 in longKeys -> (raw as? Number)?.let { number -> number.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 && it >= 0.0 && it < Long.MAX_VALUE.toDouble() }?.toLong() }?.also { require(it >= 0L) }
-                    ?: IllegalArgumentException("Invalid value for $key")
+                    ?: throw IllegalArgumentException("Invalid value for $key")
                 in floatKeys -> (raw as? Number)?.toFloat()?.also { require(it.isFinite() && it in 2f..16f) }
-                    ?: IllegalArgumentException("Invalid value for $key")
+                    ?: throw IllegalArgumentException("Invalid value for $key")
                 else -> throw IllegalArgumentException("Unsupported setting: $key")
             }
             result[key] = value
