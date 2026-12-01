@@ -75,9 +75,9 @@ object SettingsBackup {
                 in booleanKeys -> raw as? Boolean ?: error("Invalid value for $key")
                 in stringKeys -> (raw as? String)?.also { validateString(key, it) }
                     ?: error("Invalid value for $key")
-                in intKeys -> (raw as? Number)?.toInt()?.also { validateInt(key, it) }
+                in intKeys -> (raw as? Number)?.let { number -> number.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 && it in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() }?.toInt() }?.also { validateInt(key, it) }
                     ?: error("Invalid value for $key")
-                in longKeys -> (raw as? Number)?.toLong()?.also { require(it >= 0L) }
+                in longKeys -> (raw as? Number)?.let { number -> number.toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 && it >= 0.0 && it < Long.MAX_VALUE.toDouble() }?.toLong() }?.also { require(it >= 0L) }
                     ?: error("Invalid value for $key")
                 in floatKeys -> (raw as? Number)?.toFloat()?.also { require(it.isFinite() && it in 2f..16f) }
                     ?: error("Invalid value for $key")
@@ -95,8 +95,8 @@ object SettingsBackup {
             "accent" -> setOf("BLUE", "PURPLE", "GREEN", "ORANGE", "PINK")
             "bg_style" -> setOf("OFF", "GLOW", "AURORA", "ORBS", "CUBES")
             "backend" -> setOf("ROOT", "SHIZUKU")
-            "default_sort" -> setOf("NAME", "SIZE", "DATE", "TYPE")
-            "search_mode" -> setOf("CONTAINS", "STARTS_WITH", "ENDS_WITH", "REGEX")
+            "default_sort" -> setOf("NAME", "TYPE", "SIZE", "DATE")
+            "search_mode" -> setOf("CONTAINS", "EXACT", "REGEX")
             else -> null
         }
         if (allowed != null) require(value in allowed) { "Invalid value for $key" }
