@@ -221,8 +221,13 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             null -> false
         }
         val restoredTabs = if (mayRestoreSaf) decodeBrowserPaths(saved?.getString("tabs", null))
-            .filter(::restorable).take(32).map(::BrowserTab) else emptyList()
-        val tabs = restoredTabs.ifEmpty { listOf(BrowserTab(primary), BrowserTab(restoredSecondary)) }
+            .filter(::restorable).map(::BrowserTab)
+            .distinctBy { it.path.trimEnd('/').ifEmpty { "/" } }.take(32) else emptyList()
+        // A fresh single-pane session starts with one tab. Extra tabs exist only after an explicit + tap.
+        val tabs = restoredTabs.ifEmpty {
+            if (SettingsStore.dualPane) listOf(BrowserTab(primary), BrowserTab(restoredSecondary))
+            else listOf(BrowserTab(primary))
+        }
         val activeTab = (saved?.getInt("active_tab", 0) ?: 0).coerceIn(0, tabs.lastIndex)
         val restoredDir = if (!SettingsStore.dualPane) tabs[activeTab].path else primary
         val restoredActive = (saved?.getInt("active_pane", SettingsStore.browserActivePane) ?: SettingsStore.browserActivePane).coerceIn(0, 1)
@@ -364,13 +369,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             return
         }
         _s.update { st ->
-            val tabs = st.tabs + BrowserTab(path)
+            val normalized = path.trimEnd('/').ifEmpty { "/" }
+            val existing = st.tabs.indexOfFirst { it.path.trimEnd('/').ifEmpty { "/" } == normalized }
+            val tabs = if (existing >= 0) st.tabs else st.tabs + BrowserTab(path)
+            val target = if (existing >= 0) existing else tabs.lastIndex
             st.copy(
                 tabs = tabs,
-                activeTab = tabs.lastIndex,
+                activeTab = target,
                 activePane = 0,
-                dir = path,
-                primarySelected = emptySet(),
+                dir = tabs[target].path,
+                primarySelected = tabs[target].selected,
                 query = "",
                 searching = false,
                 backStacks = listOf(emptyList(), st.backStacks[1]),
