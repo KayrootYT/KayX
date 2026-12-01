@@ -205,25 +205,37 @@ object SafRepository {
         awaitTransfer(control)
         output.flush()
     }
+    /** Reject mutations unless Android has persisted a write grant for this tree/document. */
+    private fun hasWritePermissionFor(context: Context, uri: Uri): Boolean {
+        val root = runCatching {
+            if (DocumentsContract.isTreeUri(uri)) {
+                val authority = uri.authority ?: return false
+                DocumentsContract.buildTreeDocumentUri(authority, DocumentsContract.getTreeDocumentId(uri))
+            } else uri
+        }.getOrNull() ?: return false
+        return context.contentResolver.persistedUriPermissions.any { it.uri == root && it.isWritePermission }
+    }
     fun createFolder(context: Context, treeUri: Uri, parentRelativePath: String, name: String): Uri? {
-        if (!isSafeName(name)) return null
+        if (!isSafeName(name) || !hasWritePermissionFor(context, treeUri)) return null
         val parent = findByRelativePath(context, treeUri, parentRelativePath)?.takeIf { it.isDirectory } ?: return null
         if (parent.findFile(name) != null) return null
-        return parent.createDirectory(name)?.uri
+        return runCatching { parent.createDirectory(name)?.uri }.getOrNull()
     }
 
     fun createFile(context: Context, treeUri: Uri, parentRelativePath: String, name: String, mime: String = "application/octet-stream"): Uri? {
-        if (!isSafeName(name)) return null
+        if (!isSafeName(name) || !hasWritePermissionFor(context, treeUri)) return null
         val parent = findByRelativePath(context, treeUri, parentRelativePath)?.takeIf { it.isDirectory } ?: return null
         if (parent.findFile(name) != null) return null
-        return parent.createFile(mime, name)?.uri
+        return runCatching { parent.createFile(mime, name)?.uri }.getOrNull()
     }
 
     fun openInput(context: Context, documentUri: Uri): InputStream? =
         runCatching { context.contentResolver.openInputStream(documentUri) }.getOrNull()
 
-    fun openOutput(context: Context, documentUri: Uri, truncate: Boolean = true): OutputStream? =
-        runCatching { context.contentResolver.openOutputStream(documentUri, if (truncate) "wt" else "wa") }.getOrNull()
+    fun openOutput(context: Context, documentUri: Uri, truncate: Boolean = true): OutputStream? {
+        if (!hasWritePermissionFor(context, documentUri)) return null
+        return runCatching { context.contentResolver.openOutputStream(documentUri, if (truncate) "wt" else "wa") }.getOrNull()
+    }
 
     /** Stream-copy so providers/SD cards work without assuming a real filesystem path. */
     fun copyIntoTree(
@@ -235,7 +247,7 @@ object SafRepository {
         control: FileOps.TransferControl = FileOps.TransferControl(),
         onBytesCopied: (Long) -> Unit = {}
     ): Uri? {
-        if (!isSafeName(targetName)) return null
+        if (!isSafeName(targetName) || !hasWritePermissionFor(context, targetTreeUri)) return null
         val source = document(context, sourceUri) ?: return null
         val parent = findByRelativePath(context, targetTreeUri, targetParentRelativePath)
             ?.takeIf { it.isDirectory } ?: return null
@@ -282,6 +294,7 @@ object SafRepository {
         control: FileOps.TransferControl = FileOps.TransferControl(),
         onBytesCopied: (Long) -> Unit = {}
     ): Uri? {
+        if (!hasWritePermissionFor(context, targetTreeUri)) return null
         val source = document(context, sourceUri) ?: return null
         val name = targetName ?: source.name ?: return null
         if (!isSafeName(name)) return null
@@ -338,7 +351,7 @@ object SafRepository {
         control: FileOps.TransferControl = FileOps.TransferControl(),
         onBytesCopied: (Long) -> Unit = {}
     ): Uri? {
-        if (!sourceFile.exists() || !sourceFile.canRead() || !isSafeName(sourceFile.name)) return null
+        if (!hasWritePermissionFor(context, targetTreeUri) || !sourceFile.exists() || !sourceFile.canRead() || !isSafeName(sourceFile.name)) return null
         val parent = findByRelativePath(context, targetTreeUri, targetParentRelativePath)
             ?.takeIf { it.isDirectory } ?: return null
         val sourceRoot = runCatching { sourceFile.canonicalFile }.getOrNull() ?: return null
@@ -449,7 +462,7 @@ object SafRepository {
     }
 
     fun rename(context: Context, documentUri: Uri, newName: String): Uri? {
-        if (!isSafeName(newName)) return null
+        if (!isSafeName(newName) || !hasWritePermissionFor(context, documentUri)) return null
         val source = document(context, documentUri) ?: return null
         val parent = source.parentFile
         val existing = parent?.findFile(newName)
@@ -457,8 +470,10 @@ object SafRepository {
         return runCatching { DocumentsContract.renameDocument(context.contentResolver, documentUri, newName) }.getOrNull()
     }
 
-    fun delete(context: Context, uri: Uri): Boolean =
-        runCatching { document(context, uri)?.delete() == true }.getOrDefault(false)
+    fun delete(context: Context, uri: Uri): Boolean {
+        if (!hasWritePermissionFor(context, uri)) return false
+        return runCatching { document(context, uri)?.delete() == true }.getOrDefault(false)
+    }
 
     private fun isSafeName(name: String): Boolean =
         name.isNotBlank() && name != "." && name != ".." &&
