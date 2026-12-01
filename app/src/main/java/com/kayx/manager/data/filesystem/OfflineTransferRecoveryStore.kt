@@ -36,6 +36,9 @@ internal class OfflineTransferRecoveryStore(private val directory: File) {
         require(record.destination.isNotBlank() && record.destination.length <= MAX_FIELD_CHARS)
         require(record.sources.all { it.isNotBlank() && it.length <= MAX_FIELD_CHARS })
         require(record.state == State.RUNNING)
+        // Never overwrite an existing plan: even a stale marker must be explicitly
+        // acknowledged or replaced through replaceAfterExplicitRetry().
+        if (read() != null) return false
         return write(record)
     }
 
