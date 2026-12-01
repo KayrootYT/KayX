@@ -115,7 +115,10 @@ object SettingsStore {
     var browserActivePane by mutableStateOf(0)
         private set
 
-    fun init(context: Context) {
+    fun init(context: Context) = reload(context)
+
+    /** Refresh Compose-observable values after an external settings restore. */
+    fun reload(context: Context) {
         val p = context.applicationContext.getSharedPreferences("kayx_settings", Context.MODE_PRIVATE)
         prefs = p
         load(p)
