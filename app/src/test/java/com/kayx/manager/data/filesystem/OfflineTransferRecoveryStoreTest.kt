@@ -41,6 +41,24 @@ class OfflineTransferRecoveryStoreTest {
         assertEquals(record().sources, restored.sources)
     }
 
+    @Test fun explicitRetryAtomicallyReplacesOnlyAStaleRecoveryRecord() {
+        val directory = temporaryFolder.newFolder()
+        val store = OfflineTransferRecoveryStore(directory)
+        assertTrue(store.begin(record()))
+        assertTrue(store.markNeedsReview())
+
+        val retry = record().copy(
+            sources = listOf("local:/storage/emulated/0/Download/retry.txt"),
+            startedAtMillis = 987654321L
+        )
+        assertTrue(store.replaceAfterExplicitRetry(retry))
+        assertEquals(OfflineTransferRecoveryStore.State.RUNNING, store.load()!!.state)
+        assertEquals(retry.sources, store.load()!!.sources)
+
+        assertTrue(!store.replaceAfterExplicitRetry(record()))
+        assertEquals(retry.sources, store.load()!!.sources)
+    }
+
     @Test fun retainsNeedsReviewUntilExplicitlyCleared() {
         val directory = temporaryFolder.newFolder()
         val store = OfflineTransferRecoveryStore(directory)
