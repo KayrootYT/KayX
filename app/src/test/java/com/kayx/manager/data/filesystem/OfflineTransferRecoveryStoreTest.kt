@@ -47,9 +47,12 @@ class OfflineTransferRecoveryStoreTest {
         assertTrue(store.begin(record()))
         assertTrue(store.markNeedsReview())
 
+        val retrySources = listOf("local:/storage/emulated/0/Download/retry.txt")
         val retry = record().copy(
-            sources = listOf("local:/storage/emulated/0/Download/retry.txt"),
-            startedAtMillis = 987654321L
+            sources = retrySources,
+            startedAtMillis = 987654321L,
+            processedItems = 0,
+            totalItems = retrySources.size
         )
         assertTrue(store.replaceAfterExplicitRetry(retry))
         assertEquals(OfflineTransferRecoveryStore.State.RUNNING, store.load()!!.state)
