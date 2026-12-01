@@ -39,6 +39,19 @@ internal class OfflineTransferRecoveryStore(private val directory: File) {
         return write(record)
     }
 
+    /** Replace a stale recovery marker only after the user explicitly chooses Retry.
+     * A RUNNING marker is never replaceable, preventing a second transfer from racing an active one.
+     */
+    @Synchronized fun replaceAfterExplicitRetry(record: Record): Boolean {
+        require(record.sources.isNotEmpty() && record.sources.size <= MAX_SOURCES)
+        require(record.destination.isNotBlank() && record.destination.length <= MAX_FIELD_CHARS)
+        require(record.sources.all { it.isNotBlank() && it.length <= MAX_FIELD_CHARS })
+        require(record.state == State.RUNNING)
+        val previous = read() ?: return false
+        if (previous.state == State.RUNNING) return false
+        return write(record)
+    }
+
     @Synchronized fun updateProgress(processedItems: Int): Boolean {
         val current = read() ?: return false
         return write(current.copy(processedItems = maxOf(current.processedItems, processedItems.coerceIn(0, current.totalItems))))
