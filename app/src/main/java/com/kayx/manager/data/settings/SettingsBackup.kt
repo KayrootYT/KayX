@@ -55,7 +55,6 @@ object SettingsBackup {
             }
         }
         check(editor.commit()) { "Could not save restored settings" }
-        SettingsStore.reload(context)
         return values.size
     }
 
