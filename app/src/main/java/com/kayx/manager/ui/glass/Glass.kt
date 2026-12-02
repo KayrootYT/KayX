@@ -133,10 +133,10 @@ fun GlassCard(
             )
             p.amoled -> SolidColor(p.groupFill)
             p.dark -> Brush.verticalGradient(
-                listOf(Color(0xFF202630).copy(alpha = .94f), Color(0xFF151A22).copy(alpha = .96f))
+                listOf(p.surface.copy(alpha = .97f), p.groupFill.copy(alpha = .99f))
             )
             else -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = .98f), Color(0xFFF9FAFC).copy(alpha = .96f))
+                listOf(p.surface.copy(alpha = .99f), p.groupFill.copy(alpha = .97f))
             )
         }
     }
