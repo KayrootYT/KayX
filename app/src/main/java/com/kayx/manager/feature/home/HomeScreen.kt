@@ -126,23 +126,23 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // Crystal Glass identity panel: compact, static artwork with no idle animation.
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("KayX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Your files, beautifully organised", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                    Text("CRYSTAL GLASS WORKSPACE", style = MaterialTheme.typography.labelSmall, color = Accent)
+        // Premium file-manager identity header inspired by the supplied dashboard references.
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("File Manager", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Everything in its place", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            }
+            GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = { showQrScanner = true }) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 27.dp, contentDescription = "Scan")
                 }
-                com.kayx.manager.ui.Icon3D(
-                    Icons.Default.AutoAwesome,
-                    Accent,
-                    size = 62.dp,
-                    contentDescription = "KayX"
-                )
+            }
+            Spacer(Modifier.width(9.dp))
+            GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = onSettings) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 27.dp, contentDescription = "Settings")
+                }
             }
         }
         // Reference-matched search toolbar with quick scan and settings actions.
@@ -155,7 +155,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Search anything...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
+                    Text("Search files and folders...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -226,7 +226,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         )
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                cats.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth()) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(4 - row.size) { Spacer(Modifier.weight(1f)) } } }
+                cats.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } }
             }
         }
 
