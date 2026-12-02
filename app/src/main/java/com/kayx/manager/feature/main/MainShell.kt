@@ -178,7 +178,7 @@ private fun SectionTitle(text: String) =
 private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 44.dp, contentDescription = title)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Medium)
