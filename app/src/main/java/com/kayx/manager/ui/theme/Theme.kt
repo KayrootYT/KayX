@@ -116,6 +116,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
         )
     }
 
+}
 
 val LocalPalette = staticCompositionLocalOf { buildPalette(ThemeMode.DARK, true, AccentChoice.BLUE, KayXDesignTheme.LIQUID_GLASS) }
 
