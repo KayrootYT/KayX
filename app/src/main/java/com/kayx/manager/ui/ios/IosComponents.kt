@@ -95,9 +95,12 @@ fun IosRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp)).background(iconBg), Alignment.Center) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
+            com.kayx.manager.ui.Icon3D(
+                icon,
+                iconBg,
+                size = 34.dp,
+                contentDescription = title
+            )
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
