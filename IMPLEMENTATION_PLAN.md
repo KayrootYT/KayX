@@ -168,3 +168,14 @@ This is a first implementation slice, not completion of the full-app redesign. E
 - [x] Apply unified rounded premium surface styling to file Properties, Batch Rename, and conflict dialogs without changing their actions.
 - [x] Apply matching rounded surface styling to Storage delete confirmation and copy/move destination dialogs.
 - [ ] Add device-level screenshot and startup validation for dialog layouts, font scaling, and dark/AMOLED contrast.
+
+
+## Tools and Storage dashboard phase (2026-12-02)
+
+- [x] Add spring-driven press feedback to the Home storage destination rows while keeping their existing navigation callbacks intact.
+- [x] Animate storage usage bars from their measured values instead of snapping to the final percentage; the read-only system partition remains excluded from usage-bar presentation.
+- [ ] Continue the dedicated Tools launcher/card redesign and extend the same interaction treatment to every tool entry point.
+- [ ] Verify storage values, animation smoothness, touch targets, reduced-motion behavior, and navigation on a physical Android device.
+- [ ] Run Build and Test plus Security Scan on this phase before merge.
+
+This phase is presentation-only: storage paths, StatFs measurements, and destination callbacks are unchanged.
