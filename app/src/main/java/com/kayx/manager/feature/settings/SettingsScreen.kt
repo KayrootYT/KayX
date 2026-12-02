@@ -120,7 +120,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             // ---------------- Appearance ----------------
             IosSection("Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.") {
                 val modes = ThemeMode.values()
-                IosSegmentedRow("Theme", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
+                IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
+                IosDivider()
+                KayXThemeStudio()
                 IosDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Accent colour", fontSize = 17.sp, color = p.fg)
