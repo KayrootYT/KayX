@@ -3,6 +3,8 @@ package com.kayx.manager.ui.ios
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,11 +16,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,15 +79,28 @@ fun IosRow(
     trailing: @Composable (() -> Unit)? = null
 ) {
     val p = LocalPalette.current
-    val base = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) .988f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-settings-row-press"
+    )
+    val base = if (onClick != null) modifier
+        .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    else modifier
     Row(
         base.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp)).background(iconBg), Alignment.Center) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            }
+            com.kayx.manager.ui.Icon3D(
+                icon,
+                iconBg,
+                size = 34.dp,
+                contentDescription = title
+            )
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -123,10 +144,17 @@ fun IosSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(p.segTrack).padding(2.dp)) {
         options.forEachIndexed { i, label ->
             val sel = i == selected
+            val segmentScale by animateFloatAsState(
+                targetValue = if (sel) 1f else .975f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                label = "kayx-segment-$i"
+            )
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(7.dp))
+                Modifier.weight(1f).graphicsLayer { scaleX = segmentScale; scaleY = segmentScale }
+                    .clip(RoundedCornerShape(7.dp))
                     .background(if (sel) p.segThumb else Color.Transparent)
-                    .clickable { onSelect(i) }.padding(vertical = 7.dp),
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) }
+                    .padding(vertical = 7.dp),
                 Alignment.Center
             ) {
                 Text(label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = p.fg, maxLines = 1)
