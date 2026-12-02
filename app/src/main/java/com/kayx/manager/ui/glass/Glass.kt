@@ -207,25 +207,36 @@ fun GlassCard(
                 end = Offset(size.width * .84f, size.height - 1.dp.toPx()),
                 strokeWidth = 1.dp.toPx()
             )
-            // A restrained animated water ring appears only during touch; no idle animation.
+            // Soft crystal bloom and touch-only water ring; static when idle.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(p.accent.copy(alpha = if (p.dark) .12f else .055f), Color.Transparent),
+                    center = Offset(size.width * .12f, size.height * .04f),
+                    radius = maxOf(size.width, size.height) * .92f
+                ),
+                radius = maxOf(size.width, size.height) * .92f,
+                center = Offset(size.width * .12f, size.height * .04f)
+            )
             if (water > 0.015f) {
-                val maxRadius = maxOf(size.width, size.height) * .76f
+                val maxRadius = maxOf(size.width, size.height) * .78f
                 drawCircle(
-                    color = p.accent.copy(alpha = (1f - water) * .20f + if (pressed) .055f else 0f),
-                    radius = maxRadius * (.24f + water * .72f),
-                    center = Offset(size.width * .5f, size.height * .42f),
-                    style = Stroke(width = (1.1f - water * .45f).dp.toPx())
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = if (pressed) .12f else .035f), Color.Transparent),
-                        center = Offset(size.width * .32f, size.height * .22f),
-                        radius = maxOf(size.width, size.height) * .85f
-                    ),
-                    radius = maxRadius * .95f,
-                    center = Offset(size.width * .5f, size.height * .5f)
+                    color = p.accent.copy(alpha = (1f - water) * .22f + if (pressed) .08f else 0f),
+                    radius = maxRadius * (.20f + water * .76f),
+                    center = Offset(size.width * .5f, size.height * .44f),
+                    style = Stroke(width = (1.25f - water * .45f).dp.toPx())
                 )
             }
+            // Inner top bevel and lower refraction line.
+            drawRoundRect(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (p.dark) .12f else .34f), Color.Transparent),
+                    0f, size.height * .34f
+                ),
+                topLeft = Offset(size.width * .025f, size.height * .025f),
+                size = androidx.compose.ui.geometry.Size(size.width * .95f, size.height * .94f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
+                style = Stroke(width = .7.dp.toPx())
+            )
             if (customTint) {
                 drawLine(
                     color = tint.copy(alpha = .22f),
