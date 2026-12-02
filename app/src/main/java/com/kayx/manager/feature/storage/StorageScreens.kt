@@ -13,6 +13,9 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import java.util.TimeZone
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -207,11 +211,16 @@ fun FileListScreen(
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(list, key = { it.path }) { f ->
                     val on = f.path in selected
-                    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), tint = if (on) Accent else Fg,
+                    val rowScale by animateFloatAsState(
+                        targetValue = if (on) .992f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "kayx-storage-selection-scale"
+                    )
+                    GlassCard(Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }, shape = RoundedCornerShape(18.dp), tint = if (on) Accent else Fg,
                         onClick = { if (selected.isNotEmpty()) selected = if (on) selected - f.path else selected + f.path else openScanFile(ctx, f, onOpenTool) },
                         onLongClick = { selected = if (on) selected - f.path else selected + f.path }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (on) Icon(Icons.Default.CheckCircle, null, tint = Accent, modifier = Modifier.size(44.dp).padding(10.dp)) else com.kayx.manager.ui.FileThumb(f.path)
+                            if (on) com.kayx.manager.ui.Icon3D(Icons.Default.CheckCircle, Accent, size = 44.dp, flip = true, contentDescription = "Selected") else com.kayx.manager.ui.FileThumb(f.path)
                             Spacer(Modifier.width(11.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
