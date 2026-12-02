@@ -136,9 +136,9 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         Modifier.weight(1f).fillMaxHeight()
                             .graphicsLayer { scaleX = navScale; scaleY = navScale }
                             .then(if (selected) Modifier.background(
-                                Brush.verticalGradient(listOf(Color.White.copy(alpha = if (darkTheme) .26f else .76f), Accent.copy(alpha = .17f))),
+                                Brush.verticalGradient(listOf(Color(0xFFB98AFF).copy(alpha = if (darkTheme) .30f else .72f), Color(0xFF6F35D8).copy(alpha = .20f))),
                                 RoundedCornerShape(22.dp)
-                            ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.72f), Accent.copy(.30f), Color.White.copy(.16f))), RoundedCornerShape(22.dp)) else Modifier)
+                            ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.78f), Color(0xFFB98AFF).copy(.48f), Color(0xFF6F35D8).copy(.30f))), RoundedCornerShape(22.dp)) else Modifier)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { tab = i }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
