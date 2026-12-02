@@ -369,29 +369,12 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                Modifier.size(45.dp)
-                    .graphicsLayer {
-                        shadowElevation = if (pressed) 1.dp.toPx() else 3.dp.toPx()
-                        shape = RoundedCornerShape(15.dp)
-                        clip = true
-                    }
-                    .background(
-                        Brush.linearGradient(
-                            listOf(t.color.copy(alpha = .34f), t.color.copy(alpha = .13f), Color.White.copy(alpha = .07f))
-                        ),
-                        RoundedCornerShape(15.dp)
-                    )
-                    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(.48f), t.color.copy(.18f))), RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    t.icon,
-                    contentDescription = t.name,
-                    tint = t.color,
-                    modifier = Modifier.size(25.dp)
-                )
-            }
+            com.kayx.manager.ui.Icon3D(
+                t.icon,
+                t.color,
+                size = 45.dp,
+                contentDescription = t.name
+            )
             Text(
                 t.name,
                 style = MaterialTheme.typography.labelMedium,
