@@ -99,7 +99,7 @@ internal fun PropertiesDialog(f: FileItem, onClose: () -> Unit, onChanged: () ->
     LaunchedEffect(f.path) {
         if (!safBacked) info = FileOps.sizeAndCountCancellable(file)
     }
-    AlertDialog(onClose, title = { Text("Properties") }, text = {
+    AlertDialog(onClose, shape = RoundedCornerShape(26.dp), containerColor = MaterialTheme.colorScheme.surface, title = { Text("Properties") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(f.name, style = MaterialTheme.typography.titleSmall)
             Text("Path: " + if (safBacked) "SAF storage · " + (StorageLocation.fromStableKey(f.path) as StorageLocation.Saf).relativePath else f.path, style = MaterialTheme.typography.bodySmall)
@@ -140,7 +140,7 @@ internal fun BatchRenameDialog(count: Int, onDismiss: () -> Unit, onOk: (String,
     var rep by remember { mutableStateOf("") }
     var regex by remember { mutableStateOf(false) }
     var start by remember { mutableStateOf("1") }
-    AlertDialog(onDismiss, title = { Text("Batch rename ($count)") }, text = {
+    AlertDialog(onDismiss, shape = RoundedCornerShape(26.dp), containerColor = MaterialTheme.colorScheme.surface, title = { Text("Batch rename ($count)") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(find, { find = it }, singleLine = true, label = { Text("Find (empty = use template)") })
             OutlinedTextField(rep, { rep = it }, singleLine = true, label = { Text("Replace / template") })
@@ -157,7 +157,7 @@ internal fun BatchRenameDialog(count: Int, onDismiss: () -> Unit, onOk: (String,
 
 @Composable
 internal fun ConflictDialog(names: List<String>, onPick: (Conflict) -> Unit, onCancel: () -> Unit) {
-    AlertDialog(onCancel, title = { Text("${names.size} item(s) already exist") }, text = {
+    AlertDialog(onCancel, shape = RoundedCornerShape(26.dp), containerColor = MaterialTheme.colorScheme.surface, title = { Text("${names.size} item(s) already exist") }, text = {
         Column {
             Text(names.take(5).joinToString("\n") + if (names.size > 5) "\n…" else "", style = MaterialTheme.typography.bodySmall)
             TextButton({ onPick(Conflict.REPLACE) }, Modifier.fillMaxWidth()) { Text("Replace", color = Color(0xFFFF6B6B)) }
