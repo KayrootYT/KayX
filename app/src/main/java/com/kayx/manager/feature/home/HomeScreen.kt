@@ -125,6 +125,25 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
+        // Crystal Glass identity panel: compact, static artwork with no idle animation.
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("KayX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your files, beautifully organised", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("CRYSTAL GLASS WORKSPACE", style = MaterialTheme.typography.labelSmall, color = Accent)
+                }
+                com.kayx.manager.ui.Icon3D(
+                    Icons.Default.AutoAwesome,
+                    Accent,
+                    size = 62.dp,
+                    contentDescription = "KayX"
+                )
+            }
+        }
         // Reference-matched search toolbar with quick scan and settings actions.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassCard(
