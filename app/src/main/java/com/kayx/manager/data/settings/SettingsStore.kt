@@ -41,7 +41,7 @@ object SettingsStore {
     // Appearance
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
-    var accent by mutableStateOf(AccentChoice.BLUE)
+    var accent by mutableStateOf(AccentChoice.PURPLE)
         private set
     var designTheme by mutableStateOf(KayXDesignTheme.LIQUID_GLASS)
         private set
@@ -137,7 +137,7 @@ object SettingsStore {
 
     private fun load(p: SharedPreferences) {
         themeMode = p.getString("theme_mode", null)?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM
-        accent = p.getString("accent", null)?.let { runCatching { AccentChoice.valueOf(it) }.getOrNull() } ?: AccentChoice.BLUE
+        accent = p.getString("accent", null)?.let { runCatching { AccentChoice.valueOf(it) }.getOrNull() } ?: AccentChoice.PURPLE
         designTheme = p.getString("design_theme", null)?.let { runCatching { KayXDesignTheme.valueOf(it) }.getOrNull() } ?: KayXDesignTheme.LIQUID_GLASS
         bgStyle = p.getString("bg_style", null)?.let { runCatching { BgStyle.valueOf(it) }.getOrNull() }
             ?: if (p.getBoolean("glow", true)) BgStyle.GLOW else BgStyle.OFF
