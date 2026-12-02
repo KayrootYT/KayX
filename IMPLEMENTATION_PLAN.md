@@ -156,3 +156,7 @@ This update repairs the specific build-log compiler error, improves file-type ic
 - [ ] Run the full CI pipeline (testDebugUnitTest, assembleDebugAndroidTest, assembleDebug, assembleRelease) and inspect the resulting APK before merging.
 
 This is a first implementation slice, not completion of the full-app redesign. Existing storage, file, bookmark, quick-access, QR, tool, and navigation callbacks remain connected. No backend or file-operation behavior was intentionally changed.
+
+- [x] Extend selection feedback to file-browser rows with spring scaling, accent rim, and the existing haptic long-press behavior.
+- [x] Extend selection feedback to storage category file lists with spring scaling and the shared animated 3D selected icon.
+- [x] Add a restrained spring lift to the active Theme Studio card; theme selection and persistence callbacks remain unchanged.
