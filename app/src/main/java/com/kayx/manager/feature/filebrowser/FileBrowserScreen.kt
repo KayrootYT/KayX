@@ -891,40 +891,27 @@ private fun FileRow(f: FileItem, selected: Boolean, query: String, onClick: () -
                     modifier = Modifier.size(44.dp)
                 )
             } else if (selected || folder) {
-            Icon(
-                when {
-                    selected -> Icons.Default.CheckCircle
-                    folder -> Icons.Default.Folder
+                Icon(
+                    if (selected) Icons.Default.CheckCircle else Icons.Default.Folder,
+                    contentDescription = if (selected) "Selected" else "Folder",
+                    tint = iconTint,
+                    modifier = Modifier.size(23.dp)
+                )
+            } else if (extension in IMAGE_EXTENSIONS || extension in VIDEO_EXTENSIONS) {
+                com.kayx.manager.ui.FileThumb(f.path)
+            } else if (com.kayx.manager.data.settings.SettingsStore.icons3d) {
+                val fileIcon = when {
                     extension == "apk" -> Icons.Default.Android
                     extension in ARCHIVE_EXTENSIONS -> Icons.Default.Archive
-                    extension in IMAGE_EXTENSIONS -> Icons.Default.Image
                     extension in AUDIO_EXTENSIONS -> Icons.Default.AudioFile
-                    extension in VIDEO_EXTENSIONS -> Icons.Default.VideoFile
                     extension == "pdf" -> Icons.Default.PictureAsPdf
                     extension in CODE_EXTENSIONS -> Icons.Default.Code
                     extension in TEXT_EXTENSIONS -> Icons.AutoMirrored.Filled.TextSnippet
                     extension in FONT_EXTENSIONS -> Icons.Default.FontDownload
                     extension in OFFICE_EXTENSIONS -> Icons.Default.TableChart
                     else -> Icons.AutoMirrored.Filled.InsertDriveFile
-                },
-                contentDescription = when {
-                    selected -> "Selected"
-                    folder -> "Folder"
-                    extension == "apk" -> "APK application file"
-                    extension in ARCHIVE_EXTENSIONS -> "Archive file"
-                    extension in IMAGE_EXTENSIONS -> "Image file"
-                    extension in AUDIO_EXTENSIONS -> "Audio file"
-                    extension in VIDEO_EXTENSIONS -> "Video file"
-                    extension == "pdf" -> "PDF document"
-                    extension in CODE_EXTENSIONS -> "Code file"
-                    extension in TEXT_EXTENSIONS -> "Text file"
-                    extension in FONT_EXTENSIONS -> "Font file"
-                    extension in OFFICE_EXTENSIONS -> "Office document"
-                    else -> "File"
-                },
-                tint = iconTint,
-                modifier = Modifier.size(23.dp)
-            )
+                }
+                com.kayx.manager.ui.Icon3D(fileIcon, iconTint, size = 38.dp, contentDescription = "File")
             } else com.kayx.manager.ui.FileThumb(f.path)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

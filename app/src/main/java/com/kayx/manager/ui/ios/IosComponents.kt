@@ -48,12 +48,20 @@ fun IosSection(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(12.dp)
     Column(modifier.fillMaxWidth()) {
-        if (header != null) Text(header.uppercase(), Modifier.padding(start = 32.dp, bottom = 7.dp), fontSize = 13.sp, color = p.muted)
+        if (header != null) {
+            Text(
+                header.uppercase(),
+                Modifier.padding(start = 28.dp, bottom = 8.dp),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = p.accent,
+                letterSpacing = 1.15.sp
+            )
+        }
         GlassCard(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(18.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(Modifier.fillMaxWidth(), content = content)
         }

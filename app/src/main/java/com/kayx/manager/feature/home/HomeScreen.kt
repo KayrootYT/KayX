@@ -126,40 +126,23 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // KayX Crystal dashboard header and live device snapshot.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(46.dp).background(
-                    Brush.linearGradient(listOf(Color(0xFFB56CFF), Color(0xFF5420C8), Color(0xFF211044))),
-                    RoundedCornerShape(15.dp)
-                ).border(1.dp, Color.White.copy(.42f), RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center
-            ) { Text("K", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("KayX", fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
-                Text("Powerful  •  Smart  •  Secure", color = TextMuted, style = MaterialTheme.typography.labelSmall)
-            }
-            IconButton(onClick = onSettings) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Color(0xFFB58BFF), size = 29.dp, contentDescription = "Settings")
-            }
-        }
-        GlassCard(
-            Modifier.fillMaxWidth().heightIn(min = 142.dp),
-            shape = RoundedCornerShape(27.dp),
-            tint = Color(0xFF8B4DFF)
-        ) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp)) {
-                Box(Modifier.align(Alignment.CenterEnd).size(112.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFF9D55FF).copy(.42f), Color(0xFF5520A5).copy(.08f), Color.Transparent)),
-                    CircleShape
-                ))
-                Column(Modifier.align(Alignment.CenterStart), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Welcome to KayX", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Your files. Your control.", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
-                    Text("Explore your device with confidence", color = Fg.copy(.72f), style = MaterialTheme.typography.labelSmall)
+        // Crystal Glass identity panel: compact, static artwork with no idle animation.
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("KayX", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your files, beautifully organised", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("CRYSTAL GLASS WORKSPACE", style = MaterialTheme.typography.labelSmall, color = Accent)
                 }
-                Text("K", Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), color = Color(0xFFB98AFF), fontSize = 76.sp, fontWeight = FontWeight.Black)
+                com.kayx.manager.ui.Icon3D(
+                    Icons.Default.AutoAwesome,
+                    Accent,
+                    size = 62.dp,
+                    contentDescription = "KayX"
+                )
             }
         }
         // Reference-matched search toolbar with quick scan and settings actions.
