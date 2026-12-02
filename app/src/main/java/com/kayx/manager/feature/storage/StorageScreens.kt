@@ -238,7 +238,7 @@ fun FileListScreen(
 
     if (confirmDelete) {
         val chosen = list.orEmpty().filter { it.path in selected }
-        AlertDialog({ confirmDelete = false }, title = { Text("Delete ${chosen.size} file(s)?") },
+        AlertDialog({ confirmDelete = false }, shape = RoundedCornerShape(26.dp), containerColor = MaterialTheme.colorScheme.surface, title = { Text("Delete ${chosen.size} file(s)?") },
             text = { Text(formatBytes(chosen.sumOf { it.size }) + if (permanent || !SettingsStore.useRecycleBin) " will be permanently deleted." else " will be moved to the recycle bin.") },
             confirmButton = { TextButton({
                 confirmDelete = false
@@ -254,7 +254,7 @@ fun FileListScreen(
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
     }
     transferMove?.let { move ->
-        AlertDialog(onDismissRequest = { transferMove = null }, title = { Text(if (move) "Move selected files" else "Copy selected files") },
+        AlertDialog(onDismissRequest = { transferMove = null }, shape = RoundedCornerShape(26.dp), containerColor = MaterialTheme.colorScheme.surface, title = { Text(if (move) "Move selected files" else "Copy selected files") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${selected.size} item(s) · destination folder")
                 OutlinedTextField(value = destination, onValueChange = { destination = it }, singleLine = true, label = { Text("Folder path") }, modifier = Modifier.fillMaxWidth())
