@@ -52,6 +52,7 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -319,6 +320,17 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "home-tile-press"
     )
+    val tiltX by animateFloatAsState(
+        targetValue = if (pressed) 3.5f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-tile-tilt-x"
+    )
+    val tiltY by animateFloatAsState(
+        targetValue = if (pressed) -3.5f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-tile-tilt-y"
+    )
+    val density = LocalDensity.current.density
     GlassCard(
         modifier.padding(horizontal = 2.dp),
         shape = RoundedCornerShape(16.dp),
@@ -326,7 +338,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     ) {
         Column(
             Modifier.fillMaxWidth()
-                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale; rotationX = tiltX; rotationY = tiltY; cameraDistance = 24f * density }
                 .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
                 .padding(horizontal = 2.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
