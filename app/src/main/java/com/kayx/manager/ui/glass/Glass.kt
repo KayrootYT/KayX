@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.data.settings.BgStyle
@@ -122,9 +123,19 @@ fun GlassCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) .982f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "kayx-surface-press"
+        targetValue = if (pressed) .965f else 1f,
+        animationSpec = spring(dampingRatio = .62f, stiffness = Spring.StiffnessMedium),
+        label = "kayx-crystal-press-scale"
+    )
+    val depth by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 360),
+        label = "kayx-crystal-depth"
+    )
+    val water by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 420 else 520),
+        label = "kayx-crystal-water"
     )
 
     val customTint = tint != Color.Unspecified && tint != p.fg
@@ -160,7 +171,13 @@ fun GlassCard(
     }
 
     val base = modifier
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationX = depth * 1.15f
+            rotationY = -depth * .75f
+            cameraDistance = 18f * density
+        }
         .shadow(
             elevation = if (pressed) 2.dp else if (p.dark) 5.dp else 3.dp,
             shape = shape,
@@ -171,12 +188,44 @@ fun GlassCard(
         .clip(shape)
         .background(fill, shape)
         .drawBehind {
+            val topHighlight = if (p.dark) .30f else .88f
+            val bevel = if (p.dark) .16f else .48f
+            // Upper glass reflection and lower bevel make the surface read as a thick crystal.
             drawLine(
-                color = Color.White.copy(alpha = if (p.dark) .20f else .72f),
-                start = Offset(size.width * .08f, 1f),
-                end = Offset(size.width * .92f, 1f),
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = topHighlight), Color.White.copy(alpha = .24f), Color.Transparent)
+                ),
+                start = Offset(size.width * .09f, 1.dp.toPx()),
+                end = Offset(size.width * .91f, 1.dp.toPx()),
+                strokeWidth = 1.35.dp.toPx()
+            )
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, p.accent.copy(alpha = bevel), Color.White.copy(alpha = .10f), Color.Transparent)
+                ),
+                start = Offset(size.width * .16f, size.height - 1.dp.toPx()),
+                end = Offset(size.width * .84f, size.height - 1.dp.toPx()),
                 strokeWidth = 1.dp.toPx()
             )
+            // A restrained animated water ring appears only during touch; no idle animation.
+            if (water > 0.015f) {
+                val maxRadius = maxOf(size.width, size.height) * .76f
+                drawCircle(
+                    color = p.accent.copy(alpha = (1f - water) * .20f + if (pressed) .055f else 0f),
+                    radius = maxRadius * (.24f + water * .72f),
+                    center = Offset(size.width * .5f, size.height * .42f),
+                    style = Stroke(width = (1.1f - water * .45f).dp.toPx())
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = if (pressed) .12f else .035f), Color.Transparent),
+                        center = Offset(size.width * .32f, size.height * .22f),
+                        radius = maxOf(size.width, size.height) * .85f
+                    ),
+                    radius = maxRadius * .95f,
+                    center = Offset(size.width * .5f, size.height * .5f)
+                )
+            }
             if (customTint) {
                 drawLine(
                     color = tint.copy(alpha = .22f),
