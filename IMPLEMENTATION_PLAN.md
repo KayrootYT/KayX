@@ -160,3 +160,7 @@ This is a first implementation slice, not completion of the full-app redesign. E
 - [x] Extend selection feedback to file-browser rows with spring scaling, accent rim, and the existing haptic long-press behavior.
 - [x] Extend selection feedback to storage category file lists with spring scaling and the shared animated 3D selected icon.
 - [x] Add a restrained spring lift to the active Theme Studio card; theme selection and persistence callbacks remain unchanged.
+
+- [x] Extend spring-driven press feedback to shared Settings rows and animate active segmented-control selections.
+- [x] Replace flat Settings glyphs with the shared premium 3D icon tiles for a consistent app-wide icon language.
+- [ ] Verify Settings interactions, dialogs, accessibility, reduced-motion behavior, and performance on physical Android hardware.
