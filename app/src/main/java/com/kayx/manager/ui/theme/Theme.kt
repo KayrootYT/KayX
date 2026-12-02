@@ -42,7 +42,7 @@ data class KayXPalette(
 )
 
 internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentChoice, designTheme: KayXDesignTheme = KayXDesignTheme.LIQUID_GLASS): KayXPalette {
-    val resolved = if (mode == ThemeMode.SYSTEM) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
+    val resolved = if (designTheme == KayXDesignTheme.AMOLED_PRO) ThemeMode.AMOLED else if (mode == ThemeMode.SYSTEM) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
     val base = when (resolved) {
         ThemeMode.LIGHT -> KayXPalette(
             dark = false, amoled = false,
@@ -75,7 +75,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             surface = if (base.amoled) Color(0xFF080C13) else if (base.dark) Color(0xE51A2638) else Color(0xFFFFFFFF),
             dialog = if (base.dark) Color(0xFF202D41) else Color(0xFFF8FAFE),
             groupFill = if (base.dark) Color(0xFF172337) else Color.White,
-            accent = if (base.dark) Color(0xFF83B3FF) else Color(0xFF2868D8),
+            accent = base.accent,
             accent2 = Color(0xFF70E3C0)
         )
         KayXDesignTheme.NOTHING_MATRIX -> base.copy(
@@ -83,7 +83,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             surface = if (base.dark) Color(0xFF171D1A) else Color(0xFFFDFEFD),
             dialog = if (base.dark) Color(0xFF222B25) else Color(0xFFE9F0EB),
             groupFill = if (base.dark) Color(0xFF111713) else Color.White,
-            accent = if (base.dark) Color(0xFF76E6A8) else Color(0xFF168A50),
+            accent = base.accent,
             accent2 = Color(0xFFB5E7C7)
         )
         KayXDesignTheme.TITANIUM_LUXURY -> base.copy(
@@ -91,7 +91,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             surface = if (base.dark) Color(0xFF202329) else Color(0xFFFFFEFC),
             dialog = if (base.dark) Color(0xFF2A2D33) else Color(0xFFEDEAE4),
             groupFill = if (base.dark) Color(0xFF191C21) else Color.White,
-            accent = if (base.dark) Color(0xFFD6BD8B) else Color(0xFF8D7040),
+            accent = base.accent,
             accent2 = Color(0xFFB9A27A)
         )
         KayXDesignTheme.AURORA_GLASS -> base.copy(
@@ -99,7 +99,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             surface = if (base.dark) Color(0xFF211F39) else Color(0xFFFEFDFF),
             dialog = if (base.dark) Color(0xFF302C4D) else Color(0xFFEDEBFA),
             groupFill = if (base.dark) Color(0xFF19182E) else Color.White,
-            accent = if (base.dark) Color(0xFFB6A0FF) else Color(0xFF6951C8),
+            accent = base.accent,
             accent2 = Color(0xFF72D9D0)
         )
         KayXDesignTheme.CRYSTAL_LIGHT -> base.copy(
@@ -107,12 +107,12 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             surface = if (base.dark) Color(0xFF202E43) else Color(0xFFFFFFFF),
             dialog = if (base.dark) Color(0xFF2A3A52) else Color(0xFFE8F0FC),
             groupFill = if (base.dark) Color(0xFF18263A) else Color(0xFFFBFDFF),
-            accent = if (base.dark) Color(0xFF9CC7FF) else Color(0xFF3978CE),
+            accent = base.accent,
             accent2 = Color(0xFF7DB9E8)
         )
         KayXDesignTheme.AMOLED_PRO -> base.copy(
             bg = Color.Black, surface = Color(0xFF08090C), dialog = Color(0xFF11141A),
-            groupFill = Color(0xFF050608), accent = Color(0xFF78B5FF), accent2 = Color(0xFF8BE8D0)
+            groupFill = Color(0xFF050608), accent = base.accent, accent2 = Color(0xFF8BE8D0)
         )
     }
 
@@ -129,7 +129,7 @@ val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalPalette.curren
 val Fg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.fg
 
 @Composable
-fun isKayXDark(): Boolean = when (SettingsStore.themeMode) {
+fun isKayXDark(): Boolean = if (SettingsStore.designTheme == KayXDesignTheme.AMOLED_PRO) true else when (SettingsStore.themeMode) {
     ThemeMode.DARK, ThemeMode.AMOLED -> true
     ThemeMode.LIGHT -> false
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
