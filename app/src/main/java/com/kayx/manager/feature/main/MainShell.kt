@@ -121,8 +121,8 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
             }
         }
         if (!searchOpen) GlassCard(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 7.dp).height(66.dp),
-            shape = RoundedCornerShape(28.dp)
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).height(68.dp),
+            shape = RoundedCornerShape(30.dp)
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 MainTab.values().forEachIndexed { i, t ->
@@ -136,9 +136,9 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         Modifier.weight(1f).fillMaxHeight()
                             .graphicsLayer { scaleX = navScale; scaleY = navScale }
                             .then(if (selected) Modifier.background(
-                                Brush.verticalGradient(listOf(Color(0xFFB98AFF).copy(alpha = if (darkTheme) .30f else .72f), Color(0xFF6F35D8).copy(alpha = .20f))),
+                                Brush.verticalGradient(listOf(Accent.copy(alpha = if (darkTheme) .25f else .15f), Color.White.copy(alpha = if (darkTheme) .07f else .66f))),
                                 RoundedCornerShape(22.dp)
-                            ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.78f), Color(0xFFB98AFF).copy(.48f), Color(0xFF6F35D8).copy(.30f))), RoundedCornerShape(22.dp)) else Modifier)
+                            ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(if (darkTheme) .30f else .92f), Accent.copy(.24f), Color.White.copy(.18f))), RoundedCornerShape(22.dp)) else Modifier)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { tab = i }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
