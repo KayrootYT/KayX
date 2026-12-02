@@ -179,3 +179,14 @@ This is a first implementation slice, not completion of the full-app redesign. E
 - [ ] Run Build and Test plus Security Scan on this phase before merge.
 
 This phase is presentation-only: storage paths, StatFs measurements, and destination callbacks are unchanged.
+
+## Complete Liquid Glass UI pass (2026-12-02)
+
+- [x] Replace the Tools list-only launcher with grouped premium glass tiles for Apps/APK, System, Network and Media while preserving the existing Tool navigation targets.
+- [x] Upgrade shared ToolRow surfaces used by Storage and other dashboard entries with consistent icon wells, spacing, hierarchy and existing GlassCard spring press feedback.
+- [x] Reuse the existing app-wide AnimatedContent tab transitions and shared GlassCard press animation rather than adding continuously-running decorative effects.
+- [x] Keep the existing Theme Studio styles (Liquid Glass, Nothing Matrix, Titanium Luxury, Aurora Glass, Crystal Light and AMOLED Pro) and Light/Dark/AMOLED mode selection; no parallel theme state was introduced.
+- [ ] Verify this branch with Build and Test and Security Scan.
+- [ ] Run physical-device checks for all tabs, font scaling, touch targets, reduced motion, theme persistence, storage values and file operations.
+
+This is a consolidated UI implementation pass. Device-only behavior cannot be certified by CI; retain physical-device validation as a release gate.

@@ -176,15 +176,48 @@ private fun SectionTitle(text: String) =
 
 @Composable
 private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 44.dp, contentDescription = title)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Medium)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(48.dp).background(
+                    Brush.linearGradient(listOf(Accent.copy(.22f), Accent.copy(.07f))),
+                    RoundedCornerShape(16.dp)
+                ).border(1.dp, Accent.copy(.24f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title)
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 2)
             }
             Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
+        }
+    }
+}
+
+@Composable
+private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp), onClick = onClick) {
+        Column(
+            Modifier.fillMaxWidth().height(132.dp).padding(13.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                Modifier.size(48.dp).background(
+                    Brush.linearGradient(listOf(Accent.copy(.26f), Accent.copy(.07f))),
+                    RoundedCornerShape(17.dp)
+                ).border(1.dp, Accent.copy(.28f), RoundedCornerShape(17.dp)),
+                contentAlignment = Alignment.Center
+            ) { com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title) }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
+            }
         }
     }
 }
@@ -226,24 +259,44 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
 @Composable
 private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     TabPage("Tools") {
-        SectionTitle("Apps & APK")
-        ToolRow("Installed apps", "Browse apps on this device", Icons.Default.Apps) { onPush("", Tool.APPS) }
-        ToolRow("Signing keys", "Create and manage APK signing keys", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) }
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(54.dp).background(
+                        Brush.linearGradient(listOf(Accent.copy(.30f), Accent.copy(.08f))),
+                        RoundedCornerShape(19.dp)
+                    ), contentAlignment = Alignment.Center
+                ) { com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 32.dp, contentDescription = "Tools") }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("A focused workspace for apps, system and network tasks", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                }
+            }
+        }
+        SectionTitle("APPS & APK")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { ToolTile("Installed apps", "Manage apps", Icons.Default.Apps) { onPush("", Tool.APPS) } }
+            Box(Modifier.weight(1f)) { ToolTile("Signing keys", "APK certificates", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) } }
+        }
         ToolRow("Smali reference", "Instruction look-up", Icons.Default.Code) { onPush("", Tool.SMALI) }
-        SectionTitle("System")
-        ToolRow("Terminal", "Run commands and scripts", Icons.Default.Terminal) { onPush("", Tool.TERMINAL) }
-        ToolRow("Root explorer", "Browse system folders (root or Shizuku)", Icons.Default.AdminPanelSettings) { onPush("", Tool.ROOT) }
-        SectionTitle("Network")
-        ToolRow("Network storage", "FTP, FTPS, SFTP, encrypted SMB3 and HTTPS WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) }
-        SectionTitle("Media")
-        ToolRow("Streaming player", "Play media from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) }
-        SectionTitle("File tools")
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle("SYSTEM")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { ToolTile("Terminal", "Commands & scripts", Icons.Default.Terminal) { onPush("", Tool.TERMINAL) } }
+            Box(Modifier.weight(1f)) { ToolTile("Root explorer", "Root / Shizuku access", Icons.Default.AdminPanelSettings) { onPush("", Tool.ROOT) } }
+        }
+        SectionTitle("NETWORK & MEDIA")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { ToolTile("Network storage", "FTP · SFTP · SMB3", Icons.Default.Dns) { onPush("", Tool.FTP) } }
+            Box(Modifier.weight(1f)) { ToolTile("Streaming player", "Play from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) } }
+        }
+        SectionTitle("FILE TOOLS")
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Default.Info, null, tint = Accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Text editor, Hex editor, Archive, APK, DEX, Resources (arsc), Checksums, Image, Font and more open from the file itself: tap a file in Files, then Open with…",
+                    "Text editor, Hex editor, Archive, APK, DEX, Resources (arsc), Checksums, Image, Font and more open from a file: choose a file in Files, then Open with…",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted
                 )
             }
