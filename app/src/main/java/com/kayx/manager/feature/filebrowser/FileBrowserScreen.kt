@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -845,8 +848,26 @@ private fun FileRow(f: FileItem, selected: Boolean, query: String, onClick: () -
         targetValue = if (selected || folder) Accent else Fg.copy(.78f),
         label = "file-icon-tint"
     )
+    val selectionScale by animateFloatAsState(
+        targetValue = if (selected) .992f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-file-selection-scale"
+    )
+    val selectionGlow by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-file-selection-glow"
+    )
     GlassCard(
-        Modifier.fillMaxWidth().animateContentSize().swipeToSelect(true) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSwipe() },
+        Modifier.fillMaxWidth()
+            .graphicsLayer { scaleX = selectionScale; scaleY = selectionScale }
+            .animateContentSize()
+            .then(if (selected) Modifier.border(
+                width = (1f + selectionGlow).dp,
+                color = Accent.copy(alpha = .34f + .36f * selectionGlow),
+                shape = RoundedCornerShape(18.dp)
+            ) else Modifier)
+            .swipeToSelect(true) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSwipe() },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
         tint = if (selected) Accent else Fg,
         onClick = onClick,

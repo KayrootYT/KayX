@@ -143,3 +143,20 @@ This update repairs the specific build-log compiler error, improves file-type ic
 ## AI feature removal
 
 - [x] Remove the embedded assistant, chat UI, voice input/output, local model/embedding runtime, model training assets, phone-action integrations, notification listener, and AI-only permissions. AI will be developed as a separate application.
+
+
+## Kinetic Liquid Glass UI refresh (2026-12-02)
+
+- [x] Replace Home category and Quick Access tiles with a compact layered glass treatment, consistent 3D icon tiles, gradient edge highlights, depth, and spring press/tilt feedback.
+- [x] Upgrade shared GlassCard press response to a spring animation so the interaction language carries into existing screens that use the shared component.
+- [x] Add spring scale feedback to the floating bottom navigation dock.
+- [x] Use the shared 3D icon language in Tools and Storage navigation rows.
+- [ ] Extend the redesigned component language through file-browser toolbars, file rows, storage detail screens, dialogs, and Settings.
+- [ ] Verify reduced-motion behavior, touch targets, font scaling, contrast, TalkBack, and performance on a physical Android device.
+- [ ] Run the full CI pipeline (testDebugUnitTest, assembleDebugAndroidTest, assembleDebug, assembleRelease) and inspect the resulting APK before merging.
+
+This is a first implementation slice, not completion of the full-app redesign. Existing storage, file, bookmark, quick-access, QR, tool, and navigation callbacks remain connected. No backend or file-operation behavior was intentionally changed.
+
+- [x] Extend selection feedback to file-browser rows with spring scaling, accent rim, and the existing haptic long-press behavior.
+- [x] Extend selection feedback to storage category file lists with spring scaling and the shared animated 3D selected icon.
+- [x] Add a restrained spring lift to the active Theme Studio card; theme selection and persistence callbacks remain unchanged.

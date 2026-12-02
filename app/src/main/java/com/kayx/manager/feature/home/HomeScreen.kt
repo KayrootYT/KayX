@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import android.os.StatFs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,6 +40,7 @@ import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -316,40 +318,74 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     val interaction = remember(t.name) { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) .94f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "home-tile-press"
+        targetValue = if (pressed) .955f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "kayx-tile-scale"
     )
     val tiltX by animateFloatAsState(
-        targetValue = if (pressed) 3.5f else 0f,
+        targetValue = if (pressed) 2.2f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "home-tile-tilt-x"
+        label = "kayx-tile-tilt-x"
     )
     val tiltY by animateFloatAsState(
-        targetValue = if (pressed) -3.5f else 0f,
+        targetValue = if (pressed) -2.2f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "home-tile-tilt-y"
+        label = "kayx-tile-tilt-y"
     )
     val density = LocalDensity.current.density
-    GlassCard(
-        modifier.padding(horizontal = 2.dp),
-        shape = RoundedCornerShape(16.dp),
-        tint = t.color.copy(alpha = .12f)
+    val shape = RoundedCornerShape(19.dp)
+    val outline = Brush.linearGradient(
+        listOf(t.color.copy(alpha = if (pressed) .72f else .34f), Color.White.copy(alpha = .42f), t.color.copy(alpha = .16f))
+    )
+    Box(
+        modifier.padding(horizontal = 3.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                rotationX = tiltX
+                rotationY = tiltY
+                cameraDistance = 28f * density
+                shadowElevation = if (pressed) 2.dp.toPx() else 5.dp.toPx()
+                this.shape = shape
+                clip = true
+            }
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        t.color.copy(alpha = if (pressed) .25f else .17f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = .94f),
+                        t.color.copy(alpha = .075f)
+                    )
+                ),
+                shape
+            )
+            .border(1.dp, outline, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
+            .padding(horizontal = 2.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Column(
-            Modifier.fillMaxWidth()
-                .graphicsLayer { scaleX = pressScale; scaleY = pressScale; rotationX = tiltX; rotationY = tiltY; cameraDistance = 24f * density }
-                .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-                .padding(horizontal = 2.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             com.kayx.manager.ui.Icon3D(
-                t.icon, t.color, size = 50.dp,
+                t.icon,
+                t.color,
+                size = 45.dp,
                 contentDescription = t.name
             )
-            Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(
+                t.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            if (t.count.isNotEmpty()) {
+                Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
+            }
         }
     }
 }
