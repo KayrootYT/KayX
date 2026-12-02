@@ -25,35 +25,84 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.kayx.manager.data.settings.BgStyle
+import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.theme.LocalPalette
 
 /**
  * KayX Liquid Glass surface system.
- *
- * The backdrop is intentionally static: no continuously-running canvas animation or blur.
- * This keeps scrolling file lists and low-memory devices responsive while retaining depth,
- * soft light falloff and a restrained glass edge.
+ * Background presets remain selectable, but are rendered as static artwork so the
+ * scrolling file browser does not need a continuously-running animation.
  */
 @Composable
 fun Modifier.glassBackground(): Modifier {
     val p = LocalPalette.current
+    val style = SettingsStore.bgStyle
     return background(p.bg).drawBehind {
-        if (p.amoled) return@drawBehind
-        val glowAlpha = if (p.dark) .10f else .075f
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(p.accent.copy(alpha = glowAlpha), Color.Transparent),
-                center = Offset(size.width * .08f, size.height * .04f),
-                radius = size.width * .95f
-            )
-        )
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(p.accent2.copy(alpha = glowAlpha * .65f), Color.Transparent),
-                center = Offset(size.width * .96f, size.height * .72f),
-                radius = size.width * .82f
-            )
-        )
+        if (p.amoled || style == BgStyle.OFF) return@drawBehind
+        val dim = if (p.dark) 1f else .72f
+        when (style) {
+            BgStyle.OFF -> Unit
+            BgStyle.GLOW -> {
+                drawRect(Brush.radialGradient(
+                    listOf(p.accent.copy(alpha = .10f * dim), Color.Transparent),
+                    center = Offset(size.width * .06f, size.height * .05f), radius = size.width * .95f
+                ))
+                drawRect(Brush.radialGradient(
+                    listOf(p.accent2.copy(alpha = .075f * dim), Color.Transparent),
+                    center = Offset(size.width * .98f, size.height * .72f), radius = size.width * .82f
+                ))
+            }
+            BgStyle.AURORA -> {
+                drawRect(Brush.radialGradient(
+                    listOf(p.accent.copy(alpha = .15f * dim), Color.Transparent),
+                    center = Offset(size.width * .18f, size.height * .18f), radius = size.width * .92f
+                ))
+                drawRect(Brush.radialGradient(
+                    listOf(p.accent2.copy(alpha = .13f * dim), Color.Transparent),
+                    center = Offset(size.width * .88f, size.height * .62f), radius = size.width * .88f
+                ))
+                drawRect(Brush.radialGradient(
+                    listOf(Color(0xFF54B8C8).copy(alpha = .055f * dim), Color.Transparent),
+                    center = Offset(size.width * .48f, size.height * .98f), radius = size.width * .72f
+                ))
+            }
+            BgStyle.ORBS -> {
+                val specs = listOf(
+                    Offset(size.width * .12f, size.height * .16f) to size.width * .12f,
+                    Offset(size.width * .88f, size.height * .30f) to size.width * .17f,
+                    Offset(size.width * .26f, size.height * .72f) to size.width * .10f,
+                    Offset(size.width * .78f, size.height * .88f) to size.width * .13f
+                )
+                specs.forEachIndexed { index, (center, radius) ->
+                    val c = if (index % 2 == 0) p.accent else p.accent2
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(Color.White.copy(alpha = .075f * dim), c.copy(alpha = .10f * dim), Color.Transparent),
+                            center = Offset(center.x - radius * .28f, center.y - radius * .32f),
+                            radius = radius * 1.7f
+                        ),
+                        radius = radius,
+                        center = center
+                    )
+                }
+            }
+            BgStyle.CUBES -> {
+                val c = p.accent.copy(alpha = .075f * dim)
+                val s = size.width * .10f
+                listOf(
+                    Offset(size.width * .10f, size.height * .16f),
+                    Offset(size.width * .78f, size.height * .36f),
+                    Offset(size.width * .22f, size.height * .78f),
+                    Offset(size.width * .82f, size.height * .88f)
+                ).forEach { point ->
+                    drawLine(c, point, Offset(point.x + s, point.y + s * .58f), strokeWidth = 1.dp.toPx())
+                    drawLine(c, Offset(point.x + s, point.y + s * .58f), Offset(point.x, point.y + s * 1.16f), strokeWidth = 1.dp.toPx())
+                    drawLine(c, Offset(point.x, point.y + s * 1.16f), Offset(point.x - s, point.y + s * .58f), strokeWidth = 1.dp.toPx())
+                    drawLine(c, Offset(point.x - s, point.y + s * .58f), point, strokeWidth = 1.dp.toPx())
+                }
+            }
+        }
     }
 }
 
@@ -120,7 +169,6 @@ fun GlassCard(
         .clip(shape)
         .background(fill, shape)
         .drawBehind {
-            // A fine top reflection is enough to read as glass; avoid noisy rainbow borders.
             drawLine(
                 color = Color.White.copy(alpha = if (p.dark) .20f else .72f),
                 start = Offset(size.width * .08f, 1f),
