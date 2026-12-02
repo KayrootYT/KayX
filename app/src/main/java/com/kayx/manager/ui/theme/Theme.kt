@@ -76,7 +76,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             dialog = if (base.dark) Color(0xFF202D41) else Color(0xFFF8FAFE),
             groupFill = if (base.dark) Color(0xFF172337) else Color.White,
             accent = base.accent,
-            accent2 = Color(0xFF70E3C0)
+            accent2 = Color(0xFF9B65FF)
         )
         KayXDesignTheme.NOTHING_MATRIX -> base.copy(
             bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF090D0C) else Color(0xFFF1F5F2),

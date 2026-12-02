@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
@@ -154,7 +155,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Search", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
+                    Text("Search anything...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
                 }
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -169,6 +170,13 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            CrystalActionTile("Clean up", Icons.Default.CleaningServices, Modifier.weight(1f)) { onTool(Tool.CLEANUP) }
+            CrystalActionTile("Private", Icons.Default.Shield, Modifier.weight(1f)) { onTool(Tool.PRIVATE) }
+            CrystalActionTile("Apps", Icons.Default.Apps, Modifier.weight(1f)) { onApps() }
+            CrystalActionTile("Network", Icons.Default.Dns, Modifier.weight(1f)) { onTool(Tool.FTP) }
+        }
+        DeviceStorageSnapshot(root.absolutePath)
         val marks = SettingsStore.bookmarks
         var removeMark by remember { mutableStateOf<String?>(null) }
         if (marks.isNotEmpty()) {
@@ -447,6 +455,71 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
                 if (systemRoot) "${formatBytes(total)} system partition  ·  read-only" else "${formatBytes(used)} used, ${formatBytes(avail)} available",
                 style = MaterialTheme.typography.labelSmall, color = TextMuted
             )
+        }
+    }
+}
+
+
+@Composable
+private fun CrystalActionTile(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    GlassCard(modifier.height(104.dp), shape = RoundedCornerShape(21.dp), tint = Color(0xFF8D50F5), onClick = onClick) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            com.kayx.manager.ui.Icon3D(icon, Color(0xFFB78AFF), size = 34.dp, contentDescription = title)
+            Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun DeviceStorageSnapshot(path: String) {
+    val snapshot = remember(path) {
+        runCatching {
+            val fs = StatFs(path)
+            val total = fs.totalBytes.coerceAtLeast(0L)
+            val free = fs.availableBytes.coerceIn(0L, total)
+            Triple(total, free, (total - free).coerceAtLeast(0L))
+        }.getOrNull()
+    }
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), tint = Color(0xFF6F43CF)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Color(0xFFB78AFF), size = 27.dp, contentDescription = "Storage")
+                Spacer(Modifier.width(9.dp))
+                Text("Device storage", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("LIVE", color = Color(0xFFBFA4FF), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
+            if (snapshot == null || snapshot.first <= 0L) {
+                Text("Storage details unavailable", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                val (total, free, used) = snapshot
+                val fraction = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = Color(0xFFB66CFF),
+                    trackColor = Color.White.copy(.12f)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(formatBytes(used), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Used", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatBytes(free), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Available", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text("${formatBytes(total)} total  ·  ${(fraction * 100).toInt()}% used", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
