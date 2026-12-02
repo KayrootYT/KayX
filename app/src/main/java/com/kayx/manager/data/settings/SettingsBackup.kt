@@ -20,7 +20,7 @@ object SettingsBackup {
         "editor_wrap", "editor_completion", "editor_smooth", "bookmarks_top", "recycle_bin"
     )
     private val stringKeys = setOf(
-        "theme_mode", "accent", "bg_style", "backend", "default_sort", "open_defaults", "search_mode"
+        "theme_mode", "accent", "design_theme", "bg_style", "backend", "default_sort", "open_defaults", "search_mode"
     )
     private val intKeys = setOf("editor_font", "hex_bytes", "html_tap")
     private val longKeys = setOf("search_age")
@@ -92,6 +92,7 @@ object SettingsBackup {
         val allowed = when (key) {
             "theme_mode" -> setOf("SYSTEM", "LIGHT", "DARK", "AMOLED")
             "accent" -> setOf("BLUE", "PURPLE", "GREEN", "ORANGE", "PINK")
+            "design_theme" -> setOf("LIQUID_GLASS", "NOTHING_MATRIX", "TITANIUM_LUXURY", "AURORA_GLASS", "CRYSTAL_LIGHT", "AMOLED_PRO")
             "bg_style" -> setOf("OFF", "GLOW", "AURORA", "ORBS", "CUBES")
             "backend" -> setOf("ROOT", "SHIZUKU")
             "default_sort" -> setOf("NAME", "TYPE", "SIZE", "DATE")

@@ -20,10 +20,11 @@ import androidx.compose.ui.unit.sp
 import com.kayx.manager.data.settings.AccentChoice
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.data.settings.ThemeMode
+import com.kayx.manager.data.settings.KayXDesignTheme
 
 /** Resolved design tokens for Light, Dark and true-black AMOLED modes. */
 @Immutable
-class KayXPalette(
+data class KayXPalette(
     val dark: Boolean,
     val amoled: Boolean,
     val bg: Color,
@@ -40,9 +41,9 @@ class KayXPalette(
     val switchOff: Color
 )
 
-internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentChoice): KayXPalette {
-    val resolved = if (mode == ThemeMode.SYSTEM) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
-    return when (resolved) {
+internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentChoice, designTheme: KayXDesignTheme = KayXDesignTheme.LIQUID_GLASS): KayXPalette {
+    val resolved = if (designTheme == KayXDesignTheme.AMOLED_PRO) ThemeMode.AMOLED else if (mode == ThemeMode.SYSTEM) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
+    val base = when (resolved) {
         ThemeMode.LIGHT -> KayXPalette(
             dark = false, amoled = false,
             bg = Color(0xFFF3F5F9), surface = Color(0xFFFCFCFE), dialog = Color(0xFFF9FAFC),
@@ -68,9 +69,56 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             segTrack = Color(0xFF252D39), segThumb = Color(0xFF3A4657), switchOff = Color(0xFF354151)
         )
     }
+    return when (designTheme) {
+        KayXDesignTheme.LIQUID_GLASS -> base.copy(
+            bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF0B101A) else Color(0xFFF2F6FC),
+            surface = if (base.amoled) Color(0xFF080C13) else if (base.dark) Color(0xE51A2638) else Color(0xFFFFFFFF),
+            dialog = if (base.dark) Color(0xFF202D41) else Color(0xFFF8FAFE),
+            groupFill = if (base.dark) Color(0xFF172337) else Color.White,
+            accent = base.accent,
+            accent2 = Color(0xFF70E3C0)
+        )
+        KayXDesignTheme.NOTHING_MATRIX -> base.copy(
+            bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF090D0C) else Color(0xFFF1F5F2),
+            surface = if (base.dark) Color(0xFF171D1A) else Color(0xFFFDFEFD),
+            dialog = if (base.dark) Color(0xFF222B25) else Color(0xFFE9F0EB),
+            groupFill = if (base.dark) Color(0xFF111713) else Color.White,
+            accent = base.accent,
+            accent2 = Color(0xFFB5E7C7)
+        )
+        KayXDesignTheme.TITANIUM_LUXURY -> base.copy(
+            bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF111316) else Color(0xFFF5F3EF),
+            surface = if (base.dark) Color(0xFF202329) else Color(0xFFFFFEFC),
+            dialog = if (base.dark) Color(0xFF2A2D33) else Color(0xFFEDEAE4),
+            groupFill = if (base.dark) Color(0xFF191C21) else Color.White,
+            accent = base.accent,
+            accent2 = Color(0xFFB9A27A)
+        )
+        KayXDesignTheme.AURORA_GLASS -> base.copy(
+            bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF101022) else Color(0xFFF4F3FC),
+            surface = if (base.dark) Color(0xFF211F39) else Color(0xFFFEFDFF),
+            dialog = if (base.dark) Color(0xFF302C4D) else Color(0xFFEDEBFA),
+            groupFill = if (base.dark) Color(0xFF19182E) else Color.White,
+            accent = base.accent,
+            accent2 = Color(0xFF72D9D0)
+        )
+        KayXDesignTheme.CRYSTAL_LIGHT -> base.copy(
+            bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF111A29) else Color(0xFFF4F8FF),
+            surface = if (base.dark) Color(0xFF202E43) else Color(0xFFFFFFFF),
+            dialog = if (base.dark) Color(0xFF2A3A52) else Color(0xFFE8F0FC),
+            groupFill = if (base.dark) Color(0xFF18263A) else Color(0xFFFBFDFF),
+            accent = base.accent,
+            accent2 = Color(0xFF7DB9E8)
+        )
+        KayXDesignTheme.AMOLED_PRO -> base.copy(
+            bg = Color.Black, surface = Color(0xFF08090C), dialog = Color(0xFF11141A),
+            groupFill = Color(0xFF050608), accent = base.accent, accent2 = Color(0xFF8BE8D0)
+        )
+    }
+
 }
 
-val LocalPalette = staticCompositionLocalOf { buildPalette(ThemeMode.DARK, true, AccentChoice.BLUE) }
+val LocalPalette = staticCompositionLocalOf { buildPalette(ThemeMode.DARK, true, AccentChoice.BLUE, KayXDesignTheme.LIQUID_GLASS) }
 
 val Accent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent
 val Accent2: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent2
@@ -81,7 +129,7 @@ val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalPalette.curren
 val Fg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.fg
 
 @Composable
-fun isKayXDark(): Boolean = when (SettingsStore.themeMode) {
+fun isKayXDark(): Boolean = if (SettingsStore.designTheme == KayXDesignTheme.AMOLED_PRO) true else when (SettingsStore.themeMode) {
     ThemeMode.DARK, ThemeMode.AMOLED -> true
     ThemeMode.LIGHT -> false
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -101,7 +149,7 @@ private val KayXTypography = Typography().let { t ->
 
 @Composable
 fun KayXTheme(content: @Composable () -> Unit) {
-    val palette = buildPalette(SettingsStore.themeMode, isSystemInDarkTheme(), SettingsStore.accent)
+    val palette = buildPalette(SettingsStore.themeMode, isSystemInDarkTheme(), SettingsStore.accent, SettingsStore.designTheme)
     val scheme = if (palette.dark) darkColorScheme(
         primary = palette.accent, onPrimary = Color(0xFF06101F), secondary = palette.accent2,
         background = palette.bg, surface = palette.surface,

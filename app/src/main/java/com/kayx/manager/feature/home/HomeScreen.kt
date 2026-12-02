@@ -52,6 +52,7 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -319,19 +320,37 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "home-tile-press"
     )
-    Column(
-        modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-            .padding(vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+    val tiltX by animateFloatAsState(
+        targetValue = if (pressed) 3.5f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-tile-tilt-x"
+    )
+    val tiltY by animateFloatAsState(
+        targetValue = if (pressed) -3.5f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-tile-tilt-y"
+    )
+    val density = LocalDensity.current.density
+    GlassCard(
+        modifier.padding(horizontal = 2.dp),
+        shape = RoundedCornerShape(16.dp),
+        tint = t.color.copy(alpha = .12f)
     ) {
-        com.kayx.manager.ui.Icon3D(
-            t.icon, t.color, size = HOME_TILE_ICON_SIZE,
-            contentDescription = t.name
-        )
-        Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        Column(
+            Modifier.fillMaxWidth()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale; rotationX = tiltX; rotationY = tiltY; cameraDistance = 24f * density }
+                .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
+                .padding(horizontal = 2.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            com.kayx.manager.ui.Icon3D(
+                t.icon, t.color, size = 50.dp,
+                contentDescription = t.name
+            )
+            Text(t.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        }
     }
 }
 

@@ -11,6 +11,15 @@ import com.kayx.manager.domain.model.SortBy
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED") }
 
+enum class KayXDesignTheme(val label: String, val subtitle: String) {
+    LIQUID_GLASS("Liquid Glass", "Translucent · layered · iOS inspired"),
+    NOTHING_MATRIX("Nothing Matrix", "Monochrome · matrix green"),
+    TITANIUM_LUXURY("Titanium Luxury", "Graphite · warm metal"),
+    AURORA_GLASS("Aurora Glass", "Iridescent · violet and teal"),
+    CRYSTAL_LIGHT("Crystal Light", "Bright · airy · soft blue"),
+    AMOLED_PRO("AMOLED Pro", "Pure black · vivid contrast")
+}
+
 /** Animated / static backdrop behind every screen. */
 enum class BgStyle(val label: String) { OFF("Off"), GLOW("Glow"), AURORA("Aurora"), ORBS("Orbs"), CUBES("Cubes") }
 
@@ -33,6 +42,8 @@ object SettingsStore {
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
     var accent by mutableStateOf(AccentChoice.BLUE)
+        private set
+    var designTheme by mutableStateOf(KayXDesignTheme.LIQUID_GLASS)
         private set
     var bgStyle by mutableStateOf(BgStyle.GLOW)
         private set
@@ -127,6 +138,7 @@ object SettingsStore {
     private fun load(p: SharedPreferences) {
         themeMode = p.getString("theme_mode", null)?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM
         accent = p.getString("accent", null)?.let { runCatching { AccentChoice.valueOf(it) }.getOrNull() } ?: AccentChoice.BLUE
+        designTheme = p.getString("design_theme", null)?.let { runCatching { KayXDesignTheme.valueOf(it) }.getOrNull() } ?: KayXDesignTheme.LIQUID_GLASS
         bgStyle = p.getString("bg_style", null)?.let { runCatching { BgStyle.valueOf(it) }.getOrNull() }
             ?: if (p.getBoolean("glow", true)) BgStyle.GLOW else BgStyle.OFF
         icons3d = p.getBoolean("icons_3d", true)
@@ -168,6 +180,7 @@ object SettingsStore {
 
     fun updateThemeMode(v: ThemeMode) { themeMode = v; save { putString("theme_mode", v.name) } }
     fun updateAccent(v: AccentChoice) { accent = v; save { putString("accent", v.name) } }
+    fun updateDesignTheme(v: KayXDesignTheme) { designTheme = v; save { putString("design_theme", v.name) } }
     fun updateBgStyle(v: BgStyle) { bgStyle = v; save { putString("bg_style", v.name) } }
     fun updateFolderIcons(v: Boolean) { folderIcons = v; save { putBoolean("folder_icons", v) } }
     fun updateIcons3d(v: Boolean) { icons3d = v; save { putBoolean("icons_3d", v) } }
