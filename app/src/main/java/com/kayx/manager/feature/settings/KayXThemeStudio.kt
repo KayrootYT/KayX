@@ -1,5 +1,8 @@
 package com.kayx.manager.feature.settings
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,8 +43,13 @@ internal fun KayXThemeStudio() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { theme ->
                     val active = selected == theme
+                    val activeScale by animateFloatAsState(
+                        targetValue = if (active) 1.012f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "kayx-theme-selection"
+                    )
                     GlassCard(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).graphicsLayer { scaleX = activeScale; scaleY = activeScale },
                         shape = RoundedCornerShape(17.dp),
                         tint = if (active) palette.accent else Color.Unspecified,
                         onClick = { SettingsStore.updateDesignTheme(theme) }
