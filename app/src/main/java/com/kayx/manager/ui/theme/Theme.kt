@@ -21,7 +21,7 @@ import com.kayx.manager.data.settings.AccentChoice
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.data.settings.ThemeMode
 
-/** Resolved colours for the current theme (Light / Dark / AMOLED). */
+/** Resolved design tokens for Light, Dark and true-black AMOLED modes. */
 @Immutable
 class KayXPalette(
     val dark: Boolean,
@@ -45,44 +45,41 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
     return when (resolved) {
         ThemeMode.LIGHT -> KayXPalette(
             dark = false, amoled = false,
-            bg = Color(0xFFF5F5F7), surface = Color(0xFFFFFFFF), dialog = Color(0xEAF7FAFF),
-            groupFill = Color.White, separator = Color(0x263C3C43),
-            fg = Color(0xFF1C1C1E), muted = Color(0xFF6E6E73),
-            accent = accent.light, accent2 = Color(0xFF5856D6),
-            segTrack = Color(0x1F767680), segThumb = Color.White, switchOff = Color(0xFFE5E5EA)
+            bg = Color(0xFFF3F5F9), surface = Color(0xFFFCFCFE), dialog = Color(0xFFF9FAFC),
+            groupFill = Color(0xFFFFFFFF), separator = Color(0x18343D4B),
+            fg = Color(0xFF171B22), muted = Color(0xFF727B89),
+            accent = accent.light, accent2 = Color(0xFF6258C9),
+            segTrack = Color(0xFFE9ECF2), segThumb = Color.White, switchOff = Color(0xFFDDE2EA)
         )
         ThemeMode.AMOLED -> KayXPalette(
             dark = true, amoled = true,
-            bg = Color(0xFF000000), surface = Color(0xFF000000), dialog = Color(0xE61C202A),
-            groupFill = Color(0xFF111113), separator = Color(0xFF303034),
-            fg = Color(0xFFF5F5F7), muted = Color(0xFF98989F),
-            accent = accent.dark, accent2 = Color(0xFF9B83FF),
-            segTrack = Color(0xFF2C2C2E), segThumb = Color(0xFF636366), switchOff = Color(0xFF39393D)
+            bg = Color.Black, surface = Color.Black, dialog = Color(0xFF111318),
+            groupFill = Color(0xFF090A0D), separator = Color(0xFF282C34),
+            fg = Color(0xFFF4F6FA), muted = Color(0xFF929AA8),
+            accent = accent.dark, accent2 = Color(0xFF9B91F2),
+            segTrack = Color(0xFF191C22), segThumb = Color(0xFF343A45), switchOff = Color(0xFF303641)
         )
         else -> KayXPalette(
             dark = true, amoled = false,
-            bg = Color(0xFF101014), surface = Color(0xFF1C1C1E), dialog = Color(0xD92C3444),
-            groupFill = Color.White.copy(alpha = .055f), separator = Color.White.copy(alpha = .11f),
-            fg = Color(0xFFF5F5F7), muted = Color(0xFF98989F),
-            accent = accent.dark, accent2 = Color(0xFF9B83FF),
-            segTrack = Color.White.copy(alpha = .10f), segThumb = Color(0xFF4A5A78), switchOff = Color(0xFF39455A)
+            bg = Color(0xFF0D1118), surface = Color(0xFF151B24), dialog = Color(0xFF202733),
+            groupFill = Color(0xFF171E28), separator = Color(0x24FFFFFF),
+            fg = Color(0xFFF1F4F8), muted = Color(0xFF9AA5B4),
+            accent = accent.dark, accent2 = Color(0xFF9B91F2),
+            segTrack = Color(0xFF252D39), segThumb = Color(0xFF3A4657), switchOff = Color(0xFF354151)
         )
     }
 }
 
 val LocalPalette = staticCompositionLocalOf { buildPalette(ThemeMode.DARK, true, AccentChoice.BLUE) }
 
-// Theme-aware colours. Same names as before, so existing imports keep working.
 val Accent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent
 val Accent2: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent2
 val Bg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.bg
 val GlassSurface: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.surface
 val TextPrimary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.fg
 val TextMuted: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.muted
-/** Main foreground colour: white in Dark/AMOLED, near-black in Light. */
 val Fg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.fg
 
-/** True when the resolved theme is dark (used for status/navigation bar icon colours). */
 @Composable
 fun isKayXDark(): Boolean = when (SettingsStore.themeMode) {
     ThemeMode.DARK, ThemeMode.AMOLED -> true
@@ -92,9 +89,13 @@ fun isKayXDark(): Boolean = when (SettingsStore.themeMode) {
 
 private val KayXTypography = Typography().let { t ->
     t.copy(
-        titleLarge = t.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+        displayLarge = t.displayLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.7).sp),
+        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.45).sp),
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),
+        titleLarge = t.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp),
         titleMedium = t.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = t.bodyLarge.copy(fontSize = 17.sp)
+        bodyLarge = t.bodyLarge.copy(fontSize = 16.sp, lineHeight = 23.sp),
+        bodyMedium = t.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp)
     )
 }
 
@@ -116,12 +117,16 @@ fun KayXTheme(content: @Composable () -> Unit) {
         outline = palette.separator,
         surfaceContainer = palette.dialog, surfaceContainerHigh = palette.dialog
     )
-    // Slightly longer long-press (default is ~400 ms) so a normal tap/scroll never opens selection by accident.
+    // Keep long-press deliberate so browsing remains tap-first.
     val baseVc = LocalViewConfiguration.current
     val vc = remember(baseVc) {
         object : ViewConfiguration by baseVc { override val longPressTimeoutMillis: Long get() = 650L }
     }
-    CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.fg, LocalViewConfiguration provides vc) {
+    CompositionLocalProvider(
+        LocalPalette provides palette,
+        LocalContentColor provides palette.fg,
+        LocalViewConfiguration provides vc
+    ) {
         MaterialTheme(colorScheme = scheme, typography = KayXTypography, content = content)
     }
 }
