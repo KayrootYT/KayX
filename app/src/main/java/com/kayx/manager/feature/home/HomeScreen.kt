@@ -19,6 +19,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -397,14 +399,31 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
     val avail = stat?.availableBytes ?: 0L
     val used = (total - avail).coerceAtLeast(0L)
     val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val animatedFrac by animateFloatAsState(
+        targetValue = frac,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "kayx-storage-usage"
+    )
+    val interaction = remember(path) { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) .985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-storage-row-press"
+    )
     val systemRoot = path == "/" // read-only system partition: free space is always 0, so a usage bar would be misleading
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (!systemRoot) Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator({ frac }, Modifier.weight(1f).height(4.dp), color = Accent, trackColor = Fg.copy(.18f))
+                LinearProgressIndicator({ animatedFrac }, Modifier.weight(1f).height(5.dp), color = Accent, trackColor = Fg.copy(.18f))
                 Text("  ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = Accent)
             }
             Text(
