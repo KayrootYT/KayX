@@ -555,7 +555,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 private fun CleanRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, bytes: Long?, buttonText: String = "Clean up", onClean: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Accent)
+        com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = name)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.Medium)

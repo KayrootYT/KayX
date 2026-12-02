@@ -161,12 +161,15 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
 @Composable
 private fun TabPage(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().glassBackground().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(
+            Brush.horizontalGradient(listOf(Color.Transparent, Accent.copy(alpha = .48f), Color.Transparent))
+        ))
         content()
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -204,7 +207,7 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
 private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp), onClick = onClick) {
         Column(
-            Modifier.fillMaxWidth().height(132.dp).padding(13.dp),
+            Modifier.fillMaxWidth().height(142.dp).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
