@@ -23,9 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.theme.LocalPalette
 
 /**
@@ -110,7 +109,7 @@ fun GlassCard(
     }
 
     val base = modifier
-        .graphicsScale(scale)
+        .graphicsLayer { scaleX = scale; scaleY = scale }
         .shadow(
             elevation = if (pressed) 2.dp else if (p.dark) 5.dp else 3.dp,
             shape = shape,
@@ -150,12 +149,3 @@ fun GlassCard(
 
     Box(clickable, content = content)
 }
-
-private fun Modifier.graphicsScale(scale: Float): Modifier =
-    this.then(Modifier.graphicsLayerScale(scale))
-
-private fun Modifier.graphicsLayerScale(scale: Float): Modifier =
-    androidx.compose.ui.graphics.graphicsLayer(
-        scaleX = scale,
-        scaleY = scale
-    )
