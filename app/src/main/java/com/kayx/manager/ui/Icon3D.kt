@@ -1,13 +1,8 @@
 package com.kayx.manager.ui
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -24,17 +19,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * A "3D" tile: dark extruded base (thickness), lit gradient face, glossy top highlight and a bright rim.
- * [modifier] must already carry the size. Content is centred on the visible face.
+ * Static crystal tile: layered extrusion, glass face, inner bevel and specular edge.
+ * Intentionally has no infinite shimmer so dense file lists stay battery-friendly.
  */
 @Composable
 fun Tile3D(
@@ -44,45 +38,53 @@ fun Tile3D(
     rotationY: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val density = LocalDensity.current.density
-    val shimmer = rememberInfiniteTransition(label = "tile3d-shimmer").animateFloat(
-        initialValue = -.65f, targetValue = 1.65f,
-        animationSpec = infiniteRepeatable(tween(4_600, easing = LinearEasing)),
-        label = "tile3d-shimmer-phase"
-    )
     Box(
         modifier
-            .graphicsLayer { this.rotationY = rotationY; cameraDistance = 14f * density }
+            .graphicsLayer { this.rotationY = rotationY; cameraDistance = 18f * density }
             .drawBehind {
-                val r = corner.toPx()
-                val depth = size.height * .075f
-                val faceH = size.height - depth
-                val top = lerp(color, Color.White, .34f)
-                val bottom = lerp(color, Color.Black, .22f)
-                // extrusion / thickness
-                drawRoundRect(lerp(color, Color.Black, .55f), Offset(0f, depth), Size(size.width, faceH), CornerRadius(r))
-                // lit face
-                drawRoundRect(Brush.verticalGradient(listOf(top, color, bottom), 0f, faceH), Offset.Zero, Size(size.width, faceH), CornerRadius(r))
-                // gloss
+                val radius = corner.toPx()
+                val depth = (size.height * .085f).coerceAtMost(5.dp.toPx())
+                val faceHeight = size.height - depth
+                val top = lerp(color, Color.White, .48f)
+                val base = lerp(color, Color.Black, .24f)
                 drawRoundRect(
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = .42f), Color.Transparent), 0f, faceH * .56f),
-                    Offset(size.width * .04f, faceH * .04f), Size(size.width * .92f, faceH * .52f), CornerRadius(r * .85f)
+                    Brush.verticalGradient(listOf(lerp(color, Color.Black, .68f), base)),
+                    Offset(0f, depth), Size(size.width, faceHeight), CornerRadius(radius)
                 )
-                // rim light
-                drawRoundRect(
-                    Brush.linearGradient(listOf(Color.White.copy(alpha = .55f), Color.White.copy(alpha = .06f)), Offset.Zero, Offset(size.width, faceH)),
-                    Offset.Zero, Size(size.width, faceH), CornerRadius(r), style = Stroke(size.minDimension * .025f)
-                )
-                val shineX = shimmer.value * size.width
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = .48f), Color.Transparent),
-                        Offset(shineX - size.width * .18f, 0f),
-                        Offset(shineX + size.width * .18f, faceH)
+                        listOf(top, color, lerp(color, Color.Black, .20f)),
+                        Offset.Zero, Offset(size.width, faceHeight)
                     ),
-                    Offset(size.width * .025f, depth * .15f),
-                    Size(size.width * .95f, faceH * .94f),
-                    CornerRadius(r * .9f)
+                    Offset(0f, 0f), Size(size.width, faceHeight), CornerRadius(radius)
+                )
+                drawRoundRect(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = .40f), Color.White.copy(alpha = .10f), Color.Transparent),
+                        0f, faceHeight * .64f
+                    ),
+                    Offset(size.width * .045f, faceHeight * .045f),
+                    Size(size.width * .91f, faceHeight * .55f), CornerRadius(radius * .82f)
+                )
+                drawRoundRect(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = .66f), Color.White.copy(alpha = .10f), color.copy(alpha = .48f)),
+                        Offset.Zero, Offset(size.width, faceHeight)
+                    ),
+                    Offset.Zero, Size(size.width, faceHeight), CornerRadius(radius),
+                    style = Stroke((size.minDimension * .022f).coerceAtLeast(1.dp.toPx()))
+                )
+                drawLine(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .58f), Color.Transparent)),
+                    Offset(size.width * .14f, 1.dp.toPx()),
+                    Offset(size.width * .86f, 1.dp.toPx()),
+                    strokeWidth = 1.2.dp.toPx()
+                )
+                drawLine(
+                    color.copy(alpha = .42f),
+                    Offset(size.width * .20f, faceHeight - 1.dp.toPx()),
+                    Offset(size.width * .80f, faceHeight - 1.dp.toPx()),
+                    strokeWidth = 1.dp.toPx()
                 )
             }
             .padding(bottom = 3.dp),
@@ -91,21 +93,33 @@ fun Tile3D(
     )
 }
 
-/** Icon on a [Tile3D] with a drop-shadow under the glyph. [flip] spins the tile with a spring (used for selection). */
+/** Dimensional icon with a restrained spring response when selected. */
 @Composable
-fun Icon3D(icon: ImageVector, color: Color, size: Dp = 40.dp, flip: Boolean = false, contentDescription: String? = null) {
-    val rot by animateFloatAsState(
-        if (flip) 360f else 0f,
-        spring(dampingRatio = .62f, stiffness = Spring.StiffnessLow), label = "icon3d-flip"
+fun Icon3D(
+    icon: ImageVector,
+    color: Color,
+    size: Dp = 40.dp,
+    flip: Boolean = false,
+    contentDescription: String? = null
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (flip) 360f else 0f,
+        animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessMedium),
+        label = "kayx-crystal-icon-rotation"
     )
-    val pressScale by animateFloatAsState(
-        if (flip) .91f else 1f,
-        spring(dampingRatio = .48f, stiffness = Spring.StiffnessHigh), label = "icon3d-press-depth"
+    val scale by animateFloatAsState(
+        targetValue = if (flip) .92f else 1f,
+        animationSpec = spring(dampingRatio = .52f, stiffness = Spring.StiffnessHigh),
+        label = "kayx-crystal-icon-scale"
     )
-    Tile3D(Modifier.size(size).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
-        color, corner = size * .26f, rotationY = rot) {
-        val g = size * .52f
-        Icon(icon, null, Modifier.size(g).offset(0.dp, 1.5.dp), tint = Color.Black.copy(alpha = .28f))
-        Icon(icon, contentDescription, Modifier.size(g), tint = Color.White)
+    Tile3D(
+        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
+        color = color,
+        corner = size * .27f,
+        rotationY = rotation
+    ) {
+        val glyph = size * .52f
+        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.5.dp), tint = Color.Black.copy(alpha = .34f))
+        Icon(icon, contentDescription, Modifier.size(glyph), tint = Color.White)
     }
 }
