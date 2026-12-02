@@ -176,7 +176,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             CrystalActionTile("Apps", Icons.Default.Apps, Modifier.weight(1f)) { onApps() }
             CrystalActionTile("Network", Icons.Default.Dns, Modifier.weight(1f)) { onTool(Tool.FTP) }
         }
-        DeviceStorageSnapshot(root.absolutePath)
+        DeviceStorageSnapshot(root.absolutePath) { onOpen(root.absolutePath) }
         val marks = SettingsStore.bookmarks
         var removeMark by remember { mutableStateOf<String?>(null) }
         if (marks.isNotEmpty()) {
@@ -344,75 +344,23 @@ private val HOME_TILE_ICON_SIZE = 56.dp
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     val interaction = remember(t.name) { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) .955f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "kayx-tile-scale"
-    )
-    val tiltX by animateFloatAsState(
-        targetValue = if (pressed) 2.2f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "kayx-tile-tilt-x"
-    )
-    val tiltY by animateFloatAsState(
-        targetValue = if (pressed) -2.2f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "kayx-tile-tilt-y"
-    )
-    val density = LocalDensity.current.density
-    val shape = RoundedCornerShape(19.dp)
-    val outline = Brush.linearGradient(
-        listOf(t.color.copy(alpha = if (pressed) .72f else .34f), Color.White.copy(alpha = .42f), t.color.copy(alpha = .16f))
-    )
+    val pressScale by animateFloatAsState(if (pressed) .955f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "kayx-file-tile-scale")
+    val shape = RoundedCornerShape(23.dp)
+    val outline = Brush.linearGradient(listOf(t.color.copy(alpha = .56f), Color.White.copy(alpha = .25f), t.color.copy(alpha = .22f)))
     Box(
-        modifier.padding(horizontal = 3.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-                rotationX = tiltX
-                rotationY = tiltY
-                cameraDistance = 28f * density
-                shadowElevation = if (pressed) 2.dp.toPx() else 5.dp.toPx()
-                this.shape = shape
-                clip = true
-            }
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        t.color.copy(alpha = if (pressed) .25f else .17f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = .94f),
-                        t.color.copy(alpha = .075f)
-                    )
-                ),
-                shape
-            )
+        modifier.height(116.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .background(Brush.verticalGradient(listOf(t.color.copy(alpha = .17f), MaterialTheme.colorScheme.surface.copy(alpha = .96f), t.color.copy(alpha = .085f))), shape)
             .border(1.dp, outline, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-            .padding(horizontal = 2.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            com.kayx.manager.ui.Icon3D(
-                t.icon,
-                t.color,
-                size = 45.dp,
-                contentDescription = t.name
-            )
-            Text(
-                t.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-            if (t.count.isNotEmpty()) {
-                Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(48.dp).background(Brush.radialGradient(listOf(t.color.copy(alpha = .30f), t.color.copy(alpha = .08f), Color.Transparent)), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
+                com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 34.dp, contentDescription = t.name)
             }
+            Text(t.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
     }
 }
@@ -480,7 +428,7 @@ private fun CrystalActionTile(
 }
 
 @Composable
-private fun DeviceStorageSnapshot(path: String) {
+private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     val snapshot = remember(path) {
         runCatching {
             val fs = StatFs(path)
@@ -489,36 +437,44 @@ private fun DeviceStorageSnapshot(path: String) {
             Triple(total, free, (total - free).coerceAtLeast(0L))
         }.getOrNull()
     }
-    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), tint = Color(0xFF6F43CF)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(27.dp), tint = Color(0xFF7650D8), onClick = onClick) {
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Color(0xFFB78AFF), size = 27.dp, contentDescription = "Storage")
-                Spacer(Modifier.width(9.dp))
-                Text("Device storage", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("LIVE", color = Color(0xFFBFA4FF), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Storage, Color(0xFFB995FF), size = 28.dp, contentDescription = "Device storage")
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Device storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Internal shared storage", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = Accent)
             }
             if (snapshot == null || snapshot.first <= 0L) {
                 Text("Storage details unavailable", color = TextMuted, style = MaterialTheme.typography.bodySmall)
             } else {
                 val (total, free, used) = snapshot
                 val fraction = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = Color(0xFFB66CFF),
-                    trackColor = Color.White.copy(.12f)
-                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(formatBytes(free), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(7.dp))
+                    Text("free of ${formatBytes(total)}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(bottom = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text("${(fraction * 100).toInt()}% used", style = MaterialTheme.typography.labelMedium, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(9.dp), color = Color(0xFFB78AFF), trackColor = Color.White.copy(.12f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text(formatBytes(used), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Used", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(Color(0xFFB78AFF), CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${formatBytes(used)} used", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(formatBytes(free), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Available", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(Color(0xFF67D6B0), CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${formatBytes(free)} available", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                 }
-                Text("${formatBytes(total)} total  ·  ${(fraction * 100).toInt()}% used", color = TextMuted, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
