@@ -123,15 +123,15 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding()
-            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         // Premium file-manager identity header inspired by the supplied dashboard references.
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                Text("File Manager", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Everything in its place", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
+                Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
+                Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
             GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = { showQrScanner = true }) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -149,7 +149,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassCard(
                 Modifier.weight(1f).height(54.dp),
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(22.dp),
                 onClick = onSearch
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,8 +224,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags) { onTool(Tool.TAGS) },
             CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space) { onTool(Tool.PRIVATE) },
         )
-        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
+            Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 cats.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } }
             }
         }
@@ -261,8 +261,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             val folder = Environment.getExternalStoragePublicDirectory(d)
             CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
-        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
+            Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 (if (allQuick) quick + folders else quick).chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth()) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(4 - row.size) { Spacer(Modifier.weight(1f)) } }
                 }
@@ -345,19 +345,35 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     val interaction = remember(t.name) { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) .955f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "kayx-file-tile-scale")
-    val shape = RoundedCornerShape(23.dp)
-    val outline = Brush.linearGradient(listOf(t.color.copy(alpha = .56f), Color.White.copy(alpha = .25f), t.color.copy(alpha = .22f)))
+    val shape = RoundedCornerShape(24.dp)
+    val palette = com.kayx.manager.ui.theme.LocalPalette.current
+    val outline = Brush.linearGradient(
+        listOf(Color.White.copy(alpha = if (palette.dark) .20f else .88f), t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .06f else .55f))
+    )
     Box(
-        modifier.height(116.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .background(Brush.verticalGradient(listOf(t.color.copy(alpha = .17f), MaterialTheme.colorScheme.surface.copy(alpha = .96f), t.color.copy(alpha = .085f))), shape)
+        modifier.height(122.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (palette.dark) .075f else .78f),
+                        palette.surface.copy(alpha = if (palette.dark) .82f else .94f),
+                        t.color.copy(alpha = if (palette.dark) .075f else .055f)
+                    )
+                ), shape
+            )
             .border(1.dp, outline, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-            .padding(horizontal = 6.dp, vertical = 11.dp),
+            .padding(horizontal = 5.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(48.dp).background(Brush.radialGradient(listOf(t.color.copy(alpha = .30f), t.color.copy(alpha = .08f), Color.Transparent)), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 34.dp, contentDescription = t.name)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.size(51.dp)
+                    .background(Brush.linearGradient(listOf(t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .10f else .72f), t.color.copy(alpha = .10f))), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color.White.copy(alpha = if (palette.dark) .18f else .82f), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 35.dp, contentDescription = t.name)
             }
             Text(t.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
@@ -415,13 +431,13 @@ private fun CrystalActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    GlassCard(modifier.height(104.dp), shape = RoundedCornerShape(21.dp), tint = Color(0xFF8D50F5), onClick = onClick) {
+    GlassCard(modifier.height(104.dp), shape = RoundedCornerShape(23.dp), tint = Accent.copy(alpha = .10f), onClick = onClick) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            com.kayx.manager.ui.Icon3D(icon, Color(0xFFB78AFF), size = 34.dp, contentDescription = title)
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = title)
             Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
@@ -437,7 +453,7 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
             Triple(total, free, (total - free).coerceAtLeast(0L))
         }.getOrNull()
     }
-    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(27.dp), tint = Color(0xFF7650D8), onClick = onClick) {
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = .13f), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
