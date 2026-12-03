@@ -3,6 +3,7 @@ package com.kayx.manager.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -156,5 +158,37 @@ fun Icon3D(
         Icon(icon, null, Modifier.size(glyph).offset(.25.dp, 1.dp), tint = mid)
         Icon(icon, null, Modifier.size(glyph), tint = bright)
         Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(.58f))
+    }
+}
+
+
+/**
+ * Individually authored vector glyph inside the same optical-crystal housing.
+ * Unlike Icon3D(ImageVector), the artwork itself is a dedicated drawable asset
+ * with its own paths, color treatment and highlights.
+ */
+@Composable
+fun CrystalAssetIcon3D(
+    drawableRes: Int,
+    color: Color,
+    size: Dp = 44.dp,
+    contentDescription: String? = null
+) {
+    Tile3D(
+        modifier = Modifier
+            .size(size)
+            .shadow(
+                size * .16f,
+                androidx.compose.foundation.shape.RoundedCornerShape(size * .28f),
+                clip = false
+            ),
+        color = color,
+        corner = size * .28f
+    ) {
+        Image(
+            painter = painterResource(drawableRes),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(size * .59f)
+        )
     }
 }
