@@ -233,11 +233,51 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
         dev?.let { (total, free) ->
             val used = (total - free).coerceAtLeast(0L)
             val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp)) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Device storage", fontWeight = FontWeight.SemiBold)
-                    LinearProgressIndicator({ frac }, Modifier.fillMaxWidth().height(6.dp), color = Accent, trackColor = Fg.copy(.18f))
-                    Text("${formatBytes(used)} used of ${formatBytes(total)}  ·  ${formatBytes(free)} free", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+            GlassCard(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                tint = Accent.copy(alpha = .10f)
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(42.dp).background(
+                                Brush.linearGradient(listOf(Accent.copy(.28f), Accent.copy(.08f))),
+                                RoundedCornerShape(15.dp)
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Accent, size = 30.dp, contentDescription = "Device storage")
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Device storage", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                            Text("Internal shared storage", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
+                        Text("${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = Accent, fontWeight = FontWeight.Bold)
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(formatBytes(used), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(7.dp))
+                        Text("used of ${formatBytes(total)}", style = MaterialTheme.typography.labelMedium, color = TextMuted, modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(9.dp)
+                            .background(Fg.copy(alpha = .12f), RoundedCornerShape(50))
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(frac).fillMaxHeight()
+                                .background(
+                                    Brush.horizontalGradient(listOf(Accent, Accent.copy(alpha = .58f))),
+                                    RoundedCornerShape(50)
+                                )
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${formatBytes(free)} available", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Spacer(Modifier.weight(1f))
+                        Text("Storage overview", style = MaterialTheme.typography.labelSmall, color = Accent)
+                    }
                 }
             }
         }
