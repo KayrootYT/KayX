@@ -1,6 +1,4 @@
 package com.kayx.manager.feature.filebrowser
-
-import com.kayx.manager.R
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -902,18 +900,18 @@ private fun FileRow(f: FileItem, selected: Boolean, query: String, onClick: () -
             } else if (extension in IMAGE_EXTENSIONS || extension in VIDEO_EXTENSIONS) {
                 com.kayx.manager.ui.FileThumb(f.path)
             } else if (com.kayx.manager.data.settings.SettingsStore.icons3d) {
-                val fileGlyph = when {
-                    extension == "apk" -> R.drawable.crystal_apk
-                    extension in ARCHIVE_EXTENSIONS -> R.drawable.crystal_archive
-                    extension in AUDIO_EXTENSIONS -> R.drawable.crystal_music
-                    extension == "pdf" -> R.drawable.crystal_pdf
-                    extension in CODE_EXTENSIONS -> R.drawable.crystal_code
-                    extension in TEXT_EXTENSIONS -> R.drawable.crystal_document
-                    extension in FONT_EXTENSIONS -> R.drawable.crystal_font
-                    extension in OFFICE_EXTENSIONS -> R.drawable.crystal_table
-                    else -> R.drawable.crystal_file
+                val fileIcon = when {
+                    extension == "apk" -> Icons.Default.Android
+                    extension in ARCHIVE_EXTENSIONS -> Icons.Default.Archive
+                    extension in AUDIO_EXTENSIONS -> Icons.Default.AudioFile
+                    extension == "pdf" -> Icons.Default.PictureAsPdf
+                    extension in CODE_EXTENSIONS -> Icons.Default.Code
+                    extension in TEXT_EXTENSIONS -> Icons.AutoMirrored.Filled.TextSnippet
+                    extension in FONT_EXTENSIONS -> Icons.Default.FontDownload
+                    extension in OFFICE_EXTENSIONS -> Icons.Default.TableChart
+                    else -> Icons.AutoMirrored.Filled.InsertDriveFile
                 }
-                com.kayx.manager.ui.CrystalAssetIcon3D(fileGlyph, iconTint, size = 38.dp, contentDescription = "File")
+                com.kayx.manager.ui.Icon3D(fileIcon, iconTint, size = 38.dp, contentDescription = "File")
             } else com.kayx.manager.ui.FileThumb(f.path)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

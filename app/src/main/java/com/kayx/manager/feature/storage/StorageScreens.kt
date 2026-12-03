@@ -1,6 +1,4 @@
 package com.kayx.manager.feature.storage
-
-import com.kayx.manager.R
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -506,17 +504,9 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                             val bytes = a?.let { an -> when (id) {
                                 "LARGE" -> an.large.sumOf { it.size }; "DUPES" -> an.duplicateBytes
                                 else -> an.of(Category.valueOf(id)).sumOf { it.size } } }
-                            val glyphRes = when (id) {
-                                "IMAGES" -> R.drawable.crystal_photos
-                                "VIDEOS" -> R.drawable.crystal_video
-                                "AUDIO" -> R.drawable.crystal_music
-                                "APKS" -> R.drawable.crystal_apk
-                                "LARGE" -> R.drawable.crystal_storage
-                                else -> R.drawable.crystal_duplicate
-                            }
                             GlassCard(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), onClick = { onOpenTool(id, Tool.CATEGORY) }) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    com.kayx.manager.ui.CrystalAssetIcon3D(glyphRes, Accent, size = 36.dp, contentDescription = name)
+                                    Icon(icon, null, tint = Accent)
                                     Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                     Text(bytes?.let(::formatBytes) ?: "…", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                 }
@@ -564,17 +554,8 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 
 @Composable
 private fun CleanRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, bytes: Long?, buttonText: String = "Clean up", onClean: () -> Unit) {
-    val glyphRes = when (name) {
-        "Duplicate files" -> R.drawable.crystal_duplicate
-        "Old videos" -> R.drawable.crystal_video
-        "Old temporary files (30+ days)" -> R.drawable.crystal_file
-        "Unused apps", "App cleanup" -> R.drawable.crystal_apps
-        "WhatsApp cleanup" -> R.drawable.crystal_messages
-        else -> null
-    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(glyphRes, Accent, size = 38.dp, contentDescription = name)
-        else com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = name)
+        com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = name)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.Medium)
