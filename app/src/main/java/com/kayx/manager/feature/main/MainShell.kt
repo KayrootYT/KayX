@@ -151,6 +151,14 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         )
                         Text(t.label, style = MaterialTheme.typography.labelSmall,
                             color = if (selected) Fg else Fg.copy(.62f), maxLines = 1)
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            Modifier.width(if (selected) 14.dp else 4.dp).height(3.dp)
+                                .background(
+                                    if (selected) Accent.copy(alpha = .92f) else Color.Transparent,
+                                    RoundedCornerShape(50)
+                                )
+                        )
                     }
                 }
             }
