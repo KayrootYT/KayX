@@ -245,8 +245,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         }
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
             Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                (if (allQuick) quick + folders else quick).chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(4 - row.size) { Spacer(Modifier.weight(1f)) } }
+                (if (allQuick) quick + folders else quick).chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } }
                 }
             }
         }
@@ -341,7 +341,7 @@ private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onCli
 
 private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val onClick: () -> Unit)
 
-private val HOME_TILE_ICON_SIZE = 48.dp
+private val HOME_TILE_ICON_SIZE = 44.dp
 
 @Composable
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
@@ -370,10 +370,10 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
-                    Modifier.size(46.dp),
+                    Modifier.size(HOME_TILE_ICON_SIZE),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 36.dp, contentDescription = t.name)
+                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
                 }
                 Text(
                     t.name,
