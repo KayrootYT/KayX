@@ -372,7 +372,8 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
     val total = stat?.totalBytes ?: 0L
     val avail = stat?.availableBytes ?: 0L
     val used = (total - avail).coerceAtLeast(0L)
-    val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f    val animatedFrac by animateFloatAsState(
+    val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val animatedFrac by animateFloatAsState(
         targetValue = frac,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "kayx-storage-usage"
