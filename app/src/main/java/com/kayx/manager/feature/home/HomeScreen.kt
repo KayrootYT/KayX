@@ -320,41 +320,48 @@ private val HOME_TILE_ICON_SIZE = 56.dp
 
 @Composable
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
-    val interaction = remember(t.name) { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) .955f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "kayx-file-tile-scale")
-    val shape = RoundedCornerShape(24.dp)
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
-    val outline = Brush.linearGradient(
-        listOf(Color.White.copy(alpha = if (palette.dark) .20f else .88f), t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .06f else .55f))
-    )
-    Box(
-        modifier.height(122.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (palette.dark) .075f else .78f),
-                        palette.surface.copy(alpha = if (palette.dark) .82f else .94f),
-                        t.color.copy(alpha = if (palette.dark) .075f else .055f)
-                    )
-                ), shape
-            )
-            .border(1.dp, outline, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-            .padding(horizontal = 5.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center
+    val shape = RoundedCornerShape(24.dp)
+    GlassCard(
+        modifier = modifier.height(122.dp),
+        shape = shape,
+        tint = t.color.copy(alpha = if (palette.dark) .16f else .10f),
+        onClick = t.onClick
     ) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxSize()) {
+            // Restrained crystal bloom gives each category a distinct accent without a flat neon fill.
             Box(
-                Modifier.size(51.dp)
-                    .background(Brush.linearGradient(listOf(t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .10f else .72f), t.color.copy(alpha = .10f))), RoundedCornerShape(18.dp))
-                    .border(1.dp, Color.White.copy(alpha = if (palette.dark) .18f else .82f), RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center
+                Modifier.align(Alignment.TopStart).size(62.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(t.color.copy(alpha = if (palette.dark) .19f else .13f), Color.Transparent)
+                        ),
+                        CircleShape
+                    )
+            )
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 5.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 35.dp, contentDescription = t.name)
+                Box(
+                    Modifier.size(54.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 42.dp, contentDescription = t.name)
+                }
+                Text(
+                    t.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                if (t.count.isNotEmpty()) {
+                    Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
+                }
             }
-            Text(t.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
     }
 }
