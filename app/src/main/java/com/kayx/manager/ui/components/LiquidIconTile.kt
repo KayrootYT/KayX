@@ -135,28 +135,29 @@ fun LiquidIconTile(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Some vendor GPU drivers reject AGSL at runtime. Keep Home usable.
             val shader = remember { runCatching { RuntimeShader(LIQUID_GLASS_SHADER) }.getOrNull() }
-            if (shader != null) {
-                val shaderBrush = remember(shader) { ShaderBrush(shader) }
-                Canvas(Modifier.matchParentSize()) {
-                    shader.setFloatUniform("iResolution", size.width, size.height)
-                    shader.setFloatUniform("iTime", time)
-                    shader.setFloatUniform("iPressProgress", pressProgress)
-                    shader.setColorUniform(
-                        "iTintColor",
-                        android.graphics.Color.valueOf(tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha)
-                    )
-                    drawRect(shaderBrush)
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            listOf(Color.White.copy(.65f), tintColor.copy(.35f), Color.White.copy(.25f))
-                        ),
-                        cornerRadius = CornerRadius(cornerRadius.toPx()),
-                        style = Stroke(1.2.dp.toPx())
-                    )
+            val shaderBrush = remember(shader) {
+                shader?.let { runCatching { ShaderBrush(it) }.getOrNull() }
+            }
+            Canvas(Modifier.matchParentSize()) {
+                val cr = CornerRadius(cornerRadius.toPx())
+                val shaderRendered = if (shader != null && shaderBrush != null) {
+                    runCatching {
+                        shader.setFloatUniform("iResolution", size.width, size.height)
+                        shader.setFloatUniform("iTime", time)
+                        shader.setFloatUniform("iPressProgress", pressProgress)
+                        shader.setColorUniform(
+                            "iTintColor",
+                            android.graphics.Color.valueOf(tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha)
+                        )
+                        drawRect(shaderBrush)
+                    }.isSuccess
+                } else {
+                    false
                 }
-            } else {
-                Canvas(Modifier.matchParentSize()) {
-                    val cr = CornerRadius(cornerRadius.toPx())
+
+                // Driver failures can occur during uniform updates or drawing, not only construction.
+                // Draw the deterministic Compose fallback in the same frame if any shader step fails.
+                if (!shaderRendered) {
                     drawRoundRect(
                         Brush.verticalGradient(listOf(tintColor.copy(.28f), Color(0xFF0F172A).copy(.72f), tintColor.copy(.18f))),
                         cornerRadius = cr
@@ -165,11 +166,15 @@ fun LiquidIconTile(
                         Brush.linearGradient(listOf(Color.White.copy(.48f), Color.Transparent)),
                         cornerRadius = cr
                     )
-                    drawRoundRect(
-                        Brush.linearGradient(listOf(Color.White.copy(.60f), tintColor.copy(.30f), Color.White.copy(.20f))),
-                        cornerRadius = cr, style = Stroke(1.2.dp.toPx())
-                    )
                 }
+
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(.65f), tintColor.copy(.35f), Color.White.copy(.25f))
+                    ),
+                    cornerRadius = cr,
+                    style = Stroke(1.2.dp.toPx())
+                )
             }
         } else {
             Canvas(Modifier.matchParentSize()) {
