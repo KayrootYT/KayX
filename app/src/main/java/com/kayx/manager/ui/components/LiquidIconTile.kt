@@ -133,24 +133,43 @@ fun LiquidIconTile(
         modifier = modifier.size(tileSize).clip(shape).then(clickableModifier)
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val shader = remember { RuntimeShader(LIQUID_GLASS_SHADER) }
-            val shaderBrush = remember(shader) { ShaderBrush(shader) }
-            Canvas(Modifier.matchParentSize()) {
-                shader.setFloatUniform("iResolution", size.width, size.height)
-                shader.setFloatUniform("iTime", time)
-                shader.setFloatUniform("iPressProgress", pressProgress)
-                shader.setColorUniform(
-                    "iTintColor",
-                    android.graphics.Color.valueOf(tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha)
-                )
-                drawRect(shaderBrush)
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        listOf(Color.White.copy(.65f), tintColor.copy(.35f), Color.White.copy(.25f))
-                    ),
-                    cornerRadius = CornerRadius(cornerRadius.toPx()),
-                    style = Stroke(1.2.dp.toPx())
-                )
+            // Some vendor GPU drivers reject AGSL at runtime. Keep Home usable.
+            val shader = remember { runCatching { RuntimeShader(LIQUID_GLASS_SHADER) }.getOrNull() }
+            if (shader != null) {
+                val shaderBrush = remember(shader) { ShaderBrush(shader) }
+                Canvas(Modifier.matchParentSize()) {
+                    shader.setFloatUniform("iResolution", size.width, size.height)
+                    shader.setFloatUniform("iTime", time)
+                    shader.setFloatUniform("iPressProgress", pressProgress)
+                    shader.setColorUniform(
+                        "iTintColor",
+                        android.graphics.Color.valueOf(tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha)
+                    )
+                    drawRect(shaderBrush)
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            listOf(Color.White.copy(.65f), tintColor.copy(.35f), Color.White.copy(.25f))
+                        ),
+                        cornerRadius = CornerRadius(cornerRadius.toPx()),
+                        style = Stroke(1.2.dp.toPx())
+                    )
+                }
+            } else {
+                Canvas(Modifier.matchParentSize()) {
+                    val cr = CornerRadius(cornerRadius.toPx())
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(tintColor.copy(.28f), Color(0xFF0F172A).copy(.72f), tintColor.copy(.18f))),
+                        cornerRadius = cr
+                    )
+                    drawRoundRect(
+                        Brush.linearGradient(listOf(Color.White.copy(.48f), Color.Transparent)),
+                        cornerRadius = cr
+                    )
+                    drawRoundRect(
+                        Brush.linearGradient(listOf(Color.White.copy(.60f), tintColor.copy(.30f), Color.White.copy(.20f))),
+                        cornerRadius = cr, style = Stroke(1.2.dp.toPx())
+                    )
+                }
             }
         } else {
             Canvas(Modifier.matchParentSize()) {
