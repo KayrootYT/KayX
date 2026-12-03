@@ -27,11 +27,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Native Compose translation of KayX's 3D Crystal Glass HTML reference.
- * Layered translucent glass, optical top sheen, inner bevel and a colored
- * reflection. No continuous water simulation: dense file grids stay smooth.
- */
+/** Native Compose material port of 12.html: raised clear crystal, stepped wall,
+ * double optical bevel, top specular reflection and a colored inner-lens glow. */
 @Composable
 fun Tile3D(
     modifier: Modifier,
@@ -41,72 +38,75 @@ fun Tile3D(
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
-        modifier
-            .graphicsLayer { this.rotationY = rotationY; cameraDistance = 18f * density }
+        modifier.graphicsLayer { this.rotationY = rotationY; cameraDistance = 18f * density }
             .drawBehind {
-                val radius = corner.toPx()
-                val depth = (size.height * .075f).coerceAtMost(4.dp.toPx())
-                val face = Size(size.width, (size.height - depth).coerceAtLeast(0f))
-                val low = lerp(color, Color.Black, .38f)
+                val r = corner.toPx()
+                val w = size.width
+                val h = size.height
+                val d = (size.minDimension * .10f).coerceAtMost(4.dp.toPx())
+                val fh = (h - d).coerceAtLeast(0f)
+                val face = Size(w, fh)
+                val dark = lerp(color, Color.Black, .56f)
+                val mid = lerp(color, Color.Black, .28f)
 
+                // Thick stepped lower wall and dark crystal side.
                 drawRoundRect(
-                    Brush.verticalGradient(listOf(low.copy(alpha = .88f), color.copy(alpha = .48f))),
-                    Offset(0f, depth), face, CornerRadius(radius)
+                    Brush.verticalGradient(listOf(lerp(color, Color.White, .38f), mid, dark), d, h),
+                    Offset(0f, d), Size(w, h - d), CornerRadius(r)
+                )
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color.White.copy(.48f), mid.copy(.76f), dark), d, h),
+                    Offset(0f, d), Size(w, h - d), CornerRadius(r),
+                    style = Stroke((size.minDimension * .035f).coerceAtLeast(1.dp.toPx()))
+                )
+
+                // Clear glass face: transparent gradients rather than a flat colored square.
+                drawRoundRect(
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(.34f), Color.White.copy(.12f), color.copy(.12f), Color.Transparent),
+                        Offset(w * .24f, fh * .12f), size.maxDimension * .92f
+                    ), Offset.Zero, face, CornerRadius(r)
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .25f), color.copy(alpha = .25f), low.copy(alpha = .34f)),
-                        Offset.Zero, Offset(size.width, face.height)
-                    ),
-                    Offset.Zero, face, CornerRadius(radius)
+                        listOf(Color.White.copy(.20f), Color.White.copy(.055f), color.copy(.12f)),
+                        Offset.Zero, Offset(w, fh)
+                    ), Offset.Zero, face, CornerRadius(r)
                 )
+                // Curved top sheen and colored lower reflection.
                 drawRoundRect(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = .40f), Color.White.copy(alpha = .10f), Color.Transparent),
-                        0f, face.height * .70f
-                    ),
-                    Offset(size.width * .035f, face.height * .035f),
-                    Size(size.width * .93f, face.height * .60f),
-                    CornerRadius(radius * .84f)
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(.46f), Color.White.copy(.13f), Color.Transparent),
+                        Offset(w * .5f, fh * .015f), w * .78f
+                    ), Offset(w * .035f, fh * .025f), Size(w * .93f, fh * .54f), CornerRadius(r * .88f)
                 )
                 drawRoundRect(
                     Brush.radialGradient(
-                        listOf(color.copy(alpha = .28f), color.copy(alpha = .08f), Color.Transparent),
-                        center = Offset(size.width * .5f, face.height * .90f),
-                        radius = size.maxDimension * .72f
-                    ),
-                    Offset.Zero, face, CornerRadius(radius)
+                        listOf(color.copy(.34f), color.copy(.12f), Color.Transparent),
+                        Offset(w * .5f, fh * .94f), w * .72f
+                    ), Offset.Zero, face, CornerRadius(r)
+                )
+                // Bright outer rim and inset glass wall.
+                drawRoundRect(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(.88f), Color.White.copy(.28f), color.copy(.42f)),
+                        Offset.Zero, Offset(w, fh)
+                    ), Offset.Zero, face, CornerRadius(r),
+                    style = Stroke((size.minDimension * .026f).coerceAtLeast(.8.dp.toPx()))
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .82f), Color.White.copy(alpha = .18f), color.copy(alpha = .36f)),
-                        Offset.Zero, Offset(size.width, face.height)
-                    ),
-                    Offset.Zero, face, CornerRadius(radius),
-                    style = Stroke((size.minDimension * .035f).coerceAtLeast(1.dp.toPx()))
-                )
-                drawRoundRect(
-                    Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .42f), Color.White.copy(alpha = .06f), Color.Black.copy(alpha = .20f)),
-                        Offset.Zero, Offset(size.width, face.height)
-                    ),
-                    Offset(size.width * .055f, face.height * .055f),
-                    Size(size.width * .89f, face.height * .88f),
-                    CornerRadius(radius * .78f),
-                    style = Stroke(.8.dp.toPx())
+                        listOf(Color.White.copy(.50f), Color.White.copy(.10f), Color.Black.copy(.24f)),
+                        Offset.Zero, Offset(w, fh)
+                    ), Offset(w * .055f, fh * .055f), Size(w * .89f, fh * .87f),
+                    CornerRadius(r * .78f), style = Stroke((size.minDimension * .012f).coerceAtLeast(.55.dp.toPx()))
                 )
                 drawLine(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .72f), Color.Transparent)),
-                    Offset(size.width * .15f, 1.dp.toPx()),
-                    Offset(size.width * .85f, 1.dp.toPx()),
-                    strokeWidth = 1.2.dp.toPx()
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(.82f), Color.White.copy(.20f), Color.Transparent)),
+                    Offset(w * .17f, 1.dp.toPx()), Offset(w * .83f, 1.dp.toPx()),
+                    strokeWidth = (size.minDimension * .025f).coerceAtLeast(.8.dp.toPx())
                 )
-                drawLine(
-                    color.copy(alpha = .60f),
-                    Offset(size.width * .20f, face.height - 1.dp.toPx()),
-                    Offset(size.width * .80f, face.height - 1.dp.toPx()),
-                    strokeWidth = 1.dp.toPx()
-                )
+                drawLine(color.copy(.72f), Offset(w * .22f, fh - 1.dp.toPx()), Offset(w * .78f, fh - 1.dp.toPx()), 1.dp.toPx())
             }
             .padding(bottom = 3.dp),
         contentAlignment = Alignment.Center,
@@ -114,12 +114,7 @@ fun Tile3D(
     )
 }
 
-/**
- * Raised crystal app icon. The glyph is built from stacked vector passes:
- * soft bloom, dark lower extrusion, colored mid-face and a narrow specular
- * highlight. This gives existing app symbols a sculpted 3D read without
- * replacing their semantic vector artwork.
- */
+/** Shared raised enamel glyph + crystal housing, used by every existing Icon3D call site. */
 @Composable
 fun Icon3D(
     icon: ImageVector,
@@ -129,47 +124,37 @@ fun Icon3D(
     contentDescription: String? = null
 ) {
     val rotation by animateFloatAsState(
-        targetValue = if (flip) 360f else 0f,
-        animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessMedium),
+        if (flip) 360f else 0f,
+        spring(dampingRatio = .68f, stiffness = Spring.StiffnessMedium),
         label = "kayx-crystal-icon-rotation"
     )
     val scale by animateFloatAsState(
-        targetValue = if (flip) .92f else 1f,
-        animationSpec = spring(dampingRatio = .52f, stiffness = Spring.StiffnessHigh),
+        if (flip) .92f else 1f,
+        spring(dampingRatio = .52f, stiffness = Spring.StiffnessHigh),
         label = "kayx-crystal-icon-scale"
     )
     Tile3D(
-        Modifier
-            .size(size)
-            .shadow(size * .16f, androidx.compose.foundation.shape.RoundedCornerShape(size * .28f), clip = false)
+        Modifier.size(size)
+            .shadow(size * .22f, androidx.compose.foundation.shape.RoundedCornerShape(size * .28f), clip = false)
             .graphicsLayer { scaleX = scale; scaleY = scale },
-        color = color,
-        corner = size * .28f,
-        rotationY = rotation
+        color, size * .28f, rotation
     ) {
-        val glyph = size * .53f
-        val dark = lerp(color, Color.Black, .58f)
-        val mid = lerp(color, Color.White, .18f)
-        val bright = lerp(color, Color.White, .68f)
-
-        // Colored bloom behind the raised glyph.
-        Box(
-            Modifier.size(glyph * 1.45f).drawBehind {
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(color.copy(alpha = .42f), color.copy(alpha = .14f), Color.Transparent),
-                        radius = size.toPx() * .48f
-                    )
+        val glyph = size * .62f
+        val dark = lerp(color, Color.Black, .62f)
+        val mid = lerp(color, Color.White, .12f)
+        val bright = lerp(color, Color.White, .76f)
+        Box(Modifier.size(glyph * 1.45f).drawBehind {
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(color.copy(.44f), color.copy(.16f), Color.Transparent),
+                    radius = size.toPx() * .50f
                 )
-            }
-        )
-        // Three offset vector passes form the icon's visible extrusion.
-        Icon(icon, null, Modifier.size(glyph).offset(1.2.dp, 3.0.dp), tint = Color.Black.copy(alpha = .46f))
-        Icon(icon, null, Modifier.size(glyph).offset(.7.dp, 2.1.dp), tint = dark)
-        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.0.dp), tint = mid)
-        // Main enamel-like face.
+            )
+        })
+        Icon(icon, null, Modifier.size(glyph).offset(1.1.dp, 2.7.dp), tint = Color.Black.copy(.58f))
+        Icon(icon, null, Modifier.size(glyph).offset(.7.dp, 1.9.dp), tint = dark)
+        Icon(icon, null, Modifier.size(glyph).offset(.25.dp, 1.dp), tint = mid)
         Icon(icon, null, Modifier.size(glyph), tint = bright)
-        // Tiny specular pass gives the upper edge a polished highlight.
-        Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(alpha = .42f))
+        Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(.58f))
     }
 }
