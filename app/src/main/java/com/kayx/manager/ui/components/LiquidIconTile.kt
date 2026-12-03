@@ -106,16 +106,19 @@ fun LiquidIconTile(
     )
 
     val infiniteTransition = rememberInfiniteTransition(label = "liquid_wave")
-    val animatedTime by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.28318f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(5000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wave_time"
-    )
-    val time = if (enableWaveAnimation) animatedTime else 0f
+    val time by if (enableWaveAnimation) {
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.28318f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(5000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wave_time"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
     val shape = RoundedCornerShape(cornerRadius)
     val clickableModifier = if (onClick != null) {
         Modifier.clickable(
