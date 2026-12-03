@@ -27,8 +27,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Static crystal tile: layered extrusion, glass face, inner bevel and specular edge.
- * Intentionally has no infinite shimmer so dense file lists stay battery-friendly.
+ * Native Compose translation of KayX's 3D Crystal Glass HTML reference.
+ * Layered translucent glass, optical top sheen, inner bevel and a colored
+ * reflection. No continuous water simulation: dense file grids stay smooth.
  */
 @Composable
 fun Tile3D(
@@ -43,47 +44,66 @@ fun Tile3D(
             .graphicsLayer { this.rotationY = rotationY; cameraDistance = 18f * density }
             .drawBehind {
                 val radius = corner.toPx()
-                val depth = (size.height * .085f).coerceAtMost(5.dp.toPx())
-                val faceHeight = size.height - depth
-                val top = lerp(color, Color.White, .48f)
-                val base = lerp(color, Color.Black, .24f)
+                val depth = (size.height * .075f).coerceAtMost(4.dp.toPx())
+                val face = Size(size.width, (size.height - depth).coerceAtLeast(0f))
+                val low = lerp(color, Color.Black, .38f)
+
                 drawRoundRect(
-                    Brush.verticalGradient(listOf(lerp(color, Color.Black, .68f), base)),
-                    Offset(0f, depth), Size(size.width, faceHeight), CornerRadius(radius)
+                    Brush.verticalGradient(listOf(low.copy(alpha = .88f), color.copy(alpha = .48f))),
+                    Offset(0f, depth), face, CornerRadius(radius)
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(top, color, lerp(color, Color.Black, .20f)),
-                        Offset.Zero, Offset(size.width, faceHeight)
+                        listOf(Color.White.copy(alpha = .25f), color.copy(alpha = .25f), low.copy(alpha = .34f)),
+                        Offset.Zero, Offset(size.width, face.height)
                     ),
-                    Offset(0f, 0f), Size(size.width, faceHeight), CornerRadius(radius)
+                    Offset.Zero, face, CornerRadius(radius)
                 )
                 drawRoundRect(
                     Brush.verticalGradient(
                         listOf(Color.White.copy(alpha = .40f), Color.White.copy(alpha = .10f), Color.Transparent),
-                        0f, faceHeight * .64f
+                        0f, face.height * .70f
                     ),
-                    Offset(size.width * .045f, faceHeight * .045f),
-                    Size(size.width * .91f, faceHeight * .55f), CornerRadius(radius * .82f)
+                    Offset(size.width * .035f, face.height * .035f),
+                    Size(size.width * .93f, face.height * .60f),
+                    CornerRadius(radius * .84f)
+                )
+                drawRoundRect(
+                    Brush.radialGradient(
+                        listOf(color.copy(alpha = .28f), color.copy(alpha = .08f), Color.Transparent),
+                        center = Offset(size.width * .5f, face.height * .90f),
+                        radius = size.maxDimension * .72f
+                    ),
+                    Offset.Zero, face, CornerRadius(radius)
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .66f), Color.White.copy(alpha = .10f), color.copy(alpha = .48f)),
-                        Offset.Zero, Offset(size.width, faceHeight)
+                        listOf(Color.White.copy(alpha = .82f), Color.White.copy(alpha = .18f), color.copy(alpha = .36f)),
+                        Offset.Zero, Offset(size.width, face.height)
                     ),
-                    Offset.Zero, Size(size.width, faceHeight), CornerRadius(radius),
-                    style = Stroke((size.minDimension * .022f).coerceAtLeast(1.dp.toPx()))
+                    Offset.Zero, face, CornerRadius(radius),
+                    style = Stroke((size.minDimension * .035f).coerceAtLeast(1.dp.toPx()))
+                )
+                drawRoundRect(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = .42f), Color.White.copy(alpha = .06f), Color.Black.copy(alpha = .20f)),
+                        Offset.Zero, Offset(size.width, face.height)
+                    ),
+                    Offset(size.width * .055f, face.height * .055f),
+                    Size(size.width * .89f, face.height * .88f),
+                    CornerRadius(radius * .78f),
+                    style = Stroke(.8.dp.toPx())
                 )
                 drawLine(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .58f), Color.Transparent)),
-                    Offset(size.width * .14f, 1.dp.toPx()),
-                    Offset(size.width * .86f, 1.dp.toPx()),
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .72f), Color.Transparent)),
+                    Offset(size.width * .15f, 1.dp.toPx()),
+                    Offset(size.width * .85f, 1.dp.toPx()),
                     strokeWidth = 1.2.dp.toPx()
                 )
                 drawLine(
-                    color.copy(alpha = .42f),
-                    Offset(size.width * .20f, faceHeight - 1.dp.toPx()),
-                    Offset(size.width * .80f, faceHeight - 1.dp.toPx()),
+                    color.copy(alpha = .60f),
+                    Offset(size.width * .20f, face.height - 1.dp.toPx()),
+                    Offset(size.width * .80f, face.height - 1.dp.toPx()),
                     strokeWidth = 1.dp.toPx()
                 )
             }
@@ -93,7 +113,7 @@ fun Tile3D(
     )
 }
 
-/** Dimensional icon with a restrained spring response when selected. */
+/** Crystal-glass icon with a specular glyph, soft colored bloom and spring response. */
 @Composable
 fun Icon3D(
     icon: ImageVector,
@@ -115,11 +135,11 @@ fun Icon3D(
     Tile3D(
         Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
         color = color,
-        corner = size * .27f,
+        corner = size * .28f,
         rotationY = rotation
     ) {
-        val glyph = size * .52f
-        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.5.dp), tint = Color.Black.copy(alpha = .34f))
-        Icon(icon, contentDescription, Modifier.size(glyph), tint = Color.White)
+        val glyph = size * .53f
+        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.8.dp), tint = Color.Black.copy(alpha = .48f))
+        Icon(icon, contentDescription, Modifier.size(glyph).offset(0.dp, -.4.dp), tint = lerp(color, Color.White, .58f))
     }
 }
