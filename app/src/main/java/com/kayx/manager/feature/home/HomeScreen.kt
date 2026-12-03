@@ -341,14 +341,14 @@ private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onCli
 
 private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val onClick: () -> Unit)
 
-private val HOME_TILE_ICON_SIZE = 56.dp
+private val HOME_TILE_ICON_SIZE = 48.dp
 
 @Composable
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
     val shape = RoundedCornerShape(24.dp)
     GlassCard(
-        modifier = modifier.height(122.dp),
+        modifier = modifier.height(106.dp),
         shape = shape,
         tint = t.color.copy(alpha = if (palette.dark) .16f else .10f),
         onClick = t.onClick
@@ -365,15 +365,15 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     )
             )
             Column(
-                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 5.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
-                    Modifier.size(54.dp),
+                    Modifier.size(46.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 42.dp, contentDescription = t.name)
+                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 36.dp, contentDescription = t.name)
                 }
                 Text(
                     t.name,
