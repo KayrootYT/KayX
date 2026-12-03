@@ -224,10 +224,26 @@ fun CrystalAssetIcon3D(
         color = color,
         corner = size * .28f
     ) {
+        val glyphSize = size * .59f
+        // Offset dark enamel passes create visible side depth beneath each custom glyph.
+        Image(
+            painter = painterResource(drawableRes),
+            contentDescription = null,
+            modifier = Modifier.size(glyphSize).offset(y = 2.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black.copy(alpha = .48f)),
+            alpha = .78f
+        )
+        Image(
+            painter = painterResource(drawableRes),
+            contentDescription = null,
+            modifier = Modifier.size(glyphSize).offset(y = 1.dp),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black.copy(alpha = .24f)),
+            alpha = .88f
+        )
         Image(
             painter = painterResource(drawableRes),
             contentDescription = contentDescription,
-            modifier = Modifier.size(size * .59f)
+            modifier = Modifier.size(glyphSize)
         )
     }
 }
