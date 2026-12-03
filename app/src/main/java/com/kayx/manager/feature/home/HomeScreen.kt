@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.kayx.manager.data.filesystem.RecentFiles
 import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -129,6 +130,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     ) {
         // Premium file-manager identity header inspired by the supplied dashboard references.
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.kayx_brand_icon),
+                contentDescription = "KayX",
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(16.dp))
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
