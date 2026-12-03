@@ -141,7 +141,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             Spacer(Modifier.width(9.dp))
             GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = onSettings) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 27.dp, contentDescription = "Settings")
+                    com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_settings, Accent, size = 27.dp, contentDescription = "Settings")
                 }
             }
         }
@@ -197,9 +197,9 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun num(v: Int?) = v?.let { "%,d".format(it) } ?: "…"
         fun cnt(c: Category) = num(counts[c.name])
         val cats = listOf(
-            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.kayx_extra_pictures) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
+            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.kayx_extra_pictures, glyphRes = R.drawable.crystal_photos) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
             CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = R.drawable.home3d_videos) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
-            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.kayx_extra_music) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
+            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.kayx_extra_music, glyphRes = R.drawable.crystal_music) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
             CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = R.drawable.kayx_extra_documents_folder) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
             CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = R.drawable.home3d_apks) { onPush(Category.APKS.name, Tool.CATEGORY) },
             CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = R.drawable.home3d_archives) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
@@ -229,8 +229,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
         val quick = listOf(
-            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.kayx_extra_whatsapp) { open(target("WhatsApp")) },
-            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.kayx_extra_screenshots) { open(target("Screenshots")) },
+            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.kayx_extra_whatsapp, glyphRes = R.drawable.crystal_messages) { open(target("WhatsApp")) },
+            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.kayx_extra_screenshots, glyphRes = R.drawable.crystal_camera) { open(target("Screenshots")) },
             CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps) { onApps() },
             CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.kayx_extra_downloads) { open(target("Downloads")) },
             CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.kayx_extra_recorder) { open(target("Recorder")) },
@@ -339,7 +339,7 @@ private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onCli
     }
 }
 
-private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val onClick: () -> Unit)
+private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val glyphRes: Int? = null, val onClick: () -> Unit)
 
 private val HOME_TILE_ICON_SIZE = 44.dp
 
@@ -373,7 +373,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     Modifier.size(HOME_TILE_ICON_SIZE),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
+                    if (t.glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(t.glyphRes, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name) else com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
                 }
                 Text(
                     t.name,
