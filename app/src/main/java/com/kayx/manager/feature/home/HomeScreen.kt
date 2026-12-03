@@ -127,7 +127,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         // Premium file-manager identity header inspired by the supplied dashboard references.
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {\n            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
                 Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
@@ -238,7 +239,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         val folders = listOf(
             "DCIM" to Environment.DIRECTORY_DCIM, "Documents" to Environment.DIRECTORY_DOCUMENTS, "Music" to Environment.DIRECTORY_MUSIC,
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
-        ).map { (n, d) ->\n            val folder = Environment.getExternalStoragePublicDirectory(d)
+        ).map { (n, d) ->
+            val folder = Environment.getExternalStoragePublicDirectory(d)
             CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
@@ -442,7 +444,9 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
             Triple(total, free, (total - free).coerceAtLeast(0L))
         }.getOrNull()
     }
-    val palette = com.kayx.manager.ui.theme.LocalPalette.current\n    val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f\n    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = if (palette.dark) .15f else .09f), onClick = onClick) {
+    val palette = com.kayx.manager.ui.theme.LocalPalette.current
+    val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = if (palette.dark) .15f else .09f), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
