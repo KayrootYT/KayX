@@ -145,36 +145,18 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
             }
         }
-        // Reference-matched search toolbar with quick scan and settings actions.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassCard(
-                Modifier.weight(1f).height(54.dp),
-                shape = RoundedCornerShape(22.dp),
-                onClick = onSearch
-            ) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Search files and folders...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
-                }
+        // Single, full-width search surface. Scan and Settings live only in the header.
+        GlassCard(
+            Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(22.dp),
+            onClick = onSearch
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Search files and folders...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted.copy(alpha = .7f), modifier = Modifier.size(18.dp))
             }
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = { showQrScanner = true }) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 34.dp, contentDescription = "Scan QR code")
-                }
-            }
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onSettings) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 34.dp, contentDescription = "Settings")
-                }
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            CrystalActionTile("Clean up", Icons.Default.CleaningServices, Modifier.weight(1f)) { onTool(Tool.CLEANUP) }
-            CrystalActionTile("Private", Icons.Default.Shield, Modifier.weight(1f)) { onTool(Tool.PRIVATE) }
-            CrystalActionTile("Apps", Icons.Default.Apps, Modifier.weight(1f)) { onApps() }
-            CrystalActionTile("Network", Icons.Default.Dns, Modifier.weight(1f)) { onTool(Tool.FTP) }
         }
         DeviceStorageSnapshot(root.absolutePath) { onOpen(root.absolutePath) }
         val marks = SettingsStore.bookmarks
@@ -273,8 +255,6 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Text("Storage and services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                StorageRow("Phone storage", Icons.Default.PieChart, Accent, root.absolutePath) { onOpen(root.absolutePath) }
-                HorizontalDivider(color = Fg.copy(.08f))
                 StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -299,23 +279,46 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         // Recent files
         val recent by produceState(emptyList<RecentFiles.Item>(), ctx) { value = withContext(Dispatchers.IO) { RecentFiles.query(ctx) } }
         if (recent.isNotEmpty()) {
-            Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    recent.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("${recent.size} items", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    recent.forEachIndexed { index, r ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { File(r.path).parent?.let(onOpen) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                            Modifier.fillMaxWidth()
+                                .clickable { File(r.path).parent?.let(onOpen) }
+                                .padding(horizontal = 5.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Description, null, tint = Accent, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    formatBytes(r.size) + "  ·  " + android.text.format.DateUtils.getRelativeTimeSpanString(r.modifiedMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
-                                    style = MaterialTheme.typography.labelSmall, color = TextMuted
+                            Box(
+                                Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                com.kayx.manager.ui.Icon3D(
+                                    Icons.Default.Description,
+                                    Accent,
+                                    size = 34.dp,
+                                    contentDescription = "Recent file"
                                 )
                             }
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    formatBytes(r.size) + "  ·  " + android.text.format.DateUtils.getRelativeTimeSpanString(r.modifiedMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
+                                    style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1
+                                )
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = TextMuted.copy(alpha = .72f), modifier = Modifier.size(18.dp))
+                        }
+                        if (index < recent.lastIndex) {
+                            HorizontalDivider(
+                                Modifier.padding(start = 56.dp),
+                                color = Fg.copy(alpha = .07f)
+                            )
                         }
                     }
                 }
@@ -342,41 +345,48 @@ private val HOME_TILE_ICON_SIZE = 56.dp
 
 @Composable
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
-    val interaction = remember(t.name) { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) .955f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "kayx-file-tile-scale")
-    val shape = RoundedCornerShape(24.dp)
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
-    val outline = Brush.linearGradient(
-        listOf(Color.White.copy(alpha = if (palette.dark) .20f else .88f), t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .06f else .55f))
-    )
-    Box(
-        modifier.height(122.dp).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (palette.dark) .075f else .78f),
-                        palette.surface.copy(alpha = if (palette.dark) .82f else .94f),
-                        t.color.copy(alpha = if (palette.dark) .075f else .055f)
-                    )
-                ), shape
-            )
-            .border(1.dp, outline, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = t.onClick)
-            .padding(horizontal = 5.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center
+    val shape = RoundedCornerShape(24.dp)
+    GlassCard(
+        modifier = modifier.height(122.dp),
+        shape = shape,
+        tint = t.color.copy(alpha = if (palette.dark) .16f else .10f),
+        onClick = t.onClick
     ) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxSize()) {
+            // Restrained crystal bloom gives each category a distinct accent without a flat neon fill.
             Box(
-                Modifier.size(51.dp)
-                    .background(Brush.linearGradient(listOf(t.color.copy(alpha = .24f), Color.White.copy(alpha = if (palette.dark) .10f else .72f), t.color.copy(alpha = .10f))), RoundedCornerShape(18.dp))
-                    .border(1.dp, Color.White.copy(alpha = if (palette.dark) .18f else .82f), RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center
+                Modifier.align(Alignment.TopStart).size(62.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(t.color.copy(alpha = if (palette.dark) .19f else .13f), Color.Transparent)
+                        ),
+                        CircleShape
+                    )
+            )
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 5.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 35.dp, contentDescription = t.name)
+                Box(
+                    Modifier.size(54.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = 42.dp, contentDescription = t.name)
+                }
+                Text(
+                    t.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                if (t.count.isNotEmpty()) {
+                    Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
+                }
             }
-            Text(t.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (t.count.isNotEmpty()) Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
     }
 }
@@ -425,25 +435,6 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
 
 
 @Composable
-private fun CrystalActionTile(
-    title: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    GlassCard(modifier.height(104.dp), shape = RoundedCornerShape(23.dp), tint = Accent.copy(alpha = .10f), onClick = onClick) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = title)
-            Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
-@Composable
 private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     val snapshot = remember(path) {
         runCatching {
@@ -453,7 +444,9 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
             Triple(total, free, (total - free).coerceAtLeast(0L))
         }.getOrNull()
     }
-    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = .13f), onClick = onClick) {
+    val palette = com.kayx.manager.ui.theme.LocalPalette.current
+    val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = if (palette.dark) .15f else .09f), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
@@ -476,17 +469,17 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
                     Spacer(Modifier.width(7.dp))
                     Text("free of ${formatBytes(total)}", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(bottom = 4.dp))
                     Spacer(Modifier.weight(1f))
-                    Text("${(fraction * 100).toInt()}% used", style = MaterialTheme.typography.labelMedium, color = Accent, modifier = Modifier.padding(bottom = 4.dp))
+                    Text("${(fraction * 100).toInt()}% used", style = MaterialTheme.typography.labelMedium, color = Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(9.dp), color = Color(0xFFB78AFF), trackColor = Color.White.copy(.12f))
+                LinearProgressIndicator(progress = { animatedFraction }, modifier = Modifier.fillMaxWidth().height(9.dp), color = Accent, trackColor = Fg.copy(alpha = .14f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(Color(0xFFB78AFF), CircleShape))
+                        Box(Modifier.size(7.dp).background(Accent, CircleShape))
                         Spacer(Modifier.width(6.dp))
                         Text("${formatBytes(used)} used", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(Color(0xFF67D6B0), CircleShape))
+                        Box(Modifier.size(7.dp).background(Color(0xFF67CFAE), CircleShape))
                         Spacer(Modifier.width(6.dp))
                         Text("${formatBytes(free)} available", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
