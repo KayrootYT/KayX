@@ -420,7 +420,7 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title)
+        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title, pressed = pressed)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
