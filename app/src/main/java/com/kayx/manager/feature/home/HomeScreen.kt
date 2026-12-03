@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.components.LiquidIconTile
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Accent2
@@ -373,7 +374,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     Modifier.size(HOME_TILE_ICON_SIZE),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (t.glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(t.glyphRes, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name) else com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
+                    LiquidIconTile(icon = t.icon, contentDescription = t.name, tintColor = t.color, tileSize = HOME_TILE_ICON_SIZE, iconSize = HOME_TILE_ICON_SIZE * .62f, enableWaveAnimation = false, assetRes = t.glyphRes)
                 }
                 Text(
                     t.name,
@@ -417,7 +418,7 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(glyphRes, iconColor, size = 52.dp, contentDescription = title) else com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title)
+        LiquidIconTile(icon = icon, contentDescription = title, tintColor = iconColor, tileSize = 48.dp, iconSize = 28.dp, enableWaveAnimation = false, assetRes = glyphRes)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
