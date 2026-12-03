@@ -347,11 +347,14 @@ private val HOME_TILE_ICON_SIZE = 44.dp
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
     val shape = RoundedCornerShape(24.dp)
+    val tileInteraction = remember { MutableInteractionSource() }
+    val tilePressed by tileInteraction.collectIsPressedAsState()
     GlassCard(
         modifier = modifier.height(106.dp),
         shape = shape,
         tint = t.color.copy(alpha = if (palette.dark) .16f else .10f),
-        onClick = t.onClick
+        onClick = t.onClick,
+        interactionSource = tileInteraction
     ) {
         Box(Modifier.fillMaxSize()) {
             // Restrained crystal bloom gives each category a distinct accent without a flat neon fill.
@@ -373,7 +376,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     Modifier.size(HOME_TILE_ICON_SIZE),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
+                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name, pressed = tilePressed)
                 }
                 Text(
                     t.name,
