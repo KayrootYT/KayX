@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -113,7 +114,12 @@ fun Tile3D(
     )
 }
 
-/** Crystal-glass icon with a specular glyph, soft colored bloom and spring response. */
+/**
+ * Raised crystal app icon. The glyph is built from stacked vector passes:
+ * soft bloom, dark lower extrusion, colored mid-face and a narrow specular
+ * highlight. This gives existing app symbols a sculpted 3D read without
+ * replacing their semantic vector artwork.
+ */
 @Composable
 fun Icon3D(
     icon: ImageVector,
@@ -133,13 +139,37 @@ fun Icon3D(
         label = "kayx-crystal-icon-scale"
     )
     Tile3D(
-        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
+        Modifier
+            .size(size)
+            .shadow(size * .16f, androidx.compose.foundation.shape.RoundedCornerShape(size * .28f), clip = false)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
         color = color,
         corner = size * .28f,
         rotationY = rotation
     ) {
         val glyph = size * .53f
-        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.8.dp), tint = Color.Black.copy(alpha = .48f))
-        Icon(icon, contentDescription, Modifier.size(glyph).offset(0.dp, -.4.dp), tint = lerp(color, Color.White, .58f))
+        val dark = lerp(color, Color.Black, .58f)
+        val mid = lerp(color, Color.White, .18f)
+        val bright = lerp(color, Color.White, .68f)
+
+        // Colored bloom behind the raised glyph.
+        Box(
+            Modifier.size(glyph * 1.45f).drawBehind {
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(color.copy(alpha = .42f), color.copy(alpha = .14f), Color.Transparent),
+                        radius = size.toPx() * .48f
+                    )
+                )
+            }
+        )
+        // Three offset vector passes form the icon's visible extrusion.
+        Icon(icon, null, Modifier.size(glyph).offset(1.2.dp, 3.0.dp), tint = Color.Black.copy(alpha = .46f))
+        Icon(icon, null, Modifier.size(glyph).offset(.7.dp, 2.1.dp), tint = dark)
+        Icon(icon, null, Modifier.size(glyph).offset(0.dp, 1.0.dp), tint = mid)
+        // Main enamel-like face.
+        Icon(icon, null, Modifier.size(glyph), tint = bright)
+        // Tiny specular pass gives the upper edge a polished highlight.
+        Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(alpha = .42f))
     }
 }
