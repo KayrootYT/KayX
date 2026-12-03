@@ -127,8 +127,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         // Premium file-manager identity header inspired by the supplied dashboard references.
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
                 Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
@@ -145,36 +144,18 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
             }
         }
-        // Reference-matched search toolbar with quick scan and settings actions.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassCard(
-                Modifier.weight(1f).height(54.dp),
-                shape = RoundedCornerShape(22.dp),
-                onClick = onSearch
-            ) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Search files and folders...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
-                }
+        // Single, full-width search surface. Scan and Settings live only in the header.
+        GlassCard(
+            Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(22.dp),
+            onClick = onSearch
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Search files and folders...", Modifier.weight(1f), color = TextMuted, style = MaterialTheme.typography.bodyLarge)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted.copy(alpha = .7f), modifier = Modifier.size(18.dp))
             }
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = { showQrScanner = true }) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 34.dp, contentDescription = "Scan QR code")
-                }
-            }
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onSettings) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 34.dp, contentDescription = "Settings")
-                }
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            CrystalActionTile("Clean up", Icons.Default.CleaningServices, Modifier.weight(1f)) { onTool(Tool.CLEANUP) }
-            CrystalActionTile("Private", Icons.Default.Shield, Modifier.weight(1f)) { onTool(Tool.PRIVATE) }
-            CrystalActionTile("Apps", Icons.Default.Apps, Modifier.weight(1f)) { onApps() }
-            CrystalActionTile("Network", Icons.Default.Dns, Modifier.weight(1f)) { onTool(Tool.FTP) }
         }
         DeviceStorageSnapshot(root.absolutePath) { onOpen(root.absolutePath) }
         val marks = SettingsStore.bookmarks
@@ -257,8 +238,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         val folders = listOf(
             "DCIM" to Environment.DIRECTORY_DCIM, "Documents" to Environment.DIRECTORY_DOCUMENTS, "Music" to Environment.DIRECTORY_MUSIC,
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
-        ).map { (n, d) ->
-            val folder = Environment.getExternalStoragePublicDirectory(d)
+        ).map { (n, d) ->            val folder = Environment.getExternalStoragePublicDirectory(d)
             CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
@@ -387,8 +367,7 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
     val total = stat?.totalBytes ?: 0L
     val avail = stat?.availableBytes ?: 0L
     val used = (total - avail).coerceAtLeast(0L)
-    val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-    val animatedFrac by animateFloatAsState(
+    val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f    val animatedFrac by animateFloatAsState(
         targetValue = frac,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "kayx-storage-usage"
@@ -423,25 +402,6 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
     }
 }
 
-
-@Composable
-private fun CrystalActionTile(
-    title: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    GlassCard(modifier.height(104.dp), shape = RoundedCornerShape(23.dp), tint = Accent.copy(alpha = .10f), onClick = onClick) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = title)
-            Text(title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
 
 @Composable
 private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
