@@ -187,6 +187,16 @@ private fun SectionTitle(text: String) =
 
 @Composable
 private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+    val glyphRes = when (title) {
+        "Large files" -> R.drawable.crystal_storage
+        "Duplicate files" -> R.drawable.crystal_duplicate
+        "Old videos" -> R.drawable.crystal_video
+        "Tags" -> R.drawable.crystal_tag
+        "Private space" -> R.drawable.crystal_shield
+        "Recycle bin" -> R.drawable.crystal_trash
+        "Smali reference" -> R.drawable.crystal_code
+        else -> null
+    }
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), onClick = onClick) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
@@ -199,7 +209,7 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
                 ).border(1.dp, Accent.copy(.24f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title)
+                if (glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(glyphRes, Accent, size = 29.dp, contentDescription = title) else com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title)
             }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -213,6 +223,15 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
 
 @Composable
 private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+    val glyphRes = when (title) {
+        "Installed apps" -> R.drawable.crystal_apps
+        "Signing keys" -> R.drawable.crystal_key
+        "Terminal" -> R.drawable.crystal_code
+        "Root explorer" -> R.drawable.crystal_folder
+        "Network storage" -> R.drawable.crystal_ftp
+        "Streaming player" -> R.drawable.crystal_video
+        else -> null
+    }
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp), onClick = onClick) {
         Column(
             Modifier.fillMaxWidth().height(142.dp).padding(14.dp),
@@ -224,7 +243,7 @@ private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick
                     RoundedCornerShape(17.dp)
                 ).border(1.dp, Accent.copy(.28f), RoundedCornerShape(17.dp)),
                 contentAlignment = Alignment.Center
-            ) { com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title) }
+            ) { if (glyphRes != null) com.kayx.manager.ui.CrystalAssetIcon3D(glyphRes, Accent, size = 29.dp, contentDescription = title) else com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title) }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
@@ -255,7 +274,7 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
                             ),
                             contentAlignment = Alignment.Center
                         ) {
-                            com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Accent, size = 30.dp, contentDescription = "Device storage")
+                            com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_storage, Accent, size = 30.dp, contentDescription = "Device storage")
                         }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -317,7 +336,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                         Brush.linearGradient(listOf(Accent.copy(.30f), Accent.copy(.08f))),
                         RoundedCornerShape(19.dp)
                     ), contentAlignment = Alignment.Center
-                ) { com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 32.dp, contentDescription = "Tools") }
+                ) { com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_tools, Accent, size = 32.dp, contentDescription = "Tools") }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.kayx.manager.data.filesystem.RecentFiles
 import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.components.LiquidIconTile
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Accent2
@@ -128,6 +130,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     ) {
         // Premium file-manager identity header inspired by the supplied dashboard references.
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.kayx_brand_icon),
+                contentDescription = "KayX",
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(16.dp))
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
@@ -141,7 +149,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             Spacer(Modifier.width(9.dp))
             GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = onSettings) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 27.dp, contentDescription = "Settings")
+                    com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_settings, Accent, size = 27.dp, contentDescription = "Settings")
                 }
             }
         }
@@ -197,14 +205,14 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun num(v: Int?) = v?.let { "%,d".format(it) } ?: "…"
         fun cnt(c: Category) = num(counts[c.name])
         val cats = listOf(
-            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.kayx_extra_pictures) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
-            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = R.drawable.home3d_videos) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
-            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.kayx_extra_music) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
-            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = R.drawable.kayx_extra_documents_folder) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
-            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = R.drawable.home3d_apks) { onPush(Category.APKS.name, Tool.CATEGORY) },
-            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = R.drawable.home3d_archives) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags) { onTool(Tool.TAGS) },
-            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space) { onTool(Tool.PRIVATE) },
+            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.kayx_extra_pictures, glyphRes = R.drawable.crystal_photos) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
+            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = R.drawable.home3d_videos, glyphRes = R.drawable.crystal_video) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
+            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.kayx_extra_music, glyphRes = R.drawable.crystal_music) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
+            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = R.drawable.kayx_extra_documents_folder, glyphRes = R.drawable.crystal_document) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
+            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = R.drawable.home3d_apks, glyphRes = R.drawable.crystal_apk) { onPush(Category.APKS.name, Tool.CATEGORY) },
+            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = R.drawable.home3d_archives, glyphRes = R.drawable.crystal_archive) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags, glyphRes = R.drawable.crystal_tag) { onTool(Tool.TAGS) },
+            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space, glyphRes = R.drawable.crystal_shield) { onTool(Tool.PRIVATE) },
         )
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
             Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -229,19 +237,19 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
         val quick = listOf(
-            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.kayx_extra_whatsapp) { open(target("WhatsApp")) },
-            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.kayx_extra_screenshots) { open(target("Screenshots")) },
-            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps) { onApps() },
-            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.kayx_extra_downloads) { open(target("Downloads")) },
-            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.kayx_extra_recorder) { open(target("Recorder")) },
-            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = R.drawable.home3d_bluetooth) { open(target("Bluetooth")) }
+            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.kayx_extra_whatsapp, glyphRes = R.drawable.crystal_messages) { open(target("WhatsApp")) },
+            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.kayx_extra_screenshots, glyphRes = R.drawable.crystal_camera) { open(target("Screenshots")) },
+            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps, glyphRes = R.drawable.crystal_apps) { onApps() },
+            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.kayx_extra_downloads, glyphRes = R.drawable.crystal_download) { open(target("Downloads")) },
+            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.kayx_extra_recorder, glyphRes = R.drawable.crystal_recorder) { open(target("Recorder")) },
+            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = R.drawable.home3d_bluetooth, glyphRes = R.drawable.crystal_bluetooth) { open(target("Bluetooth")) }
         )
         val folders = listOf(
             "DCIM" to Environment.DIRECTORY_DCIM, "Documents" to Environment.DIRECTORY_DOCUMENTS, "Music" to Environment.DIRECTORY_MUSIC,
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }, glyphRes = R.drawable.crystal_folder) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
             Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -255,10 +263,10 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Text("Storage and services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
+                StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/", glyphRes = R.drawable.crystal_folder) { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF35A9F5), size = 52.dp, contentDescription = "Cross-device services")
+                    com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_ftp, Color(0xFF35A9F5), size = 52.dp, contentDescription = "Cross-device services")
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Cross-device services", style = MaterialTheme.typography.titleSmall)
@@ -268,7 +276,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.RECYCLE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.DeleteOutline, Color(0xFFFF735F), size = 52.dp, contentDescription = "Recently deleted")
+                    com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_trash, Color(0xFFFF735F), size = 52.dp, contentDescription = "Recently deleted")
                     Spacer(Modifier.width(14.dp))
                     Text("Recently deleted", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
@@ -339,7 +347,7 @@ private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onCli
     }
 }
 
-private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val onClick: () -> Unit)
+private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val glyphRes: Int? = null, val onClick: () -> Unit)
 
 private val HOME_TILE_ICON_SIZE = 44.dp
 
@@ -373,7 +381,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     Modifier.size(HOME_TILE_ICON_SIZE),
                     contentAlignment = Alignment.Center
                 ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name)
+                    LiquidIconTile(icon = t.icon, contentDescription = t.name, tintColor = t.color, tileSize = HOME_TILE_ICON_SIZE, iconSize = HOME_TILE_ICON_SIZE * .62f, enableWaveAnimation = false, assetRes = t.glyphRes)
                 }
                 Text(
                     t.name,
@@ -392,7 +400,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
 }
 
 @Composable
-private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path: String, onClick: () -> Unit) {
+private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path: String, glyphRes: Int? = null, onClick: () -> Unit) {
     val stat = remember(path) { runCatching { StatFs(path) }.getOrNull() }
     val total = stat?.totalBytes ?: 0L
     val avail = stat?.availableBytes ?: 0L
@@ -417,7 +425,7 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title)
+        LiquidIconTile(icon = icon, contentDescription = title, tintColor = iconColor, tileSize = 48.dp, iconSize = 28.dp, enableWaveAnimation = false, assetRes = glyphRes)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -450,7 +458,7 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Storage, Color(0xFFB995FF), size = 28.dp, contentDescription = "Device storage")
+                    com.kayx.manager.ui.CrystalAssetIcon3D(R.drawable.crystal_storage, Color(0xFFB995FF), size = 28.dp, contentDescription = "Device storage")
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
