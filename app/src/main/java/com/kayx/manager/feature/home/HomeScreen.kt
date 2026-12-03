@@ -277,23 +277,46 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         // Recent files
         val recent by produceState(emptyList<RecentFiles.Item>(), ctx) { value = withContext(Dispatchers.IO) { RecentFiles.query(ctx) } }
         if (recent.isNotEmpty()) {
-            Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    recent.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("${recent.size} items", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    recent.forEachIndexed { index, r ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { File(r.path).parent?.let(onOpen) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                            Modifier.fillMaxWidth()
+                                .clickable { File(r.path).parent?.let(onOpen) }
+                                .padding(horizontal = 5.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Description, null, tint = Accent, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    formatBytes(r.size) + "  ·  " + android.text.format.DateUtils.getRelativeTimeSpanString(r.modifiedMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
-                                    style = MaterialTheme.typography.labelSmall, color = TextMuted
+                            Box(
+                                Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                com.kayx.manager.ui.Icon3D(
+                                    Icons.Default.Description,
+                                    Accent,
+                                    size = 34.dp,
+                                    contentDescription = "Recent file"
                                 )
                             }
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    formatBytes(r.size) + "  ·  " + android.text.format.DateUtils.getRelativeTimeSpanString(r.modifiedMs, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
+                                    style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1
+                                )
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = TextMuted.copy(alpha = .72f), modifier = Modifier.size(18.dp))
+                        }
+                        if (index < recent.lastIndex) {
+                            HorizontalDivider(
+                                Modifier.padding(start = 56.dp),
+                                color = Fg.copy(alpha = .07f)
+                            )
                         }
                     }
                 }
