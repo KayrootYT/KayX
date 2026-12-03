@@ -28,10 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Native Compose translation of the supplied 12.html crystal tile:
- * a transparent frosted face, visibly stepped glass sidewall, polished
- * double bevel, caustic lower reflection, tiny water beads and a raised glyph.
- * All artwork is drawn by Compose; no WebView, shader or continuous animation.
+ * Clear crystal housing with a colored inner glyph and a refracted color
+ * reflection on the lower glass. Pressing lifts the reflection upward.
  */
 @Composable
 fun Tile3D(
@@ -39,8 +37,14 @@ fun Tile3D(
     color: Color,
     corner: Dp = 11.dp,
     rotationY: Float = 0f,
+    pressed: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val press by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessMedium),
+        label = "crystal-reflection-press"
+    )
     Box(
         modifier
             .graphicsLayer { this.rotationY = rotationY; cameraDistance = 18f * density }
@@ -49,128 +53,126 @@ fun Tile3D(
                 val h = size.height
                 val r = corner.toPx().coerceAtMost(size.minDimension * .34f)
                 val depth = (size.minDimension * .105f).coerceAtMost(4.5.dp.toPx())
-                val faceHeight = (h - depth).coerceAtLeast(0f)
-                val face = Size(w, faceHeight)
-                val black = Color(0xFF06111D)
-                val sideDeep = lerp(color, black, .68f)
-                val sideMid = lerp(color, black, .34f)
+                val faceH = (h - depth).coerceAtLeast(0f)
+                val face = Size(w, faceH)
+                val clear = Color.White
+                val edge = Color(0xFF9CB7D4)
 
-                // Extruded crystal slab: bright shoulder, tinted side wall and dark foot.
+                // Transparent extruded glass sidewall: neutral, never category-filled.
                 drawRoundRect(
                     Brush.verticalGradient(
-                        listOf(lerp(color, Color.White, .52f), sideMid, sideDeep)
+                        listOf(Color.White.copy(.42f), Color(0xFFB8C8DD).copy(.18f), Color(0xFF16243A).copy(.26f))
                     ),
-                    topLeft = Offset(0f, depth * .42f),
-                    size = Size(w, h - depth * .42f),
-                    cornerRadius = CornerRadius(r)
+                    Offset(0f, depth * .36f), Size(w, h - depth * .36f), CornerRadius(r)
                 )
                 drawRoundRect(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(.58f), color.copy(.40f), sideDeep.copy(.94f))
+                        listOf(Color.White.copy(.78f), Color.White.copy(.25f), edge.copy(.20f))
                     ),
-                    topLeft = Offset(.5.dp.toPx(), depth * .55f),
-                    size = Size(w - 1.dp.toPx(), h - depth * .55f),
-                    cornerRadius = CornerRadius(r),
+                    Offset(.5.dp.toPx(), depth * .48f),
+                    Size(w - 1.dp.toPx(), h - depth * .48f),
+                    CornerRadius(r),
                     style = Stroke((size.minDimension * .026f).coerceAtLeast(1.dp.toPx()))
                 )
 
-                // Frosted clear-glass face with a soft upper-left reflection.
+                // Clear optical face; subtle white reflections only.
                 drawRoundRect(
                     Brush.radialGradient(
-                        listOf(Color.White.copy(.43f), Color.White.copy(.15f), color.copy(.09f), Color.Transparent),
-                        center = Offset(w * .22f, faceHeight * .10f),
-                        radius = size.maxDimension * .92f
+                        listOf(Color.White.copy(.27f), Color.White.copy(.085f), Color.Transparent),
+                        center = Offset(w * .20f, faceH * .08f), radius = size.maxDimension * .92f
                     ),
                     Offset.Zero, face, CornerRadius(r)
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.22f), Color.White.copy(.065f), color.copy(.16f)),
-                        Offset.Zero, Offset(w, faceHeight)
+                        listOf(Color.White.copy(.13f), Color.Transparent, Color.White.copy(.035f)),
+                        Offset.Zero, Offset(w, faceH)
                     ),
                     Offset.Zero, face, CornerRadius(r)
                 )
 
-                // Broad curved specular sheen, like the highlight on the HTML glass tile.
+                // Inner icon's category color refracts onto the lower glass.
+                // On press the caustic moves upward and becomes a little brighter.
+                val reflectionY = faceH * (.98f - .34f * press)
+                val reflectionRadius = w * (.48f + .22f * press)
+                val reflectionAlpha = .22f + .23f * press
                 drawRoundRect(
                     Brush.radialGradient(
-                        listOf(Color.White.copy(.56f), Color.White.copy(.18f), Color.Transparent),
-                        center = Offset(w * .50f, faceHeight * .025f),
-                        radius = w * .78f
-                    ),
-                    Offset(w * .035f, faceHeight * .025f),
-                    Size(w * .93f, faceHeight * .48f),
-                    CornerRadius(r * .88f)
-                )
-
-                // Blue/cyan caustic pool near the lower edge; neutral colors remain glassy.
-                drawRoundRect(
-                    Brush.radialGradient(
-                        listOf(color.copy(.40f), color.copy(.17f), Color.Transparent),
-                        center = Offset(w * .54f, faceHeight * .98f),
-                        radius = w * .78f
+                        listOf(
+                            color.copy(alpha = reflectionAlpha),
+                            color.copy(alpha = reflectionAlpha * .48f),
+                            color.copy(alpha = .025f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * .50f, reflectionY),
+                        radius = reflectionRadius
                     ),
                     Offset.Zero, face, CornerRadius(r)
                 )
+                // A soft upward streak makes the reflection visibly travel when pressed.
+                if (press > .01f) {
+                    drawRoundRect(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            .48f to color.copy(alpha = .04f + .10f * press),
+                            1f to color.copy(alpha = .18f * press),
+                            startY = faceH * (.46f - .20f * press),
+                            endY = faceH
+                        ),
+                        Offset(w * .20f, faceH * (.52f - .20f * press)),
+                        Size(w * .60f, faceH * (.47f + .18f * press)),
+                        CornerRadius(r * .65f)
+                    )
+                }
 
-                // Polished outside rim and inner optical bevel.
+                // Polished double bevel, neutral clear glass.
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.92f), Color.White.copy(.34f), color.copy(.54f)),
-                        Offset.Zero, Offset(w, faceHeight)
+                        listOf(Color.White.copy(.92f), Color.White.copy(.30f), edge.copy(.34f)),
+                        Offset.Zero, Offset(w, faceH)
                     ),
                     Offset.Zero, face, CornerRadius(r),
                     style = Stroke((size.minDimension * .027f).coerceAtLeast(.9.dp.toPx()))
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.58f), Color.White.copy(.12f), Color.Black.copy(.28f)),
-                        Offset.Zero, Offset(w, faceHeight)
+                        listOf(Color.White.copy(.54f), Color.White.copy(.08f), Color.Black.copy(.16f)),
+                        Offset.Zero, Offset(w, faceH)
                     ),
-                    Offset(w * .055f, faceHeight * .055f),
-                    Size(w * .89f, faceHeight * .86f),
+                    Offset(w * .055f, faceH * .055f), Size(w * .89f, faceH * .86f),
                     CornerRadius(r * .78f),
                     style = Stroke((size.minDimension * .012f).coerceAtLeast(.55.dp.toPx()))
                 )
-
-                // Thin top-edge reflection and lower refracted edge.
                 drawLine(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White.copy(.90f), Color.White.copy(.24f), Color.Transparent)
+                        listOf(Color.Transparent, Color.White.copy(.92f), Color.White.copy(.22f), Color.Transparent)
                     ),
                     Offset(w * .17f, 1.dp.toPx()), Offset(w * .83f, 1.dp.toPx()),
                     strokeWidth = (size.minDimension * .024f).coerceAtLeast(.8.dp.toPx())
                 )
                 drawLine(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, color.copy(.82f), Color.White.copy(.30f), Color.Transparent)
+                        listOf(Color.Transparent, color.copy(.35f + .45f * press), Color.White.copy(.38f), Color.Transparent)
                     ),
-                    Offset(w * .20f, faceHeight - 1.dp.toPx()),
-                    Offset(w * .80f, faceHeight - 1.dp.toPx()),
+                    Offset(w * .20f, faceH - 1.dp.toPx()), Offset(w * .80f, faceH - 1.dp.toPx()),
                     strokeWidth = 1.dp.toPx()
                 )
 
-                // Three tiny raised water beads with bright specular pinpoints.
-                val beadRadius = (size.minDimension * .026f).coerceIn(1.1.dp.toPx(), 2.1.dp.toPx())
+                // Tiny clear-glass droplets, white specular points.
+                val bead = (size.minDimension * .026f).coerceIn(1.1.dp.toPx(), 2.1.dp.toPx())
                 listOf(
-                    Offset(w * .79f, faceHeight * .23f) to 1f,
-                    Offset(w * .22f, faceHeight * .77f) to .78f,
-                    Offset(w * .84f, faceHeight * .72f) to .62f
-                ).forEach { (point, opacity) ->
+                    Offset(w * .79f, faceH * .23f) to 1f,
+                    Offset(w * .22f, faceH * .77f) to .78f,
+                    Offset(w * .84f, faceH * .72f) to .62f
+                ).forEach { (p, a) ->
                     drawCircle(
                         Brush.radialGradient(
-                            listOf(Color.White.copy(.92f * opacity), color.copy(.34f * opacity), Color.Transparent),
-                            center = Offset(point.x - beadRadius * .24f, point.y - beadRadius * .28f),
-                            radius = beadRadius * 2.1f
+                            listOf(Color.White.copy(.90f * a), Color.White.copy(.18f * a), Color.Transparent),
+                            center = Offset(p.x - bead * .24f, p.y - bead * .28f), radius = bead * 2.1f
                         ),
-                        radius = beadRadius * 1.8f,
-                        center = point
+                        bead * 1.8f, p
                     )
-                    drawCircle(
-                        Color.White.copy(.88f * opacity),
-                        radius = beadRadius * .38f,
-                        center = Offset(point.x - beadRadius * .30f, point.y - beadRadius * .34f)
-                    )
+                    drawCircle(Color.White.copy(.88f * a), bead * .38f, Offset(p.x - bead * .30f, p.y - bead * .34f))
                 }
             }
             .padding(bottom = 3.dp),
@@ -179,17 +181,14 @@ fun Tile3D(
     )
 }
 
-/**
- * Shared crystal housing + raised enamel glyph. Existing semantic ImageVectors
- * stay intact, so file types and navigation retain their current meanings.
- */
 @Composable
 fun Icon3D(
     icon: ImageVector,
     color: Color,
     size: Dp = 40.dp,
     flip: Boolean = false,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    pressed: Boolean = false
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (flip) 360f else 0f,
@@ -197,7 +196,7 @@ fun Icon3D(
         label = "kayx-crystal-icon-rotation"
     )
     val scale by animateFloatAsState(
-        targetValue = if (flip) .92f else 1f,
+        targetValue = if (pressed) .94f else if (flip) .92f else 1f,
         animationSpec = spring(dampingRatio = .52f, stiffness = Spring.StiffnessHigh),
         label = "kayx-crystal-icon-scale"
     )
@@ -208,41 +207,35 @@ fun Icon3D(
                 elevation = size * .24f,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(size * .28f),
                 clip = false,
-                ambientColor = color.copy(alpha = .12f),
-                spotColor = Color.Black.copy(alpha = .30f)
+                ambientColor = Color.White.copy(alpha = .13f),
+                spotColor = Color.Black.copy(alpha = .26f)
             )
             .graphicsLayer { scaleX = scale; scaleY = scale },
         color = color,
         corner = size * .28f,
-        rotationY = rotation
+        rotationY = rotation,
+        pressed = pressed
     ) {
         val glyph = size * .62f
-        val dark = lerp(color, Color(0xFF06111D), .66f)
-        val mid = lerp(color, Color.White, .14f)
-        val bright = lerp(color, Color.White, .80f)
+        val dark = lerp(color, Color(0xFF071326), .48f)
+        val mid = lerp(color, Color.White, .10f)
+        val bright = lerp(color, Color.White, .40f)
 
-        // A restrained refractive halo behind the raised enamel symbol.
+        // Colored enamel symbol; its color is the source of the glass reflection.
         Box(
-            Modifier
-                .size(glyph * 1.52f)
-                .drawBehind {
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(color.copy(.38f), color.copy(.14f), Color.Transparent),
-                            radius = size.toPx() * .52f
-                        )
+            Modifier.size(glyph * 1.58f).drawBehind {
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(color.copy(.28f), color.copy(.10f), Color.Transparent),
+                        radius = size.toPx() * (.48f + if (pressed) .10f else 0f)
                     )
-                }
+                )
+            }
         )
-        Icon(icon, null, Modifier.size(glyph).offset(1.25.dp, 2.8.dp), tint = Color.Black.copy(.62f))
-        Icon(icon, null, Modifier.size(glyph).offset(.75.dp, 2.dp), tint = dark)
-        Icon(icon, null, Modifier.size(glyph).offset(.25.dp, 1.dp), tint = mid)
+        Icon(icon, null, Modifier.size(glyph).offset(1.1.dp, 2.6.dp), tint = Color.Black.copy(.40f))
+        Icon(icon, null, Modifier.size(glyph).offset(.65.dp, 1.6.dp), tint = dark)
+        Icon(icon, null, Modifier.size(glyph).offset(.2.dp, .7.dp), tint = mid)
         Icon(icon, null, Modifier.size(glyph), tint = bright)
-        Icon(
-            icon,
-            contentDescription,
-            Modifier.size(glyph).offset(-.45.dp, -.65.dp),
-            tint = Color.White.copy(.64f)
-        )
+        Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(.48f))
     }
 }
