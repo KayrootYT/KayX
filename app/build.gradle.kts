@@ -16,7 +16,7 @@ val kayxVersionName = "0.4.$kayxCommitCount"
 
 android {
     namespace = "com.kayx.manager"
-    compileSdk = 35
+    compileSdk = 34
     defaultConfig {
         applicationId = "com.kayx.manager"
         minSdk = 26
@@ -45,12 +45,9 @@ android {
     buildFeatures { compose = true; aidl = true }
     packaging { resources { excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST") } }
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/res/folderArtwork"))
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/assets/liquidGlass"))
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
-    // Filament-backed native 3D renderer with glTF PBR transmission and HDR lighting.
-    implementation("io.github.sceneview:sceneview:2.3.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
@@ -133,34 +130,8 @@ val extractFolderArtworkResources = tasks.register<Copy>("extractFolderArtworkRe
     into(layout.buildDirectory.dir("generated/res/folderArtwork"))
     onlyIf { folderArtworkZip.isFile || homeArtworkZip.isFile || homeNavArtworkZip.isFile || extraHomeArtworkZip.isFile }
 }
-
- // Decode compact, versioned source assets into local APK assets at build time.
-val generateLiquidGlassAssets = tasks.register("generateLiquidGlassAssets") {
-    val sourceDir = layout.projectDirectory.dir("liquidGlassSource")
-    val outputDir = layout.buildDirectory.dir("generated/assets/liquidGlass")
-    inputs.dir(sourceDir)
-    outputs.dir(outputDir)
-    doLast {
-        val sources = mapOf(
-            "kayx_liquid_glass_icon.glb.z64" to "models/kayx_liquid_glass_icon.glb",
-            "studio_liquid_glass.hdr.z64" to "environments/studio_liquid_glass.hdr"
-        )
-        val root = outputDir.get().asFile
-        sources.forEach { (sourceName, destination) ->
-            val source = sourceDir.file(sourceName).asFile
-            check(source.isFile) { "Missing Liquid Glass source asset: $source" }
-            val compressed = java.util.Base64.getDecoder().decode(source.readText().trim())
-            val target = root.resolve(destination)
-            target.parentFile.mkdirs()
-            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(compressed)).use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
-        }
-    }
-}
-
 tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(cargoNdkBuild, extractFolderArtworkResources, generateLiquidGlassAssets)
+    dependsOn(cargoNdkBuild, extractFolderArtworkResources)
 }
 
 kotlin {
