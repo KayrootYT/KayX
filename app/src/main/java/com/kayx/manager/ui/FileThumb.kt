@@ -12,6 +12,9 @@ import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,18 +183,32 @@ fun FileThumb(path: String, size: Dp = 44.dp, modifier: Modifier = Modifier, squ
     val bmp by produceState<Bitmap?>(null, path, modified, length) {
         value = if (Thumbs.hasPreview(ext)) Thumbs.load(ctx, path, ext) else null
     }
-    val shape = RoundedCornerShape(if (square) 0.dp else 9.dp)
+    val shape = RoundedCornerShape(if (square) 0.dp else 13.dp)
     val sz = if (size == Dp.Unspecified) modifier else modifier.size(size)
     val b = bmp
     if (b != null) {
-        Image(b.asImageBitmap(), null, sz.clip(shape), contentScale = ContentScale.Crop)
+        // Layered translucent rim and top specular sheen echo iOS Liquid Glass
+        // while leaving the actual media/document thumbnail crisp and readable.
+        Box(sz.clip(shape).background(Color.White.copy(alpha = .06f))) {
+            Image(b.asImageBitmap(), null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .20f), Color.Transparent, Color.Black.copy(alpha = .05f))))
+                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .78f), Color.White.copy(alpha = .12f), Color.White.copy(alpha = .42f))), shape)
+            )
+        }
     } else {
         val (c, label) = Thumbs.badge(ext)
         if (SettingsStore.icons3d && !square) {
-            Tile3D(sz, c, corner = 10.dp) {
+            Tile3D(sz, c, corner = 13.dp) {
                 Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 11.sp else 17.sp, maxLines = 1)
             }
-        } else Box(sz.clip(shape).background(c.copy(alpha = .20f)), Alignment.Center) {
+        } else Box(
+            sz.clip(shape)
+                .background(Brush.linearGradient(listOf(c.copy(alpha = .34f), c.copy(alpha = .13f), Color.White.copy(alpha = .10f))))
+                .border(1.dp, Color.White.copy(alpha = .32f), shape),
+            Alignment.Center
+        ) {
             Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 11.sp else 17.sp, maxLines = 1)
         }
     }
