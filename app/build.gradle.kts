@@ -1,3 +1,7 @@
+import java.io.ByteArrayInputStream
+import java.util.Base64
+import java.util.zip.InflaterInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -149,10 +153,10 @@ val generateLiquidGlassAssets = tasks.register("generateLiquidGlassAssets") {
         sources.forEach { (sourceName, destination) ->
             val source = sourceDir.file(sourceName).asFile
             check(source.isFile) { "Missing Liquid Glass source asset: $source" }
-            val compressed = java.util.Base64.getDecoder().decode(source.readText().trim())
+            val compressed = Base64.getDecoder().decode(source.readText().trim())
             val target = root.resolve(destination)
             target.parentFile.mkdirs()
-            java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(compressed)).use { input ->
+            InflaterInputStream(ByteArrayInputStream(compressed)).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
         }
