@@ -26,7 +26,7 @@ jobs:
       - name: Scan Android source and configuration
         run: mobsfscan . --type android --json --no-fail --output mobsfscan-report.json
       - name: Upload security report
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: KayX-security-report
           path: mobsfscan-report.json
