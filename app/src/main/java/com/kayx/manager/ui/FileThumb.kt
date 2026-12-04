@@ -12,6 +12,9 @@ import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,7 +82,7 @@ object Thumbs {
     private val VID = setOf("mp4", "mkv", "avi", "mov", "webm", "3gp", "flv", "m4v", "ts")
     private val AUD = setOf("mp3", "m4a", "flac", "ogg", "opus", "aac", "wav")
 
-    fun hasPreview(ext: String) = ext in IMG || ext in VID || ext == "apk" || ext == "pdf" || ext in AUD
+    fun hasPreview(ext: String) = ext in IMG || ext in VID || ext == "apk" || ext == "pdf" || ext in AUD || ext in setOf("apks", "apkm", "xapk")
 
     suspend fun load(ctx: Context, path: String, ext: String): Bitmap? {
         val file = File(path)
@@ -157,7 +160,8 @@ object Thumbs {
         "txt", "log" -> Color(0xFF6B7488) to "TXT"
         "md" -> Color(0xFF5B6FD8) to "MD"
         "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "jar" -> Color(0xFFE0A030) to "ZIP"
-        "apk", "apks", "xapk" -> Color(0xFF2ECC71) to "APK"
+        "apk" -> Color(0xFF2ECC71) to "APK"
+        "apks", "apkm", "xapk" -> Color(0xFF2ECC71) to "APKS"
         "mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "amr" -> Color(0xFF5A5F6B) to "♪"
         "mp4", "mkv", "avi", "mov", "webm", "3gp" -> Color(0xFFEF5B6B) to "▶"
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic" -> Color(0xFF4A90F5) to "IMG"
@@ -179,18 +183,32 @@ fun FileThumb(path: String, size: Dp = 44.dp, modifier: Modifier = Modifier, squ
     val bmp by produceState<Bitmap?>(null, path, modified, length) {
         value = if (Thumbs.hasPreview(ext)) Thumbs.load(ctx, path, ext) else null
     }
-    val shape = RoundedCornerShape(if (square) 0.dp else 9.dp)
+    val shape = RoundedCornerShape(if (square) 0.dp else 13.dp)
     val sz = if (size == Dp.Unspecified) modifier else modifier.size(size)
     val b = bmp
     if (b != null) {
-        Image(b.asImageBitmap(), null, sz.clip(shape), contentScale = ContentScale.Crop)
+        // Layered translucent rim and top specular sheen echo iOS Liquid Glass
+        // while leaving the actual media/document thumbnail crisp and readable.
+        Box(sz.clip(shape).background(Color.White.copy(alpha = .06f))) {
+            Image(b.asImageBitmap(), null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .20f), Color.Transparent, Color.Black.copy(alpha = .05f))))
+                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .78f), Color.White.copy(alpha = .12f), Color.White.copy(alpha = .42f))), shape)
+            )
+        }
     } else {
         val (c, label) = Thumbs.badge(ext)
         if (SettingsStore.icons3d && !square) {
-            Tile3D(sz, c, corner = 10.dp) {
+            Tile3D(sz, c, corner = 13.dp) {
                 Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 11.sp else 17.sp, maxLines = 1)
             }
-        } else Box(sz.clip(shape).background(c.copy(alpha = .20f)), Alignment.Center) {
+        } else Box(
+            sz.clip(shape)
+                .background(Brush.linearGradient(listOf(c.copy(alpha = .34f), c.copy(alpha = .13f), Color.White.copy(alpha = .10f))))
+                .border(1.dp, Color.White.copy(alpha = .32f), shape),
+            Alignment.Center
+        ) {
             Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 11.sp else 17.sp, maxLines = 1)
         }
     }
