@@ -63,13 +63,42 @@ object ArchiveEdit {
         }
     }
 
-    fun extractToCache(ctx: Context, zip: File, name: String): File {
+    /**
+     * Extracts one archive entry to the app cache with streaming bounds.
+     * The default remains small for previews; installers may request a larger,
+     * explicit cap without buffering the entire APK bundle in memory.
+     */
+    fun extractToCache(
+        ctx: Context,
+        zip: File,
+        name: String,
+        maxBytes: Long = MAX_PREVIEW_BYTES
+    ): File {
+        require(maxBytes in 1..(1L shl 30)) { "Archive cache extraction limit must be between 1 byte and 1 GiB" }
+        val safeName = safeEntryName(name)
         val base = File(ctx.cacheDir, "zipview/${zip.absolutePath.hashCode()}").canonicalFile
-        val out = File(base, name).canonicalFile
+        val out = File(base, safeName).canonicalFile
         val prefix = base.path.trimEnd(File.separatorChar) + File.separator
         check(out.path.startsWith(prefix)) { "Blocked unsafe path: $name" }
-        out.parentFile?.mkdirs()
-        out.writeBytes(readEntry(zip, name))
+        ZipFile(zip).use { archive ->
+            val entry = archive.getEntry(safeName) ?: error("Entry not found: $safeName")
+            require(!entry.isDirectory && entry.size in 0..maxBytes) { "Archive entry is too large to extract to cache" }
+            out.parentFile?.mkdirs()
+            archive.getInputStream(entry).use { input ->
+                out.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        check(count.toLong() <= maxBytes - total) { "Archive entry exceeds cache extraction limit" }
+                        output.write(buffer, 0, count)
+                        total += count
+                    }
+                    check(total == entry.size) { "Archive entry size does not match its ZIP metadata" }
+                }
+            }
+        }
         return out
     }
 
