@@ -172,6 +172,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             if (opened.isFailure) scope.launch { snack.showSnackbar(opened.exceptionOrNull()?.message ?: "Unable to open this item") }
         } else if (!openByDefault(ctx, f, onOpenFile)) {
             if (ext == "apk") ExternalOps.installApk(ctx, File(f.path))
+            else if (ext in setOf("apks", "apkm", "xapk")) onOpenFile(f.path, Tool.ZIP)
             else if (ExternalOps.isOfficeOrPdf(File(f.path))) { if (!ExternalOps.openWith(ctx, File(f.path))) openFor = f }
             else if (ext in WEB_TAP_EXTENSIONS) {
                 when (SettingsStore.htmlTapAction) {
@@ -897,7 +898,7 @@ private fun FileRow(f: FileItem, selected: Boolean, query: String, onClick: () -
                     tint = iconTint,
                     modifier = Modifier.size(23.dp)
                 )
-            } else if (extension in IMAGE_EXTENSIONS || extension in VIDEO_EXTENSIONS) {
+            } else if (com.kayx.manager.ui.Thumbs.hasPreview(extension)) {
                 com.kayx.manager.ui.FileThumb(f.path)
             } else if (com.kayx.manager.data.settings.SettingsStore.icons3d) {
                 val fileIcon = when {
