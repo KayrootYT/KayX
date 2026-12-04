@@ -145,6 +145,9 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 }
             }
         }
+        // Filament renders a live, touch-orbitable crystal asset with physical transmission and HDR reflections.
+        LiquidGlassPreview(Modifier.fillMaxWidth().height(218.dp))
+
         // Single, full-width search surface. Scan and Settings live only in the header.
         GlassCard(
             Modifier.fillMaxWidth().height(56.dp),
