@@ -429,12 +429,28 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(list, key = { it.name }) { entry ->
                         val selected = entry.name in sel
+                        val entryExt = entry.name.substringAfterLast('.', "").lowercase()
+                        var previewFile by remember(file.absolutePath, entry.name) { mutableStateOf<File?>(null) }
+                        LaunchedEffect(file.absolutePath, entry.name, entry.size) {
+                            previewFile = if (!entry.isDir && com.kayx.manager.ui.Thumbs.hasPreview(entryExt)) {
+                                withContext(Dispatchers.IO) {
+                                    runCatching { ArchiveEdit.extractToCache(ctx, file, entry.name) }.getOrNull()
+                                }
+                            } else null
+                        }
                         GlassCard(Modifier.fillMaxWidth(), tint = if (selected) Accent else Fg, onClick = {
                             if (entry.isDir) prefix = entry.name else if (sel.isNotEmpty()) sel = if (selected) sel - entry.name else sel + entry.name else entryDialog = entry
                         }, onLongClick = { sel = if (selected) sel - entry.name else sel + entry.name }) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (selected) Icons.Default.CheckCircle else if (entry.isDir) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
-                                    null, tint = if (selected || entry.isDir) Accent else Fg.copy(.7f))
+                                if (selected) {
+                                    Icon(Icons.Default.CheckCircle, null, tint = Accent)
+                                } else if (entry.isDir) {
+                                    Icon(Icons.Default.Folder, null, tint = Accent)
+                                } else if (previewFile != null) {
+                                    com.kayx.manager.ui.FileThumb(previewFile!!.absolutePath, size = 42.dp)
+                                } else {
+                                    Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.7f))
+                                }
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(entry.name.removePrefix(prefix).trimEnd('/'), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
@@ -461,6 +477,35 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
         }
         act("Hex view") { viaCache(com.kayx.manager.domain.model.Tool.HEX) }
         if (listOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp").any { n.endsWith(it) }) act("Image view") { viaCache(com.kayx.manager.domain.model.Tool.IMAGE) }
+        if (n.endsWith(".apk")) act("Install APK") {
+            entryDialog = null
+            scope.launch {
+                val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name) } }
+                extracted.onSuccess { ExternalOps.installApk(ctx, it) }
+                    .onFailure { snack.showSnackbar(it.message ?: "Could not extract APK from archive") }
+            }
+        }
+        if (n.endsWith(".apks") || n.endsWith(".apkm") || n.endsWith(".xapk")) act("Install split APK bundle") {
+            entryDialog = null
+            scope.launch {
+                if (!ctx.packageManager.canRequestPackageInstalls()) {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
+                    snack.showSnackbar("Allow Install unknown apps for KayX, then open the archive entry again")
+                } else {
+                    val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name) } }
+                    extracted.onSuccess { bundle ->
+                        val installed = withContext(Dispatchers.IO) {
+                            com.kayx.manager.data.apk.ApkBundleRepository.install(ctx.applicationContext, bundle)
+                        }
+                        snack.showSnackbar(installed.fold(
+                            { "Split APK install submitted (#$it). Complete the Android system prompt." },
+                            { it.message ?: "Split APK install failed" }
+                        ))
+                    }.onFailure { snack.showSnackbar(it.message ?: "Could not extract APK bundle") }
+                }
+            }
+        }
+        if (n.endsWith(".zip")) act("Open nested ZIP") { viaCache(com.kayx.manager.domain.model.Tool.ZIP) }
         act("Replace with file…") { pendingReplace = e.name; replacePicker.launch(arrayOf("*/*")) }
         act("Rename") { renameFor = e }
         act("Extract") { extract(setOf(e.name)) }
