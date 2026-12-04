@@ -16,9 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install MobSF source scanner
@@ -26,7 +26,7 @@ jobs:
       - name: Scan Android source and configuration
         run: mobsfscan . --type android --json --no-fail --output mobsfscan-report.json
       - name: Upload security report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: KayX-security-report
           path: mobsfscan-report.json
