@@ -206,9 +206,13 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags) { onTool(Tool.TAGS) },
             CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space) { onTool(Tool.PRIVATE) },
         )
-        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
-            Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                cats.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } }
+        // Four compact columns; category icons float directly on the page without colored cards.
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            cats.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { CategoryTileView(it, Modifier.weight(1f)) }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
 
@@ -243,10 +247,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             val folder = Environment.getExternalStoragePublicDirectory(d)
             CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
-        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(26.dp)) {
-            Column(Modifier.padding(vertical = 15.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                (if (allQuick) quick + folders else quick).chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { CategoryTileView(it, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } }
+        // Quick Access stays in a clean 3 × 2 layout; extra folders append in rows of three.
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            (if (allQuick) quick + folders else quick).chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { CategoryTileView(it, Modifier.weight(1f)) }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -345,51 +351,40 @@ private val HOME_TILE_ICON_SIZE = 44.dp
 
 @Composable
 private fun CategoryTileView(t: CatTile, modifier: Modifier) {
-    val palette = com.kayx.manager.ui.theme.LocalPalette.current
-    val shape = RoundedCornerShape(24.dp)
     val tileInteraction = remember { MutableInteractionSource() }
     val tilePressed by tileInteraction.collectIsPressedAsState()
-    GlassCard(
-        modifier = modifier.height(106.dp),
-        shape = shape,
-        tint = t.color.copy(alpha = if (palette.dark) .16f else .10f),
-        onClick = t.onClick,
-        interactionSource = tileInteraction
+    val pressScale by animateFloatAsState(
+        targetValue = if (tilePressed) .94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-icon-press"
+    )
+    Column(
+        modifier = modifier
+            .height(104.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clickable(interactionSource = tileInteraction, indication = null, onClick = t.onClick)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.fillMaxSize()) {
-            // Restrained crystal bloom gives each category a distinct accent without a flat neon fill.
-            Box(
-                Modifier.align(Alignment.TopStart).size(62.dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(t.color.copy(alpha = if (palette.dark) .19f else .13f), Color.Transparent)
-                        ),
-                        CircleShape
-                    )
-            )
-            Column(
-                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    Modifier.size(HOME_TILE_ICON_SIZE),
-                    contentAlignment = Alignment.Center
-                ) {
-                    com.kayx.manager.ui.Icon3D(t.icon, t.color, size = HOME_TILE_ICON_SIZE, contentDescription = t.name, pressed = tilePressed)
-                }
-                Text(
-                    t.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                if (t.count.isNotEmpty()) {
-                    Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
-                }
-            }
+        com.kayx.manager.ui.Icon3D(
+            t.icon,
+            t.color,
+            size = HOME_TILE_ICON_SIZE,
+            contentDescription = t.name,
+            pressed = tilePressed
+        )
+        Spacer(Modifier.height(7.dp))
+        Text(
+            t.name,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        if (t.count.isNotEmpty()) {
+            Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
     }
 }

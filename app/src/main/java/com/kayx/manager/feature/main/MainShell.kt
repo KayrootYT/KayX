@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -127,6 +128,14 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 MainTab.values().forEachIndexed { i, t ->
                     val selected = tab == i
+                    val navInteraction = remember(t) { MutableInteractionSource() }
+                    val navPressed by navInteraction.collectIsPressedAsState()
+                    val navColor = when (i) {
+                        0 -> Color(0xFFFFC928)
+                        1 -> Color(0xFF55A8FF)
+                        2 -> Color(0xFFB7C8E8)
+                        else -> Color(0xFFB7A5F5)
+                    }
                     val navScale by animateFloatAsState(
                         targetValue = if (selected) 1f else .965f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
@@ -139,15 +148,17 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                                 Brush.verticalGradient(listOf(Accent.copy(alpha = if (darkTheme) .25f else .15f), Color.White.copy(alpha = if (darkTheme) .07f else .66f))),
                                 RoundedCornerShape(22.dp)
                             ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(if (darkTheme) .30f else .92f), Accent.copy(.24f), Color.White.copy(.18f))), RoundedCornerShape(22.dp)) else Modifier)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { tab = i }
+                            .clickable(interactionSource = navInteraction, indication = null) { tab = i }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Image(
-                            painterResource(if (amoledTheme) t.amoledArtwork else if (darkTheme) t.darkArtwork else t.lightArtwork),
+                        com.kayx.manager.ui.Icon3D(
+                            icon = t.icon,
+                            color = navColor,
+                            size = if (selected) 31.dp else 28.dp,
                             contentDescription = t.label,
-                            modifier = Modifier.size(if (selected) 30.dp else 27.dp)
+                            pressed = navPressed
                         )
                         Text(t.label, style = MaterialTheme.typography.labelSmall,
                             color = if (selected) Fg else Fg.copy(.62f), maxLines = 1)
