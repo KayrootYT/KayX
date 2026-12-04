@@ -432,7 +432,7 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
                         val entryExt = entry.name.substringAfterLast('.', "").lowercase()
                         var previewFile by remember(file.absolutePath, entry.name) { mutableStateOf<File?>(null) }
                         LaunchedEffect(file.absolutePath, entry.name, entry.size) {
-                            previewFile = if (!entry.isDir && com.kayx.manager.ui.Thumbs.hasPreview(entryExt)) {
+                            previewFile = if (!entry.isDir && com.kayx.manager.ui.Thumbs.hasPreview(entryExt) && entryExt !in setOf("apks", "apkm", "xapk")) {
                                 withContext(Dispatchers.IO) {
                                     runCatching { ArchiveEdit.extractToCache(ctx, file, entry.name) }.getOrNull()
                                 }
@@ -448,6 +448,8 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
                                     Icon(Icons.Default.Folder, null, tint = Accent)
                                 } else if (previewFile != null) {
                                     com.kayx.manager.ui.FileThumb(previewFile!!.absolutePath, size = 42.dp)
+                                } else if (entryExt in setOf("apks", "apkm", "xapk")) {
+                                    com.kayx.manager.ui.FileThumb(entry.name, size = 42.dp)
                                 } else {
                                     Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.7f))
                                 }
