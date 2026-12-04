@@ -480,7 +480,7 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
         if (n.endsWith(".apk")) act("Install APK") {
             entryDialog = null
             scope.launch {
-                val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name) } }
+                val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name, maxBytes = 1L shl 30) } }
                 extracted.onSuccess { ExternalOps.installApk(ctx, it) }
                     .onFailure { snack.showSnackbar(it.message ?: "Could not extract APK from archive") }
             }
@@ -492,7 +492,7 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
                     snack.showSnackbar("Allow Install unknown apps for KayX, then open the archive entry again")
                 } else {
-                    val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name) } }
+                    val extracted = withContext(Dispatchers.IO) { runCatching { ArchiveEdit.extractToCache(ctx, file, e.name, maxBytes = 1L shl 30) } }
                     extracted.onSuccess { bundle ->
                         val installed = withContext(Dispatchers.IO) {
                             com.kayx.manager.data.apk.ApkBundleRepository.install(ctx.applicationContext, bundle)
