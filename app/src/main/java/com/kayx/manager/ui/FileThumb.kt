@@ -79,7 +79,7 @@ object Thumbs {
     private val VID = setOf("mp4", "mkv", "avi", "mov", "webm", "3gp", "flv", "m4v", "ts")
     private val AUD = setOf("mp3", "m4a", "flac", "ogg", "opus", "aac", "wav")
 
-    fun hasPreview(ext: String) = ext in IMG || ext in VID || ext == "apk" || ext == "pdf" || ext in AUD
+    fun hasPreview(ext: String) = ext in IMG || ext in VID || ext == "apk" || ext == "pdf" || ext in AUD || ext in setOf("apks", "apkm", "xapk")
 
     suspend fun load(ctx: Context, path: String, ext: String): Bitmap? {
         val file = File(path)
@@ -157,7 +157,8 @@ object Thumbs {
         "txt", "log" -> Color(0xFF6B7488) to "TXT"
         "md" -> Color(0xFF5B6FD8) to "MD"
         "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "jar" -> Color(0xFFE0A030) to "ZIP"
-        "apk", "apks", "xapk" -> Color(0xFF2ECC71) to "APK"
+        "apk" -> Color(0xFF2ECC71) to "APK"
+        "apks", "apkm", "xapk" -> Color(0xFF2ECC71) to "APKS"
         "mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "amr" -> Color(0xFF5A5F6B) to "♪"
         "mp4", "mkv", "avi", "mov", "webm", "3gp" -> Color(0xFFEF5B6B) to "▶"
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic" -> Color(0xFF4A90F5) to "IMG"
