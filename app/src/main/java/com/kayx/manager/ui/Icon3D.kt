@@ -205,14 +205,14 @@ fun Icon3D(
             .size(size)
             .shadow(
                 elevation = size * .24f,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(size * .28f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(size * .34f),
                 clip = false,
                 ambientColor = Color.White.copy(alpha = .13f),
                 spotColor = Color.Black.copy(alpha = .26f)
             )
             .graphicsLayer { scaleX = scale; scaleY = scale },
         color = color,
-        corner = size * .28f,
+        corner = size * .34f,
         rotationY = rotation,
         pressed = pressed
     ) {
