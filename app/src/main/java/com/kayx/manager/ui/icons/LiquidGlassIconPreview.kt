@@ -67,7 +67,7 @@ fun LiquidGlassIconPreview(
         Box(
             Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(25.dp))
                 .background(if (gradientBackground) Brush.linearGradient(
-                    listOf(Color(0xFF101A2B), Color(0xFF263F64), Color(0xFF111827))
+                    listOf(Color(0xFF101A2B), accent.copy(alpha = .46f), Color(0xFF111827))
                 ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
         ) {
             Scene(
