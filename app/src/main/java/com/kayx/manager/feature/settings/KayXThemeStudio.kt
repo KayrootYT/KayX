@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,39 +31,15 @@ import com.kayx.manager.data.settings.KayXDesignTheme
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.LocalPalette
-import com.kayx.manager.ui.icons.LiquidGlassIconPreview
 
 @Composable
 internal fun KayXThemeStudio() {
     val palette = LocalPalette.current
     val selected = SettingsStore.designTheme
-    // Filament is an optional heavyweight GL surface. Keep it out of the Settings
-    // composition until the user explicitly asks to open the interactive preview.
-    var show3dPreview by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Theme Studio", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = palette.fg)
         Text("Choose a complete KayX visual style. Your choice is saved automatically.", fontSize = 12.sp, color = palette.muted)
-
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (show3dPreview) palette.accent.copy(alpha = .12f) else palette.card)
-                .clickable { show3dPreview = !show3dPreview }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            Text(
-                if (show3dPreview) "Close interactive 3D preview" else "Open interactive 3D icon preview",
-                color = palette.accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        if (show3dPreview) {
-            LiquidGlassIconPreview(
-                modifier = Modifier.fillMaxWidth().height(226.dp),
-                accent = palette.accent
-            )
-        }
 
         KayXDesignTheme.values().toList().chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
