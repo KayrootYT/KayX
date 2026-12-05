@@ -385,12 +385,11 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                     }
             )
         } else {
-            com.kayx.manager.ui.Icon3D(
-                t.icon,
-                t.color,
-                size = HOME_TILE_ICON_SIZE,
+            Icon(
+                imageVector = t.icon,
                 contentDescription = t.name,
-                pressed = tilePressed
+                tint = t.color,
+                modifier = Modifier.size(32.dp)
             )
         }
         Spacer(Modifier.height(7.dp))
