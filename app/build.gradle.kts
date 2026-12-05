@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -141,7 +143,7 @@ val generateLiquidGlassStudioAssets = tasks.register("generateLiquidGlassStudioA
     doLast {
         val target = output.get().asFile
         target.parentFile.mkdirs()
-        target.writeBytes(java.util.Base64.getDecoder().decode(source.asFile.readText().trim()))
+        target.writeBytes(Base64.getDecoder().decode(source.asFile.readText().trim()))
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach {
