@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kayx.manager.data.settings.SettingsStore
+import com.kayx.manager.data.settings.ThemeMode
 
 /**
  * Clear crystal housing with a colored inner glyph and a refracted color
@@ -40,6 +42,7 @@ fun Tile3D(
     pressed: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val transparentMode = SettingsStore.themeMode == ThemeMode.TRANSPARENT
     val press by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessMedium),
@@ -61,13 +64,13 @@ fun Tile3D(
                 // Transparent extruded glass sidewall: neutral, never category-filled.
                 drawRoundRect(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(.42f), Color(0xFFB8C8DD).copy(.18f), Color(0xFF16243A).copy(.26f))
+                        listOf(Color.White.copy(if (transparentMode) .28f else .42f), Color(0xFFB8C8DD).copy(if (transparentMode) .12f else .18f), Color(0xFF16243A).copy(if (transparentMode) .16f else .26f))
                     ),
                     Offset(0f, depth * .36f), Size(w, h - depth * .36f), CornerRadius(r)
                 )
                 drawRoundRect(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(.78f), Color.White.copy(.25f), edge.copy(.20f))
+                        listOf(Color.White.copy(if (transparentMode) .58f else .78f), Color.White.copy(if (transparentMode) .18f else .25f), edge.copy(if (transparentMode) .14f else .20f))
                     ),
                     Offset(.5.dp.toPx(), depth * .48f),
                     Size(w - 1.dp.toPx(), h - depth * .48f),
@@ -78,14 +81,14 @@ fun Tile3D(
                 // Clear optical face; subtle white reflections only.
                 drawRoundRect(
                     Brush.radialGradient(
-                        listOf(Color.White.copy(.27f), Color.White.copy(.085f), Color.Transparent),
+                        listOf(Color.White.copy(if (transparentMode) .18f else .27f), Color.White.copy(if (transparentMode) .05f else .085f), Color.Transparent),
                         center = Offset(w * .20f, faceH * .08f), radius = size.maxDimension * .92f
                     ),
                     Offset.Zero, face, CornerRadius(r)
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.13f), Color.Transparent, Color.White.copy(.035f)),
+                        listOf(Color.White.copy(if (transparentMode) .08f else .13f), Color.Transparent, Color.White.copy(.025f)),
                         Offset.Zero, Offset(w, faceH)
                     ),
                     Offset.Zero, face, CornerRadius(r)
@@ -128,7 +131,7 @@ fun Tile3D(
                 // Polished double bevel, neutral clear glass.
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.92f), Color.White.copy(.30f), edge.copy(.34f)),
+                        listOf(Color.White.copy(if (transparentMode) .72f else .92f), Color.White.copy(.22f), edge.copy(.26f)),
                         Offset.Zero, Offset(w, faceH)
                     ),
                     Offset.Zero, face, CornerRadius(r),
