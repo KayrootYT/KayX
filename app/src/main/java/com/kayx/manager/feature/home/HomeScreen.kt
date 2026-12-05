@@ -1,6 +1,5 @@
 package com.kayx.manager.feature.home
 
-import com.kayx.manager.R
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -197,14 +196,14 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun num(v: Int?) = v?.let { "%,d".format(it) } ?: "…"
         fun cnt(c: Category) = num(counts[c.name])
         val cats = listOf(
-            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.kayx_extra_pictures) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
-            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = R.drawable.home3d_videos) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
-            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.kayx_extra_music) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
-            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = R.drawable.kayx_extra_documents_folder) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
-            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = R.drawable.home3d_apks) { onPush(Category.APKS.name, Tool.CATEGORY) },
-            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = R.drawable.home3d_archives) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags) { onTool(Tool.TAGS) },
-            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space) { onTool(Tool.PRIVATE) },
+            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = null) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
+            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = null) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
+            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = null) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
+            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = null) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
+            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = null) { onPush(Category.APKS.name, Tool.CATEGORY) },
+            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = null) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = null) { onTool(Tool.TAGS) },
+            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = null) { onTool(Tool.PRIVATE) },
         )
         // One shared Liquid Glass container around the complete four-column category grid.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
@@ -235,19 +234,19 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
         val quick = listOf(
-            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.kayx_extra_whatsapp) { open(target("WhatsApp")) },
-            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.kayx_extra_screenshots) { open(target("Screenshots")) },
-            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps) { onApps() },
-            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.kayx_extra_downloads) { open(target("Downloads")) },
-            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.kayx_extra_recorder) { open(target("Recorder")) },
-            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = R.drawable.home3d_bluetooth) { open(target("Bluetooth")) }
+            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = null) { open(target("WhatsApp")) },
+            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = null) { open(target("Screenshots")) },
+            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = null) { onApps() },
+            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = null) { open(target("Downloads")) },
+            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = null) { open(target("Recorder")) },
+            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = null) { open(target("Bluetooth")) }
         )
         val folders = listOf(
             "DCIM" to Environment.DIRECTORY_DCIM, "Documents" to Environment.DIRECTORY_DOCUMENTS, "Music" to Environment.DIRECTORY_MUSIC,
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, null) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
@@ -371,13 +370,22 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        com.kayx.manager.ui.Icon3D(
-            t.icon,
-            t.color,
-            size = HOME_TILE_ICON_SIZE,
-            contentDescription = t.name,
-            pressed = tilePressed
-        )
+        if (SettingsStore.icons3d) {
+            com.kayx.manager.ui.Icon3D(
+                icon = t.icon,
+                color = t.color,
+                size = HOME_TILE_ICON_SIZE,
+                contentDescription = t.name,
+                pressed = tilePressed
+            )
+        } else {
+            Icon(
+                imageVector = t.icon,
+                contentDescription = t.name,
+                tint = t.color,
+                modifier = Modifier.size(32.dp)
+            )
+        }
         Spacer(Modifier.height(7.dp))
         Text(
             t.name,

@@ -32,16 +32,16 @@ import com.kayx.manager.data.settings.KayXDesignTheme
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.LocalPalette
-import com.kayx.manager.ui.icons.LiquidGlassIconPreview
 
 @Composable
 internal fun KayXThemeStudio() {
     val palette = LocalPalette.current
     val selected = SettingsStore.designTheme
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Theme Studio", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = palette.fg)
         Text("Choose a complete KayX visual style. Your choice is saved automatically.", fontSize = 12.sp, color = palette.muted)
-        LiquidGlassIconPreview(modifier = Modifier.fillMaxWidth().height(226.dp), accent = palette.accent)
+
         KayXDesignTheme.values().toList().chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { theme ->
