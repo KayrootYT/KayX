@@ -51,7 +51,10 @@ fun LiquidGlassIconPreview(
     val environmentLoader = rememberEnvironmentLoader(engine)
     val view = rememberView(engine).apply { setScreenSpaceRefractionEnabled(true) }
     val environment = rememberEnvironment(environmentLoader) {
-        environmentLoader.createHDREnvironment(assetFileLocation = "environments/kayx_studio.hdr")!!
+        environmentLoader.createHDREnvironment(
+            assetFileLocation = "environments/kayx_studio.hdr",
+            createSkybox = false
+        )!!
     }
     val nodes = rememberNodes {
         add(ModelNode(
@@ -76,6 +79,7 @@ fun LiquidGlassIconPreview(
                 modifier = Modifier.fillMaxSize(),
                 engine = engine,
                 view = view,
+                isOpaque = false,
                 renderer = rememberRenderer(engine),
                 scene = rememberScene(engine),
                 modelLoader = modelLoader,
