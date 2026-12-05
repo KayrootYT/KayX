@@ -153,13 +153,30 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        com.kayx.manager.ui.Icon3D(
-                            icon = t.icon,
-                            color = navColor,
-                            size = if (selected) 31.dp else 28.dp,
-                            contentDescription = t.label,
-                            pressed = navPressed
-                        )
+                        if (SettingsStore.icons3d) {
+                            val artwork = when {
+                                amoledTheme -> t.amoledArtwork
+                                darkTheme -> t.darkArtwork
+                                else -> t.lightArtwork
+                            }
+                            Image(
+                                painter = painterResource(artwork),
+                                contentDescription = t.label,
+                                modifier = Modifier.size(if (selected) 34.dp else 31.dp)
+                                    .graphicsLayer {
+                                        scaleX = if (navPressed) .94f else 1f
+                                        scaleY = if (navPressed) .94f else 1f
+                                    }
+                            )
+                        } else {
+                            com.kayx.manager.ui.Icon3D(
+                                icon = t.icon,
+                                color = navColor,
+                                size = if (selected) 31.dp else 28.dp,
+                                contentDescription = t.label,
+                                pressed = navPressed
+                            )
+                        }
                         Text(t.label, style = MaterialTheme.typography.labelSmall,
                             color = if (selected) Fg else Fg.copy(.62f), maxLines = 1)
                         Spacer(Modifier.height(2.dp))
