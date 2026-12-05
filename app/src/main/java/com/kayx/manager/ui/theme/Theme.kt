@@ -42,7 +42,7 @@ data class KayXPalette(
 )
 
 internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentChoice, designTheme: KayXDesignTheme = KayXDesignTheme.LIQUID_GLASS): KayXPalette {
-    val resolved = if (designTheme == KayXDesignTheme.AMOLED_PRO) ThemeMode.AMOLED else if (mode == ThemeMode.SYSTEM) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
+    val resolved = if (designTheme == KayXDesignTheme.AMOLED_PRO) ThemeMode.AMOLED else if (mode == ThemeMode.SYSTEM || mode == ThemeMode.TRANSPARENT) (if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) else mode
     val base = when (resolved) {
         ThemeMode.LIGHT -> KayXPalette(
             dark = false, amoled = false,
@@ -69,7 +69,7 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             segTrack = Color(0xFF252D39), segThumb = Color(0xFF3A4657), switchOff = Color(0xFF354151)
         )
     }
-    return when (designTheme) {
+    val themed = when (designTheme) {
         KayXDesignTheme.LIQUID_GLASS -> base.copy(
             bg = if (base.amoled) Color.Black else if (base.dark) Color(0xFF0B101A) else Color(0xFFF2F6FC),
             surface = if (base.amoled) Color(0xFF080C13) else if (base.dark) Color(0xE51A2638) else Color(0xFFFFFFFF),
@@ -115,6 +115,14 @@ internal fun buildPalette(mode: ThemeMode, systemDark: Boolean, accent: AccentCh
             groupFill = Color(0xFF050608), accent = base.accent, accent2 = Color(0xFF8BE8D0)
         )
     }
+    return if (mode == ThemeMode.TRANSPARENT) themed.copy(
+        surface = if (themed.dark) Color(0xB81A2638) else Color(0xBFFFFFFF),
+        dialog = if (themed.dark) Color(0xD91B293C) else Color(0xD9F8FBFF),
+        groupFill = if (themed.dark) Color(0x8C1C2A3D) else Color(0x8CFBFDFF),
+        separator = if (themed.dark) Color(0x66FFFFFF) else Color(0x665B6C80),
+        bg = if (themed.dark) Color(0xFF0B1018) else Color(0xFFF1F5FB)
+    ) else themed
+
 
 }
 
@@ -132,7 +140,7 @@ val Fg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.fg
 fun isKayXDark(): Boolean = if (SettingsStore.designTheme == KayXDesignTheme.AMOLED_PRO) true else when (SettingsStore.themeMode) {
     ThemeMode.DARK, ThemeMode.AMOLED -> true
     ThemeMode.LIGHT -> false
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.SYSTEM, ThemeMode.TRANSPARENT -> isSystemInDarkTheme()
 }
 
 private val KayXTypography = Typography().let { t ->
