@@ -169,12 +169,11 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                                     }
                             )
                         } else {
-                            com.kayx.manager.ui.Icon3D(
-                                icon = t.icon,
-                                color = navColor,
-                                size = if (selected) 31.dp else 28.dp,
+                            Icon(
+                                imageVector = t.icon,
                                 contentDescription = t.label,
-                                pressed = navPressed
+                                tint = navColor,
+                                modifier = Modifier.size(if (selected) 29.dp else 26.dp)
                             )
                         }
                         Text(t.label, style = MaterialTheme.typography.labelSmall,
