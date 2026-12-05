@@ -1,4 +1,3 @@
-import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -47,11 +46,8 @@ android {
     buildFeatures { compose = true; aidl = true }
     packaging { resources { excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST") } }
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/res/folderArtwork"))
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/assets/liquidGlassStudio"))
 }
 dependencies {
-    // One focused PBR preview; dense icon grids remain on the lightweight Compose renderer.
-    implementation("io.github.sceneview:sceneview:2.3.0")
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
@@ -135,19 +131,8 @@ val extractFolderArtworkResources = tasks.register<Copy>("extractFolderArtworkRe
     into(layout.buildDirectory.dir("generated/res/folderArtwork"))
     onlyIf { folderArtworkZip.isFile || homeArtworkZip.isFile || homeNavArtworkZip.isFile || extraHomeArtworkZip.isFile }
 }
-val generateLiquidGlassStudioAssets = tasks.register("generateLiquidGlassStudioAssets") {
-    val source = layout.projectDirectory.file("src/main/liquidGlassStudio/kayx_studio.hdr.b64")
-    val output = layout.buildDirectory.file("generated/assets/liquidGlassStudio/environments/kayx_studio.hdr")
-    inputs.file(source)
-    outputs.file(output)
-    doLast {
-        val target = output.get().asFile
-        target.parentFile.mkdirs()
-        target.writeBytes(Base64.getDecoder().decode(source.asFile.readText().trim()))
-    }
-}
 tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(cargoNdkBuild, extractFolderArtworkResources, generateLiquidGlassStudioAssets)
+    dependsOn(cargoNdkBuild, extractFolderArtworkResources)
 }
 
 kotlin {
