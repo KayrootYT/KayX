@@ -1,11 +1,12 @@
 ## Photorealistic Liquid Glass icon system
 
-- [x] Use the native Compose glass renderer for Home category and quick-access icons.
-- [x] Use the same renderer for bottom navigation icons.
-- [x] Respect the existing 3D icons toggle; standard vector icons remain available when disabled.
-- [x] Add a persisted Transparent appearance mode alongside Light, Dark and AMOLED.
-- [x] Transparent mode follows system brightness and uses translucent surfaces with a lighter glass icon treatment.
-- [x] Keep icon rendering lightweight in Compose; no Filament preview screen or 3D engine is added.
-- [ ] Run fresh CI build, unit tests and security scan for the updated branch.
-- [ ] Validate all four appearance modes on a physical Android device.
+- [x] Preserve existing Compose Icon3D as fast path.
+- [x] Add isolated Filament PBR viewport.
+- [x] Bundle local glTF transmission/IOR/volume material.
+- [x] Bundle local studio HDR environment source.
+- [x] Add Clear and Gradient preview backings.
+- [x] Integrate live preview into Theme Studio.
+- [ ] Run CI build, unit tests, security scan and release/minification checks.
+- [ ] Validate GPU compatibility and lifecycle on a physical Android device.
 
+The live 3D renderer is intentionally limited to Theme Studio. Dense icon grids remain on the lightweight Compose path. PR #86's Home preview is not restored.

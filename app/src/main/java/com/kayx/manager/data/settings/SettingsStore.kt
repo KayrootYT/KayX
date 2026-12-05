@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 import com.kayx.manager.domain.model.SearchMode
 import com.kayx.manager.domain.model.SortBy
 
-enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED"), TRANSPARENT("Transparent") }
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED") }
 
 enum class KayXDesignTheme(val label: String, val subtitle: String) {
     LIQUID_GLASS("Liquid Glass", "Translucent · layered · iOS inspired"),

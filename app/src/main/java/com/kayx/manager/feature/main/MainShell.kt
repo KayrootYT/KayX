@@ -11,11 +11,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.data.settings.SettingsStore
+import com.kayx.manager.R
 import com.kayx.manager.data.storage.StorageScanner
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.domain.model.Tool
@@ -49,11 +52,11 @@ import com.kayx.manager.ui.theme.Fg
 import com.kayx.manager.ui.theme.TextMuted
 import com.kayx.manager.ui.theme.isKayXDark
 
-private enum class MainTab(val label: String, val icon: ImageVector) {
-    FILES("Files", Icons.Default.Folder),
-    STORAGE("Storage", Icons.Default.PieChart),
-    TOOLS("Tools", Icons.Default.Build),
-    SETTINGS("Settings", Icons.Default.Settings)
+private enum class MainTab(val label: String, val icon: ImageVector, val lightArtwork: Int, val darkArtwork: Int, val amoledArtwork: Int) {
+    FILES("Files", Icons.Default.Folder, R.drawable.kayx_extra_nav_files, R.drawable.kayx_extra_nav_files, R.drawable.kayx_extra_nav_files),
+    STORAGE("Storage", Icons.Default.PieChart, R.drawable.kayx_extra_nav_storage, R.drawable.kayx_extra_nav_storage, R.drawable.kayx_extra_nav_storage),
+    TOOLS("Tools", Icons.Default.Build, R.drawable.kayx_extra_nav_tools, R.drawable.kayx_extra_nav_tools, R.drawable.kayx_extra_nav_tools),
+    SETTINGS("Settings", Icons.Default.Settings, R.drawable.kayx_extra_nav_settings, R.drawable.kayx_extra_nav_settings, R.drawable.kayx_extra_nav_settings)
 }
 
 /**
@@ -67,6 +70,7 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
 @Composable
 fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (String) -> Unit, onPush: (String, Tool) -> Unit, onOpenExternal: (String) -> Unit = {}) {
     val darkTheme = isKayXDark()
+    val amoledTheme = SettingsStore.themeMode == com.kayx.manager.data.settings.ThemeMode.AMOLED
     var tab by rememberSaveable { mutableStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searchOpen) { searchOpen = false }
@@ -150,12 +154,19 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         verticalArrangement = Arrangement.Center
                     ) {
                         if (SettingsStore.icons3d) {
-                            com.kayx.manager.ui.Icon3D(
-                                icon = t.icon,
-                                color = navColor,
-                                size = if (selected) 34.dp else 31.dp,
+                            val artwork = when {
+                                amoledTheme -> t.amoledArtwork
+                                darkTheme -> t.darkArtwork
+                                else -> t.lightArtwork
+                            }
+                            Image(
+                                painter = painterResource(artwork),
                                 contentDescription = t.label,
-                                pressed = navPressed
+                                modifier = Modifier.size(if (selected) 34.dp else 31.dp)
+                                    .graphicsLayer {
+                                        scaleX = if (navPressed) .94f else 1f
+                                        scaleY = if (navPressed) .94f else 1f
+                                    }
                             )
                         } else {
                             Icon(

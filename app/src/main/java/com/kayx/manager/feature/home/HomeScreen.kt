@@ -1,6 +1,5 @@
 package com.kayx.manager.feature.home
 
-import com.kayx.manager.R
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -247,7 +246,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, null) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
