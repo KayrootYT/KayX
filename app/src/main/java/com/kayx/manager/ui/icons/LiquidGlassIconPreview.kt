@@ -3,10 +3,7 @@ package com.kayx.manager.ui.icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +36,6 @@ import io.github.sceneview.node.ModelNode
 @Composable
 fun LiquidGlassIconPreview(
     modifier: Modifier = Modifier,
-    icon: ImageVector = Icons.Default.AutoAwesome,
     accent: Color = Color(0xFF83B3FF)
 ) {
     val palette = LocalPalette.current
@@ -92,7 +87,6 @@ fun LiquidGlassIconPreview(
                 cameraManipulator = rememberCameraManipulator(),
                 childNodes = nodes
             )
-            Icon(icon, null, Modifier.align(Alignment.Center).size(68.dp), tint = accent)
             Text("DRAG TO ROTATE · PINCH TO ZOOM",
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                 color = Color.White.copy(alpha = .72f), fontSize = 9.sp, letterSpacing = 1.sp,
