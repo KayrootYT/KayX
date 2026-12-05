@@ -371,13 +371,28 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        com.kayx.manager.ui.Icon3D(
-            t.icon,
-            t.color,
-            size = HOME_TILE_ICON_SIZE,
-            contentDescription = t.name,
-            pressed = tilePressed
-        )
+        if (SettingsStore.icons3d && t.artworkRes != null) {
+            // Use the locally bundled, purpose-designed 3D artwork on the real Home grid.
+            // No Filament surface or preview screen is created; this stays a lightweight Compose Image.
+            Image(
+                painter = painterResource(t.artworkRes),
+                contentDescription = t.name,
+                modifier = Modifier
+                    .size(HOME_TILE_ICON_SIZE)
+                    .graphicsLayer {
+                        scaleX = if (tilePressed) .94f else 1f
+                        scaleY = if (tilePressed) .94f else 1f
+                    }
+            )
+        } else {
+            com.kayx.manager.ui.Icon3D(
+                t.icon,
+                t.color,
+                size = HOME_TILE_ICON_SIZE,
+                contentDescription = t.name,
+                pressed = tilePressed
+            )
+        }
         Spacer(Modifier.height(7.dp))
         Text(
             t.name,
