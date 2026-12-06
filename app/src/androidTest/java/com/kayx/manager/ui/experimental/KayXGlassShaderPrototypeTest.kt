@@ -3,7 +3,7 @@ package com.kayx.manager.ui.experimental
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PixelCopy
+import android.view.PixelCopy
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
