@@ -48,10 +48,11 @@ internal object KayXGlassShaderPrototype {
                 roundedBoxSdf(p + float2(0.0, 1.0), center - float2(1.5), radius) -
                 roundedBoxSdf(p - float2(0.0, 1.0), center - float2(1.5), radius)
             );
-            float2 normal = normalize(grad + float2(0.0001));
+            float2 normal = grad / max(length(grad), 0.0001);
 
-            // Refractive displacement is strongest near the curved perimeter.
-            float edge = 1.0 - smoothstep(-2.0, 5.0, d);
+            // Refractive displacement peaks at the perimeter and fades inward.
+            float edge = exp(-max(-d, 0.0) * 0.18) *
+                         (1.0 - smoothstep(0.0, 2.0, d));
             float2 displaced = coord + normal * refractPx * edge;
             half4 scene = backdrop.eval(displaced);
 
