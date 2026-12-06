@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelCopy
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -57,8 +58,7 @@ class KayXGlassShaderPrototypeTest {
         val drawObserved = CountDownLatch(1)
         val hardwareCanvasObserved = AtomicBoolean(false)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
-        var windowWidth = 0
-        var windowHeight = 0
+        val viewLocation = IntArray(2)
         var shaderView: View? = null
 
         try {
@@ -81,8 +81,6 @@ class KayXGlassShaderPrototypeTest {
                     view,
                     FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
                 )
-                windowWidth = activity.window.decorView.width
-                windowHeight = activity.window.decorView.height
                 view.invalidate()
             }
 
@@ -94,17 +92,21 @@ class KayXGlassShaderPrototypeTest {
 
             val capturedWindow = AtomicInteger(PixelCopy.ERROR_UNKNOWN)
             val captureDone = CountDownLatch(1)
-            val screenBitmap = Bitmap.createBitmap(
-                windowWidth.coerceAtLeast(sizePx),
-                windowHeight.coerceAtLeast(sizePx),
-                Bitmap.Config.ARGB_8888
-            )
+            val capturedIcon = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
 
             scenario.onActivity { activity ->
-                // PixelCopy reads the composited hardware window buffer, not a software Bitmap Canvas.
+                // Capture only the shader view from the composited hardware window buffer.
+                shaderView!!.getLocationInWindow(viewLocation)
+                val sourceRect = Rect(
+                    viewLocation[0],
+                    viewLocation[1],
+                    viewLocation[0] + sizePx,
+                    viewLocation[1] + sizePx
+                )
                 PixelCopy.request(
                     activity.window,
-                    screenBitmap,
+                    sourceRect,
+                    capturedIcon,
                     { result ->
                         capturedWindow.set(result)
                         captureDone.countDown()
@@ -118,14 +120,12 @@ class KayXGlassShaderPrototypeTest {
                 capturedWindow.get() == PixelCopy.SUCCESS
             )
 
-            val location = IntArray(2)
-            scenario.onActivity { shaderView!!.getLocationInWindow(location) }
-            val center = screenBitmap.getPixel(location[0] + sizePx / 2, location[1] + sizePx / 2)
-            val corner = screenBitmap.getPixel(location[0] + 4, location[1] + 4)
+            val center = capturedIcon.getPixel(sizePx / 2, sizePx / 2)
+            val corner = capturedIcon.getPixel(4, 4)
             assertTrue("Captured shader output must be visible", android.graphics.Color.alpha(center) > 0)
             assertNotEquals("Shader output must preserve spatial backdrop detail", center, corner)
 
-            screenBitmap.recycle()
+            capturedIcon.recycle()
         } finally {
             scenario.close()
             backdrop.recycle()
