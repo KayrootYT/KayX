@@ -373,11 +373,12 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
         verticalArrangement = Arrangement.Center
     ) {
         if (SettingsStore.icons3d && t.artworkRes != null) {
-            Image(
-                painter = painterResource(t.artworkRes),
-                contentDescription = t.name,
-                modifier = Modifier.size(HOME_TILE_ICON_SIZE),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            KayXLiquidGlassIcon(
+                kind = t.name,
+                tint = t.color,
+                size = HOME_TILE_ICON_SIZE,
+                dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
+                modifier = Modifier
             )
         } else if (SettingsStore.icons3d) {
             com.kayx.manager.ui.Icon3D(
