@@ -17,11 +17,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * KayX's native, code-drawn Liquid Glass tile.
- *
- * Each surface is built in separate drawing passes: ambient shadow, colored
- * substrate, translucent raised layer, specular edge, top reflection, then
- * a category-specific sculpted symbol. No bitmap sheet or runtime blur is used.
+ * Clear, code-drawn glass icon. The substrate stays transparent: category
+ * colour belongs to the raised pictogram and its local reflected light only.
  */
 @Composable
 fun KayXLiquidGlassIcon(
@@ -29,226 +26,162 @@ fun KayXLiquidGlassIcon(
     tint: Color,
     modifier: Modifier = Modifier,
     size: Dp = 54.dp,
-    dark: Boolean = false
+    dark: Boolean = false,
+    amoled: Boolean = false
 ) {
     Canvas(modifier = modifier.size(size)) {
         val sx = this.size.width / 100f
         val sy = this.size.height / 100f
         withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
-            val base = tint
-            val pale = Color(0xFFF9FCFF)
             val white = Color.White
+            val edge = if (dark) Color(0xFFEAF5FF) else Color(0xFF64758B)
+            val edgeAlpha = if (dark) .62f else .38f
+            val symbolBlue = Color(0xFF2589F5)
+            val symbolCyan = Color(0xFF69D6FF)
+            val symbolDeep = Color(0xFF1556C0)
 
-            // 1. Soft contact shadow and lower glass bevel.
+            // Ambient contact shadow: neutral and very restrained.
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(base.copy(alpha = .20f), base.copy(alpha = .07f), Color.Transparent)
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) .24f else .09f), Color.Transparent)),
+                Offset(9f, 11f), Size(82f, 82f), CornerRadius(25f)
+            )
+
+            // Clear glass substrate: no opaque or saturated tile fill.
+            drawRoundRect(
+                Brush.verticalGradient(
+                    listOf(
+                        white.copy(alpha = if (dark) .075f else .12f),
+                        white.copy(alpha = if (amoled) .018f else .035f),
+                        white.copy(alpha = if (dark) .045f else .065f)
+                    )
                 ),
-                topLeft = Offset(8f, 12f),
-                size = Size(84f, 82f),
-                cornerRadius = CornerRadius(25f)
+                Offset(8f, 6f), Size(84f, 84f), CornerRadius(25f)
+            )
+            // Inner optical face and subtle lower thickness.
+            drawRoundRect(
+                white.copy(alpha = if (dark) .035f else .055f),
+                Offset(12f, 10f), Size(76f, 75f), CornerRadius(21f)
             )
             drawRoundRect(
-                color = base.copy(alpha = .38f),
-                topLeft = Offset(9f, 7f),
-                size = Size(82f, 84f),
-                cornerRadius = CornerRadius(25f)
-            )
-
-            // 2. Main colored optical-glass body with a deep lower edge.
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        tint.copy(alpha = if (dark) .92f else .98f),
-                        tint.copy(red = (tint.red * .82f).coerceIn(0f, 1f),
-                            green = (tint.green * .82f).coerceIn(0f, 1f),
-                            blue = (tint.blue * .90f).coerceIn(0f, 1f), alpha = .98f),
-                        Color(0xFF171A38).copy(alpha = .18f)
-                    ),
-                    start = Offset(20f, 7f),
-                    end = Offset(78f, 94f)
-                ),
-                topLeft = Offset(8f, 5f),
-                size = Size(84f, 84f),
-                cornerRadius = CornerRadius(25f)
-            )
-
-            // 3. Inner translucent face; this creates the layered resin/glass look.
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        white.copy(alpha = if (dark) .24f else .34f),
-                        pale.copy(alpha = .10f),
-                        Color.Transparent
-                    ),
-                    startY = 7f,
-                    endY = 85f
-                ),
-                topLeft = Offset(11f, 8f),
-                size = Size(78f, 77f),
-                cornerRadius = CornerRadius(22f)
-            )
-
-            // 4. Fine refractive rim and lower colored edge.
-            drawRoundRect(
-                color = white.copy(alpha = .56f),
-                topLeft = Offset(8.8f, 5.8f),
-                size = Size(82.4f, 82.4f),
-                cornerRadius = CornerRadius(25f),
-                style = Stroke(width = 1.15f)
+                edge.copy(alpha = edgeAlpha),
+                Offset(8.8f, 6.8f), Size(82.4f, 82.4f), CornerRadius(24.5f),
+                style = Stroke(1.25f)
             )
             drawRoundRect(
-                color = white.copy(alpha = .18f),
-                topLeft = Offset(12f, 9f),
-                size = Size(76f, 75f),
-                cornerRadius = CornerRadius(21f),
-                style = Stroke(width = .75f)
+                white.copy(alpha = if (dark) .23f else .32f),
+                Offset(11.5f, 9.5f), Size(77f, 76f), CornerRadius(21.5f),
+                style = Stroke(.65f)
             )
-
-            // 5. Broad soft specular reflection across the upper glass.
-            val reflection = Path().apply {
-                moveTo(25f, 8f)
-                cubicTo(39f, 4f, 67f, 5f, 81f, 15f)
-                cubicTo(68f, 22f, 40f, 22f, 19f, 17f)
-                cubicTo(17f, 13f, 20f, 10f, 25f, 8f)
-                close()
+            // Fresnel-like edge glints and broad top reflection.
+            drawLine(white.copy(alpha = .82f), Offset(21f, 17f), Offset(29f, 11f), 1.25f)
+            drawLine(white.copy(alpha = .55f), Offset(29f, 11f), Offset(43f, 8.8f), .8f)
+            drawLine(white.copy(alpha = .28f), Offset(18f, 31f), Offset(16f, 54f), .75f)
+            drawLine(white.copy(alpha = .24f), Offset(82f, 47f), Offset(80f, 69f), .75f)
+            val sheen = Path().apply {
+                moveTo(25f, 9f); cubicTo(40f, 5f, 66f, 6f, 79f, 15f)
+                cubicTo(65f, 20f, 42f, 20f, 21f, 16f); close()
             }
-            drawPath(
-                reflection,
-                Brush.linearGradient(
-                    listOf(white.copy(alpha = .34f), white.copy(alpha = .07f), Color.Transparent),
-                    start = Offset(35f, 5f),
-                    end = Offset(50f, 26f)
-                )
-            )
+            drawPath(sheen, Brush.verticalGradient(listOf(white.copy(alpha = .25f), white.copy(alpha = .025f), Color.Transparent)))
 
-            // 6. Category-specific raised symbol, assembled from simple 3D-like layers.
+            // Colour bounce is local to the raised object, never a coloured tile.
+            drawCircle(tint.copy(alpha = if (dark) .12f else .10f), 19f, Offset(51f, 53f))
+            drawCircle(tint.copy(alpha = .07f), 12f, Offset(51f, 53f))
+
             when (kind.lowercase()) {
                 "images", "gallery" -> {
-                    drawRoundRect(white.copy(alpha = .30f), Offset(23f, 27f), Size(48f, 43f), CornerRadius(10f))
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFBCEBFF), Color(0xFF4C9CEB))),
-                        Offset(27f, 23f), Size(46f, 42f), CornerRadius(9f))
-                    drawCircle(Color(0xFFFFE6A4), 6f, Offset(61f, 34f))
-                    val mountain = Path().apply {
-                        moveTo(30f, 61f); lineTo(43f, 43f); lineTo(51f, 52f)
-                        lineTo(58f, 45f); lineTo(71f, 62f); close()
+                    // Rear glass/photo plate, slightly offset to reveal depth.
+                    val rear = Path().apply {
+                        moveTo(28f, 28f); quadraticTo(28f, 24f, 33f, 24f)
+                        lineTo(69f, 24f); quadraticTo(74f, 24f, 74f, 29f)
+                        lineTo(74f, 61f); quadraticTo(74f, 65f, 69f, 65f)
+                        lineTo(33f, 65f); quadraticTo(28f, 65f, 28f, 60f); close()
                     }
-                    drawPath(mountain, Brush.verticalGradient(listOf(Color.White, Color(0xFFB6E7FF))))
-                    drawPath(mountain, Color.White.copy(alpha = .75f), style = Stroke(1f))
+                    drawPath(rear, symbolDeep.copy(alpha = .24f))
+                    drawPath(rear, Brush.linearGradient(listOf(Color(0xFFBCEBFF), Color(0xFF438FEA), Color(0xFF2465CB)), Offset(26f, 22f), Offset(74f, 68f)))
+                    drawPath(rear, white.copy(alpha = .64f), style = Stroke(1f))
+                    // Front raised photo pane.
+                    val front = Path().apply {
+                        moveTo(23f, 33f); quadraticTo(23f, 29f, 28f, 29f)
+                        lineTo(65f, 29f); quadraticTo(70f, 29f, 70f, 34f)
+                        lineTo(70f, 67f); quadraticTo(70f, 71f, 65f, 71f)
+                        lineTo(28f, 71f); quadraticTo(23f, 71f, 23f, 66f); close()
+                    }
+                    drawPath(front, symbolDeep.copy(alpha = .42f))
+                    drawPath(front, Brush.linearGradient(listOf(Color(0xFF83DFFF), Color(0xFF2685E9), Color(0xFF175BC4)), Offset(25f, 30f), Offset(67f, 72f)))
+                    drawPath(front, Color(0xFFDAF7FF).copy(alpha = .92f), style = Stroke(1.15f))
+                    // Sun disc with warm, natural colour.
+                    drawCircle(Color(0xFFFFD66E), 6.1f, Offset(57f, 42f))
+                    drawCircle(Color(0xFFFFF0B5), 3.4f, Offset(55.5f, 40.5f))
+                    // Symmetrical mountain silhouette, carefully centred.
+                    val mountainShadow = Path().apply {
+                        moveTo(27f, 65f); lineTo(40f, 49f); lineTo(48f, 57f)
+                        lineTo(56f, 48f); lineTo(67f, 65f); close()
+                    }
+                    drawPath(mountainShadow, symbolDeep.copy(alpha = .55f))
+                    val mountain = Path().apply {
+                        moveTo(27f, 63f); lineTo(40f, 47f); lineTo(48f, 55f)
+                        lineTo(56f, 46f); lineTo(67f, 63f); close()
+                    }
+                    drawPath(mountain, Brush.verticalGradient(listOf(Color(0xFFF5FDFF), Color(0xFFB6E9FF), Color(0xFF70C5F5)), 44f, 65f))
+                    drawPath(mountain, white.copy(alpha = .88f), style = Stroke(.85f))
+                    drawLine(white.copy(alpha = .8f), Offset(31f, 36f), Offset(47f, 34f), .8f)
                 }
                 "videos" -> {
-                    drawCircle(white.copy(alpha = .18f), 27f, Offset(50f, 49f))
-                    drawCircle(white.copy(alpha = .22f), 23f, Offset(50f, 46f), style = Stroke(2f))
-                    val play = Path().apply {
-                        moveTo(43f, 32f); cubicTo(41f, 30f, 38f, 32f, 38f, 36f)
-                        lineTo(38f, 64f); cubicTo(38f, 68f, 41f, 70f, 44f, 67f)
-                        lineTo(66f, 53f); cubicTo(69f, 51f, 69f, 48f, 66f, 46f); close()
-                    }
-                    drawPath(play, Brush.linearGradient(listOf(white, Color(0xFFD8F0FF))))
+                    drawRoundRect(symbolDeep.copy(alpha = .42f), Offset(29f, 25f), Size(43f, 49f), CornerRadius(13f))
+                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFFFF8E88), Color(0xFFE43F68))), Offset(27f, 23f), Size(43f, 49f), CornerRadius(13f))
+                    val play = Path().apply { moveTo(43f, 35f); lineTo(43f, 61f); quadraticTo(43f, 64f, 47f, 62f); lineTo(63f, 51f); quadraticTo(66f, 49f, 63f, 47f); lineTo(47f, 35f); quadraticTo(43f, 32f, 43f, 35f); close() }
+                    drawPath(play, white)
                 }
                 "audio" -> {
-                    val heights = listOf(17f, 29f, 40f, 25f, 34f, 19f)
-                    heights.forEachIndexed { i, h ->
-                        drawRoundRect(white.copy(alpha = .22f), Offset(24f + i * 9f, 50f - h / 2f + 2f), Size(5f, h), CornerRadius(3f))
-                        drawRoundRect(Brush.verticalGradient(listOf(white, Color(0xFFC8EFFF))), Offset(24f + i * 9f, 48f - h / 2f), Size(5f, h), CornerRadius(3f))
+                    val hs = listOf(18f, 30f, 39f, 27f, 34f, 19f)
+                    hs.forEachIndexed { i, h ->
+                        val x = 25f + i * 9f
+                        drawRoundRect(symbolDeep.copy(alpha = .35f), Offset(x, 51f - h / 2f + 2f), Size(5.5f, h), CornerRadius(3f))
+                        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF8AE9FF), Color(0xFF2679E8))), Offset(x, 49f - h / 2f), Size(5.5f, h), CornerRadius(3f))
                     }
                 }
                 "documents", "document" -> {
-                    val page = Path().apply {
-                        moveTo(32f, 25f); lineTo(57f, 25f); lineTo(69f, 37f)
-                        lineTo(69f, 70f); quadraticTo(69f, 74f, 65f, 74f)
-                        lineTo(35f, 74f); quadraticTo(31f, 74f, 31f, 70f); lineTo(31f, 29f); close()
-                    }
-                    drawPath(page, white.copy(alpha = .26f))
-                    drawPath(page, Brush.linearGradient(listOf(Color.White, Color(0xFFD7EFFF))))
-                    val fold = Path().apply { moveTo(57f, 25f); lineTo(57f, 37f); lineTo(69f, 37f); close() }
-                    drawPath(fold, Color(0xFF9BCBF4))
-                    repeat(3) { i -> drawRoundRect(Color(0xFF6E9BCB).copy(alpha = .62f), Offset(40f, 46f + i * 8f), Size(20f - i * 2f, 2.8f), CornerRadius(2f)) }
+                    val page = Path().apply { moveTo(33f, 24f); lineTo(57f, 24f); lineTo(69f, 36f); lineTo(69f, 72f); lineTo(33f, 72f); close() }
+                    drawPath(page, Color(0xFFB8CBE0).copy(alpha = .45f))
+                    drawPath(page, Brush.linearGradient(listOf(Color.White, Color(0xFFD8E9FA))))
+                    drawPath(page, Color(0xFF8AA6C7), style = Stroke(1f))
+                    val fold = Path().apply { moveTo(57f, 24f); lineTo(57f, 36f); lineTo(69f, 36f); close() }
+                    drawPath(fold, Color(0xFFA8C8E8))
+                    repeat(3) { i -> drawRoundRect(Color(0xFF5283B7), Offset(40f, 45f + i * 8f), Size(21f - i * 2f, 2.5f), CornerRadius(2f)) }
                 }
                 "apks", "apps" -> {
-                    drawRoundRect(white.copy(alpha = .30f), Offset(27f, 28f), Size(46f, 44f), CornerRadius(12f))
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFB9F2D2), Color(0xFF35B979))), Offset(29f, 25f), Size(42f, 43f), CornerRadius(11f))
-                    drawCircle(white, 2.3f, Offset(42f, 43f)); drawCircle(white, 2.3f, Offset(58f, 43f))
-                    drawLine(white.copy(alpha = .9f), Offset(39f, 31f), Offset(34f, 24f), 2f)
-                    drawLine(white.copy(alpha = .9f), Offset(61f, 31f), Offset(66f, 24f), 2f)
-                    repeat(4) { i -> drawRoundRect(white.copy(alpha = .75f), Offset(37f + (i % 2) * 15f, 54f + (i / 2) * 7f), Size(10f, 3f), CornerRadius(2f)) }
-                }
-                "archives", "folder", "whatsapp", "screenshots", "downloads", "recorder", "bluetooth" -> {
-                    if (kind.lowercase() == "whatsapp") {
-                        drawCircle(white.copy(alpha = .22f), 26f, Offset(50f, 49f))
-                        drawCircle(Brush.linearGradient(listOf(Color(0xFFB8FFD6), Color(0xFF35C77A))), 22f, Offset(50f, 46f))
-                        drawCircle(white, 13f, Offset(50f, 46f), style = Stroke(4f))
-                        drawLine(white, Offset(44f, 56f), Offset(40f, 62f), 4f)
-                    } else if (kind.lowercase() == "downloads") {
-                        drawLine(white.copy(alpha = .4f), Offset(50f, 29f), Offset(50f, 61f), 11f)
-                        drawLine(white, Offset(50f, 27f), Offset(50f, 58f), 7f)
-                        val arrow = Path().apply { moveTo(34f, 49f); lineTo(50f, 67f); lineTo(66f, 49f) }
-                        drawPath(arrow, Color.White, style = Stroke(7f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                    } else if (kind.lowercase() == "bluetooth") {
-                        val p = Path().apply { moveTo(49f, 23f); lineTo(65f, 38f); lineTo(37f, 62f); moveTo(49f, 23f); lineTo(49f, 76f); lineTo(65f, 61f); lineTo(37f, 38f) }
-                        drawPath(p, white, style = Stroke(6f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                    } else if (kind.lowercase() == "recorder") {
-                        drawRoundRect(Brush.verticalGradient(listOf(white, Color(0xFFB8D9F4))), Offset(40f, 25f), Size(20f, 37f), CornerRadius(10f))
-                        drawArc(white, 0f, 180f, false, Offset(31f, 37f), Size(38f, 35f), style = Stroke(5f))
-                        drawLine(white, Offset(50f, 72f), Offset(50f, 78f), 4f)
-                        drawLine(white, Offset(39f, 78f), Offset(61f, 78f), 4f)
-                    } else if (kind.lowercase() == "screenshots") {
-                        drawRoundRect(white.copy(alpha = .25f), Offset(26f, 27f), Size(48f, 45f), CornerRadius(9f), style = Stroke(5f))
-                        drawCircle(white, 10f, Offset(50f, 49f), style = Stroke(4f))
-                    } else {
-                        val folder = Path().apply {
-                            moveTo(22f, 35f); lineTo(42f, 35f); lineTo(48f, 42f); lineTo(76f, 42f)
-                            quadraticTo(80f, 42f, 80f, 47f); lineTo(75f, 69f)
-                            quadraticTo(74f, 73f, 69f, 73f); lineTo(28f, 73f)
-                            quadraticTo(23f, 73f, 23f, 68f); close()
-                        }
-                        drawPath(folder, white.copy(alpha = .25f))
-                        drawPath(folder, Brush.verticalGradient(listOf(Color(0xFFFFE7A6), Color(0xFFE5A33B))))
-                        drawRoundRect(white.copy(alpha = .48f), Offset(24f, 42f), Size(51f, 3f), CornerRadius(2f))
-                    }
-                }
-                "tags" -> {
-                    val p = Path().apply { moveTo(27f, 34f); lineTo(58f, 28f); lineTo(75f, 46f); lineTo(49f, 72f); lineTo(27f, 50f); close() }
-                    drawPath(p, Brush.linearGradient(listOf(Color(0xFFE8D7FF), Color(0xFF9B6BEE))))
-                    drawCircle(white, 4f, Offset(57f, 42f))
-                }
-                "private space" -> {
-                    val shield = Path().apply { moveTo(50f, 23f); lineTo(72f, 32f); lineTo(69f, 55f); quadraticTo(66f, 69f, 50f, 77f); quadraticTo(34f, 69f, 31f, 55f); lineTo(28f, 32f); close() }
-                    drawPath(shield, Brush.linearGradient(listOf(Color(0xFFD8C7FF), Color(0xFF8064D9))))
-                    drawRoundRect(white, Offset(42f, 44f), Size(16f, 14f), CornerRadius(4f))
-                    drawArc(white, 180f, 180f, false, Offset(42f, 35f), Size(16f, 20f), style = Stroke(4f))
+                    drawRoundRect(Color(0xFF087B4B).copy(alpha = .4f), Offset(30f, 27f), Size(42f, 46f), CornerRadius(12f))
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF8EF0B7), Color(0xFF21A96B))), Offset(28f, 24f), Size(42f, 46f), CornerRadius(12f))
+                    drawCircle(white, 2.2f, Offset(41f, 42f)); drawCircle(white, 2.2f, Offset(57f, 42f))
+                    drawArc(white, 15f, 150f, false, Offset(39f, 42f), Size(20f, 18f), style = Stroke(2.4f))
                 }
                 "settings" -> {
-                    drawCircle(white.copy(alpha = .20f), 26f, Offset(50f, 49f))
-                    for (i in 0 until 8) {
-                        val a = Math.toRadians(i * 45.0)
-                        val x = 50f + kotlin.math.cos(a).toFloat() * 27f
-                        val y = 49f + kotlin.math.sin(a).toFloat() * 27f
-                        drawRoundRect(white, Offset(x - 5f, y - 5f), Size(10f, 10f), CornerRadius(3f))
+                    val gear = Path().apply {
+                        moveTo(46f, 24f); lineTo(54f, 24f); lineTo(57f, 32f); lineTo(64f, 35f)
+                        lineTo(72f, 32f); lineTo(77f, 39f); lineTo(72f, 46f); lineTo(73f, 54f)
+                        lineTo(78f, 60f); lineTo(73f, 68f); lineTo(64f, 65f); lineTo(57f, 70f)
+                        lineTo(54f, 78f); lineTo(46f, 78f); lineTo(43f, 70f); lineTo(36f, 65f)
+                        lineTo(27f, 68f); lineTo(22f, 60f); lineTo(27f, 54f); lineTo(26f, 46f)
+                        lineTo(21f, 39f); lineTo(26f, 32f); lineTo(35f, 35f); lineTo(43f, 32f); close()
                     }
-                    drawCircle(Brush.linearGradient(listOf(white, Color(0xFFB9D9FF))), 18f, Offset(50f, 49f))
-                    drawCircle(tint, 7f, Offset(50f, 49f))
-                }
-                "storage" -> {
-                    drawRoundRect(Brush.verticalGradient(listOf(white, Color(0xFFB5D8F5))), Offset(25f, 32f), Size(50f, 39f), CornerRadius(10f))
-                    drawRoundRect(tint.copy(alpha = .35f), Offset(30f, 39f), Size(40f, 4f), CornerRadius(2f))
-                    repeat(3) { i -> drawCircle(Color(0xFF438BC5), 2.5f, Offset(39f + i * 11f, 59f)) }
-                }
-                "tools" -> {
-                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFFFFE8B4), Color(0xFFE7A746))), Offset(26f, 40f), Size(48f, 31f), CornerRadius(8f))
-                    drawRoundRect(white, Offset(39f, 28f), Size(22f, 17f), CornerRadius(6f), style = Stroke(5f))
-                    drawRoundRect(white.copy(alpha = .75f), Offset(32f, 47f), Size(36f, 4f), CornerRadius(2f))
+                    drawPath(gear, Brush.linearGradient(listOf(Color(0xFFE7F3FF), Color(0xFF7F9DBD))))
+                    drawPath(gear, white.copy(alpha = .8f), style = Stroke(1f))
+                    drawCircle(Color(0xFF557FAE), 12f, Offset(50f, 51f))
+                    drawCircle(Color(0xFFDDF0FF), 6f, Offset(50f, 51f))
                 }
                 else -> {
-                    drawCircle(white.copy(alpha = .26f), 23f, Offset(50f, 49f))
-                    drawCircle(Brush.linearGradient(listOf(white, Color(0xFFBBDFFF))), 18f, Offset(50f, 46f))
-                    drawRoundRect(white.copy(alpha = .65f), Offset(42f, 68f), Size(16f, 3f), CornerRadius(2f))
+                    // Generic raised folder glyph for remaining home shortcuts.
+                    val folder = Path().apply { moveTo(23f, 37f); lineTo(42f, 37f); lineTo(48f, 43f); lineTo(76f, 43f); lineTo(72f, 68f); quadraticTo(71f, 72f, 67f, 72f); lineTo(29f, 72f); quadraticTo(24f, 72f, 24f, 67f); close() }
+                    drawPath(folder, Color(0xFF9B651A).copy(alpha = .35f))
+                    drawPath(folder, Brush.verticalGradient(listOf(Color(0xFFFFE9A8), Color(0xFFE6A43C))))
+                    drawPath(folder, Color(0xFFFFF4D0), style = Stroke(1f))
                 }
             }
 
-            // 7. Final pin-point glints on the upper-left edge.
-            drawLine(white.copy(alpha = .72f), Offset(19f, 13f), Offset(34f, 9f), 1.2f)
-            drawCircle(white.copy(alpha = .55f), 1.6f, Offset(76f, 17f))
+            // Final micro highlights on top of the symbol and glass lip.
+            drawLine(white.copy(alpha = .78f), Offset(18f, 18f), Offset(24f, 14f), .9f)
+            drawCircle(white.copy(alpha = .7f), 1.35f, Offset(77f, 19f))
+            drawLine(white.copy(alpha = .42f), Offset(34f, 77f), Offset(65f, 77f), .65f)
         }
     }
 }

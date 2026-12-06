@@ -379,6 +379,7 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                 tint = t.color,
                 size = HOME_TILE_ICON_SIZE,
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
+                amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
                 modifier = Modifier
             )
         } else if (SettingsStore.icons3d) {
