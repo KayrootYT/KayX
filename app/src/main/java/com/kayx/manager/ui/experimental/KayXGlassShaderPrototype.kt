@@ -28,7 +28,7 @@ internal object KayXGlassShaderPrototype {
         uniform float2 size;
         uniform float radius;
         uniform float refractPx;
-        layout(color) uniform half4 symbolColor;
+        layout(color) uniform vec4 symbolColor;
 
         float roundedBoxSdf(float2 p, float2 halfSize, float r) {
             float2 q = abs(p) - halfSize + float2(r);
@@ -64,7 +64,7 @@ internal object KayXGlassShaderPrototype {
 
             half3 glass = scene.rgb;
             glass += half3(0.10, 0.13, 0.16) * half(rim * 0.16);
-            glass += symbolColor.rgb * half(innerReflection * 0.035);
+            glass += half3(symbolColor.rgb) * half(innerReflection * 0.035);
             glass += half3(1.0) * half(specular * 0.20);
 
             float inside = 1.0 - smoothstep(-0.8, 0.8, d);
