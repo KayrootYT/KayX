@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
@@ -20,7 +19,6 @@ class KayXGlassShaderPrototypeTest {
     fun shaderCompilesAndRendersAgainstProvidedBackdrop() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val backdrop = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val backdropCanvas = Canvas(backdrop)
         backdropCanvas.drawColor(android.graphics.Color.rgb(40, 110, 180))
