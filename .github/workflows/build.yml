@@ -118,21 +118,9 @@ jobs:
           fi
           echo "Verified APK permissions:"
           cat "$RUNNER_TEMP/kayx-apk-permissions.txt"
-      # Emulator-based UI checks are intentionally opt-in. PR CI stays fast and
-      # still builds, verifies and uploads both APK variants.
-      - name: Run Android startup smoke and semantics tests
-        if: github.event_name == 'workflow_dispatch'
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub-hosted Ubuntu runners may not expose KVM; explicitly allow TCG.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --no-daemon
+      # No virtual Android devices are provisioned in CI.
+      # Instrumentation APKs are compiled here; runtime checks are reserved for
+      # a physical Android device so results reflect real hardware.
       - uses: actions/upload-artifact@v6
         with:
           name: KayX-apk
