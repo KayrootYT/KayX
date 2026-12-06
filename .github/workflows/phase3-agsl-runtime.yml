@@ -30,6 +30,9 @@ jobs:
     name: AGSL instrumentation on Android 14 emulator
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # GitHub-hosted Linux runners may not expose KVM; explicitly allow QEMU TCG.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v5
         with:
