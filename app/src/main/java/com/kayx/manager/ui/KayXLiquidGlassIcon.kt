@@ -2,8 +2,19 @@ package com.kayx.manager.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
+import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,9 +38,46 @@ fun KayXLiquidGlassIcon(
     modifier: Modifier = Modifier,
     size: Dp = 54.dp,
     dark: Boolean = false,
-    amoled: Boolean = false
+    amoled: Boolean = false,
+    /** Optional cropped snapshot of the content directly behind this icon. */
+    backdrop: Bitmap? = null
 ) {
+    val density = LocalDensity.current
+    val sizePx = with(density) { size.toPx() }
+    val runtimeShader = remember(backdrop, sizePx, tint) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            backdrop != null && !backdrop.isRecycled
+        ) {
+            runCatching {
+                KayXGlassShaderPrototype.create(
+                    backdrop = backdrop,
+                    widthPx = sizePx,
+                    heightPx = sizePx,
+                    radiusPx = sizePx * .25f,
+                    symbolColor = tint,
+                    refractionPx = 3.2f
+                )
+            }.getOrNull()
+        } else null
+    }
+    val shaderPaint = remember(runtimeShader) {
+        runtimeShader?.let { shader ->
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
+        }
+    }
+
     Canvas(modifier = modifier.size(size)) {
+        // AGSL is drawn only on a hardware-accelerated Android Canvas. Software
+        // previews and API 26–32 keep the established Compose renderer below.
+        if (shaderPaint != null) {
+            drawIntoCanvas { canvas ->
+                if (canvas.nativeCanvas.isHardwareAccelerated) {
+                    canvas.nativeCanvas.drawRect(
+                        0f, 0f, this.size.width, this.size.height, shaderPaint
+                    )
+                }
+            }
+        }
         val sx = this.size.width / 100f
         val sy = this.size.height / 100f
         withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
