@@ -1,6 +1,7 @@
 package com.kayx.manager.feature.home
 
 import com.kayx.manager.R
+import com.kayx.manager.ui.KayXLiquidGlassIcon
 
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
