@@ -1,4 +1,4 @@
-package com.kayx.manager.ui
+package com.kayx.manager.ui.experimental
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
