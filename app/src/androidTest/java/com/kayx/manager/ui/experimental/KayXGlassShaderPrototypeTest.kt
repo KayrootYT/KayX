@@ -3,12 +3,12 @@ package com.kayx.manager.ui.experimental
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.view.PixelCopy
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.PixelCopy
 import android.view.View
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class KayXGlassShaderPrototypeTest {
     @Test
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun shaderCompilesAndRendersAgainstProvidedBackdrop() {
+    fun shaderCompilesRendersAndRefractsBackdropOnHardwareCanvas() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
         val sizePx = 192
@@ -45,6 +45,16 @@ class KayXGlassShaderPrototypeTest {
                     color = android.graphics.Color.rgb(230, 80, 45)
                 }
             )
+            // A narrow high-contrast stripe near the glass edge makes the
+            // refractive displacement observable instead of merely checking
+            // that the shader can copy a non-uniform backdrop.
+            drawRect(
+                8f,
+                0f,
+                16f,
+                sizePx.toFloat(),
+                Paint().apply { color = android.graphics.Color.rgb(245, 220, 35) }
+            )
         }
 
         val runtimeShader = KayXGlassShaderPrototype.create(
@@ -53,13 +63,14 @@ class KayXGlassShaderPrototypeTest {
             heightPx = sizePx.toFloat(),
             radiusPx = 44f,
             symbolColor = Color(0xFFE6502D),
-            refractionPx = 3f
+            refractionPx = 8f
         )
         val drawObserved = CountDownLatch(1)
         val hardwareCanvasObserved = AtomicBoolean(false)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         val viewLocation = IntArray(2)
         var shaderView: View? = null
+        var capturedIcon: Bitmap? = null
 
         try {
             scenario.onActivity { activity ->
@@ -92,7 +103,7 @@ class KayXGlassShaderPrototypeTest {
 
             val capturedWindow = AtomicInteger(PixelCopy.ERROR_UNKNOWN)
             val captureDone = CountDownLatch(1)
-            val capturedIcon = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            capturedIcon = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
 
             scenario.onActivity { activity ->
                 // Capture only the shader view from the composited hardware window buffer.
@@ -106,7 +117,7 @@ class KayXGlassShaderPrototypeTest {
                 PixelCopy.request(
                     activity.window,
                     sourceRect,
-                    capturedIcon,
+                    capturedIcon!!,
                     { result ->
                         capturedWindow.set(result)
                         captureDone.countDown()
@@ -120,13 +131,20 @@ class KayXGlassShaderPrototypeTest {
                 capturedWindow.get() == PixelCopy.SUCCESS
             )
 
-            val center = capturedIcon.getPixel(sizePx / 2, sizePx / 2)
-            val corner = capturedIcon.getPixel(4, 4)
+            val output = capturedIcon!!
+            val center = output.getPixel(sizePx / 2, sizePx / 2)
+            val corner = output.getPixel(4, 4)
+            val refractedEdge = output.getPixel(10, sizePx / 2)
+            val originalEdge = backdrop.getPixel(10, sizePx / 2)
             assertTrue("Captured shader output must be visible", android.graphics.Color.alpha(center) > 0)
             assertNotEquals("Shader output must preserve spatial backdrop detail", center, corner)
-
-            capturedIcon.recycle()
+            assertNotEquals(
+                "Glass edge must displace the high-contrast backdrop stripe",
+                originalEdge,
+                refractedEdge
+            )
         } finally {
+            capturedIcon?.recycle()
             scenario.close()
             backdrop.recycle()
         }
