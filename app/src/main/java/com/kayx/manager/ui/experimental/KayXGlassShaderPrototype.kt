@@ -2,6 +2,7 @@ package com.kayx.manager.ui.experimental
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.Matrix
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -73,8 +74,9 @@ internal object KayXGlassShaderPrototype {
     """
 
     /**
-     * Creates a shader for a glass icon. [backdrop] must already be cropped and
-     * scaled to [widthPx] x [heightPx]; no screen capture is performed here.
+     * Creates a shader for a glass icon. [backdrop] must already be cropped to
+     * the icon's backdrop region; it is scaled to the requested shader dimensions.
+     * No screen capture is performed here.
      */
     fun create(
         backdrop: Bitmap,
@@ -88,7 +90,13 @@ internal object KayXGlassShaderPrototype {
         require(widthPx > 0f && heightPx > 0f) { "Shader dimensions must be positive" }
 
         return RuntimeShader(SOURCE).apply {
-            setInputShader(BACKDROP, BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            val bitmapShader = BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            bitmapShader.setLocalMatrix(
+                Matrix().apply {
+                    setScale(widthPx / backdrop.width, heightPx / backdrop.height)
+                }
+            )
+            setInputShader(BACKDROP, bitmapShader)
             setFloatUniform("size", widthPx, heightPx)
             setFloatUniform("radius", radiusPx.coerceIn(0f, minOf(widthPx, heightPx) / 2f))
             setFloatUniform("refractPx", refractionPx.coerceIn(0f, 8f))
