@@ -1,11 +1,9 @@
 package com.kayx.manager.ui.experimental
 
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelCopy
-import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -13,10 +11,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.Color
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kayx.manager.MainActivity
-import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -59,11 +57,13 @@ class KayXGlassShaderPrototypeTest {
         val drawObserved = CountDownLatch(1)
         val hardwareCanvasObserved = AtomicBoolean(false)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
+        var windowWidth = 0
+        var windowHeight = 0
+        var shaderView: View? = null
 
         try {
-            lateinit var shaderView: View
             scenario.onActivity { activity ->
-                shaderView = object : View(activity) {
+                val view = object : View(activity) {
                     private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = runtimeShader
                     }
@@ -75,12 +75,15 @@ class KayXGlassShaderPrototypeTest {
                         drawObserved.countDown()
                     }
                 }
+                shaderView = view
                 activity.window.setBackgroundDrawableResource(android.R.color.black)
                 activity.setContentView(
-                    shaderView,
+                    view,
                     FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
                 )
-                shaderView.invalidate()
+                windowWidth = activity.window.decorView.width
+                windowHeight = activity.window.decorView.height
+                view.invalidate()
             }
 
             assertTrue("Shader view did not draw in time", drawObserved.await(15, TimeUnit.SECONDS))
@@ -92,25 +95,13 @@ class KayXGlassShaderPrototypeTest {
             val capturedWindow = AtomicInteger(PixelCopy.ERROR_UNKNOWN)
             val captureDone = CountDownLatch(1)
             val screenBitmap = Bitmap.createBitmap(
-                scenario.getState().let { state ->
-                    var width = 0
-                    var height = 0
-                    scenario.onActivity { activity ->
-                        width = activity.window.decorView.width
-                        height = activity.window.decorView.height
-                    }
-                    width
-                },
-                scenario.getState().let {
-                    var height = 0
-                    scenario.onActivity { activity -> height = activity.window.decorView.height }
-                    height
-                },
+                windowWidth.coerceAtLeast(sizePx),
+                windowHeight.coerceAtLeast(sizePx),
                 Bitmap.Config.ARGB_8888
             )
 
             scenario.onActivity { activity ->
-                // PixelCopy reads the already-composited hardware window buffer, not a software Bitmap Canvas.
+                // PixelCopy reads the composited hardware window buffer, not a software Bitmap Canvas.
                 PixelCopy.request(
                     activity.window,
                     screenBitmap,
@@ -122,10 +113,13 @@ class KayXGlassShaderPrototypeTest {
                 )
             }
             assertTrue("PixelCopy did not finish in time", captureDone.await(10, TimeUnit.SECONDS))
-            assertTrue("PixelCopy failed with code ${capturedWindow.get()}", capturedWindow.get() == PixelCopy.SUCCESS)
+            assertTrue(
+                "PixelCopy failed with code ${capturedWindow.get()}",
+                capturedWindow.get() == PixelCopy.SUCCESS
+            )
 
             val location = IntArray(2)
-            scenario.onActivity { shaderView.getLocationInWindow(location) }
+            scenario.onActivity { shaderView!!.getLocationInWindow(location) }
             val center = screenBitmap.getPixel(location[0] + sizePx / 2, location[1] + sizePx / 2)
             val corner = screenBitmap.getPixel(location[0] + 4, location[1] + 4)
             assertTrue("Captured shader output must be visible", android.graphics.Color.alpha(center) > 0)
