@@ -104,7 +104,9 @@ internal object KayXGlassShaderPrototype {
         heightPx: Float,
         radiusPx: Float,
         symbolColor: Color,
-        refractionPx: Float = 3.2f
+        refractionPx: Float = 3.2f,
+        ior: Float = 1.15f,
+        dispersion: Float = 0.85f
     ): RuntimeShader {
         require(!backdrop.isRecycled) { "Backdrop bitmap has been recycled" }
         require(widthPx > 0f && heightPx > 0f) { "Shader dimensions must be positive" }
@@ -118,8 +120,8 @@ internal object KayXGlassShaderPrototype {
             setFloatUniform("size", widthPx, heightPx)
             setFloatUniform("radius", radiusPx.coerceIn(0f, minOf(widthPx, heightPx) / 2f))
             setFloatUniform("refractPx", refractionPx.coerceIn(0f, 8f))
-            setFloatUniform("ior", 1.15f)
-            setFloatUniform("dispersion", 0.85f)
+            setFloatUniform("ior", ior.coerceIn(0.3f, 1.9f))
+            setFloatUniform("dispersion", dispersion.coerceIn(0f, 2.5f))
             setFloatUniform("rippleAge", 0f)
             setFloatUniform("rippleStrength", 0f)
             setFloatUniform("rippleCenter", widthPx * 0.5f, heightPx * 0.5f)
