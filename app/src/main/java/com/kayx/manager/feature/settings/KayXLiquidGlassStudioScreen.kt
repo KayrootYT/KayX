@@ -173,47 +173,12 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             detectDragGestures { change, drag -> change.consume(); pan += drag }
                         }
                 ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val w = size.width; val h = size.height
-                        when (scene) {
-                            GlassScene.BOTANICAL -> {
-                                drawRect(Brush.linearGradient(listOf(Color(0xFF0D4794), Color(0xFF1967C2), Color(0xFF0C3973)), Offset.Zero, Offset(w,h)))
-                                val leaves = listOf(Offset(.18f,.25f),Offset(.77f,.20f),Offset(.29f,.68f),Offset(.78f,.70f),Offset(.48f,.48f))
-                                leaves.forEachIndexed { index, p ->
-                                    val center = Offset(w*p.x + pan.x*.35f, h*p.y + pan.y*.35f)
-                                    drawOval(Brush.linearGradient(listOf(Color(0xFFFCA5A5),Color(0xFFB91C1C),Color(0xFF450A0A))), Offset(center.x-58,center.y-20), Size(116f,40f))
-                                    drawLine(Color.White.copy(alpha=.25f), Offset(center.x-48,center.y), Offset(center.x+48,center.y), 1.2f)
-                                }
-                                drawLine(Brush.linearGradient(listOf(Color(0xFFA8A29E),Color(0xFF292524))), Offset(w*.42f,h*.04f), Offset(w*.72f,h*.95f), 20f)
-                            }
-                            GlassScene.MESH -> {
-                                drawRect(Color(0xFF121624))
-                                listOf(Offset(.2f,.28f) to Color(0xFF38BDF8),Offset(.78f,.3f) to Color(0xFFF43F5E),Offset(.45f,.78f) to Color(0xFFA855F7),Offset(.85f,.75f) to Color(0xFFF59E0B)).forEach { (p,c) ->
-                                    drawCircle(Brush.radialGradient(listOf(c.copy(alpha=.9f),Color.Transparent), Offset(w*p.x+pan.x,h*p.y+pan.y), 135f), 135f, Offset(w*p.x+pan.x,h*p.y+pan.y))
-                                }
-                                for (x in 0..(w/28).toInt()) drawLine(Color.White.copy(alpha=.10f), Offset(x*28f,0f),Offset(x*28f,h),.7f)
-                                for (y in 0..(h/28).toInt()) drawLine(Color.White.copy(alpha=.10f), Offset(0f,y*28f),Offset(w,y*28f),.7f)
-                            }
-                            GlassScene.AMOLED -> {
-                                drawRect(Color.Black)
-                                drawCircle(Brush.sweepGradient(listOf(Color(0xFF0284C7),Color(0xFF38BDF8),Color(0xFF818CF8),Color(0xFF0284C7))), 62f, Offset(w*.42f+pan.x,h*.45f+pan.y), style=Stroke(14f))
-                                drawCircle(Brush.sweepGradient(listOf(Color(0xFFF43F5E),Color(0xFFFB7185),Color(0xFFFBBF24),Color(0xFFF43F5E))), 66f, Offset(w*.62f+pan.x,h*.62f+pan.y), style=Stroke(12f))
-                            }
-                            GlassScene.LIGHT -> {
-                                drawRect(Color(0xFFF1F5F9))
-                                drawLine(Color(0x990EA5E9), Offset(w*.05f,h*.8f), Offset(w*.95f,h*.18f), 20f)
-                                drawLine(Color(0x99F43F5E), Offset(w*.05f,h*.18f), Offset(w*.95f,h*.82f), 17f)
-                            }
-                            GlassScene.CUSTOM -> {
-                                val bitmap = customBitmap
-                                if (bitmap != null && !bitmap.isRecycled) {
-                                    val scale = max(w/bitmap.width, h/bitmap.height)
-                                    val bw = bitmap.width*scale; val bh = bitmap.height*scale
-                                    drawImage(bitmap.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x).toInt(),((h-bh)/2+pan.y).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
-                                } else drawRect(Color.DarkGray)
-                            }
-                        }
-                    }
+                    Image(
+                        bitmap = sceneBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
                     Text("DRAG TO PAN", Modifier.align(Alignment.BottomCenter).padding(8.dp), color=Color.White.copy(alpha=.8f), style=MaterialTheme.typography.labelSmall)
                 }
                 Text(status, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -230,13 +195,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                 }
                 Box(
                     Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp))
-                        .background(
-                            when (scene) {
-                                GlassScene.AMOLED -> Color.Black
-                                GlassScene.LIGHT -> Color(0xFFF1F5F9)
-                                else -> Color(0xFF123D70)
-                            }
-                        )
+
                         .pointerInput(reduceMotion) {
                             detectDragGestures(
                                 onDragStart = { point ->
@@ -265,46 +224,60 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val w=size.width; val h=size.height
-                        drawRect(Brush.linearGradient(
-                            when(scene) {
-                                GlassScene.AMOLED -> listOf(Color.Black,Color(0xFF061426),Color.Black)
-                                GlassScene.LIGHT -> listOf(Color(0xFFE2E8F0),Color(0xFFBAE6FD),Color(0xFFF8FAFC))
-                                GlassScene.MESH -> listOf(Color(0xFF172554),Color(0xFF581C87),Color(0xFF111827))
-                                else -> listOf(Color(0xFF0C4A6E),Color(0xFF1D4ED8),Color(0xFF172554))
-                            }, Offset.Zero, Offset(w,h)
-                        ))
-                        if (scene == GlassScene.CUSTOM && customBitmap != null && !customBitmap!!.isRecycled) {
-                            val bmp = customBitmap!!
-                            val scale = max(w/bmp.width, h/bmp.height)
-                            val bw = bmp.width*scale; val bh = bmp.height*scale
-                            drawImage(bmp.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x*.35f).toInt(),((h-bh)/2+pan.y*.35f).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
-                        }
-                    }
+                    Image(
+                        bitmap = sceneBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
                     Canvas(Modifier.size(shapeWidth, shapeHeight).graphicsLayer {
                         rotationX = -tilt.y
                         rotationY = tilt.x
                         cameraDistance = 18f * density
                     }) {
-                        val alpha = when(material) { GlassMaterial.LIGHT -> .20f; GlassMaterial.DARK -> .13f; GlassMaterial.CLEAR -> if (reduceTransparency) .42f else .08f }
-                        val r = when(shape) { GlassShape.SQUARE -> 34.dp.toPx(); GlassShape.CIRCLE -> size.minDimension/2; GlassShape.PILL -> size.minDimension/2 }
-                        drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(alpha=alpha*1.7f),Color.White.copy(alpha=alpha*.25f),Color(0xFFB8D7FF).copy(alpha=alpha))), cornerRadius=CornerRadius(r))
-                        if (!reduceTransparency) {
-                            val dispersionGlow = (dispersion/2.5f)*.16f
-                            drawRoundRect(Brush.linearGradient(listOf(Color(0xFF7DD3FC).copy(alpha=dispersionGlow),Color.Transparent,Color(0xFFFDA4AF).copy(alpha=dispersionGlow))), cornerRadius=CornerRadius(r))
-                            val refractionLine = 1.2f + (ior-.3f)/1.6f*3.5f
-                            drawRoundRect(Color.White.copy(alpha=.18f+refractionLine*.025f), cornerRadius=CornerRadius(r), style=Stroke(refractionLine))
+                        val r = when(shape) {
+                            GlassShape.SQUARE -> size.minDimension * .22f
+                            GlassShape.CIRCLE, GlassShape.PILL -> size.minDimension / 2f
                         }
-                        drawLine(Color.White.copy(alpha=.6f), Offset(size.width*.2f,size.height*.08f), Offset(size.width*.54f,size.height*.06f), 1.4f)
-                        if (rippleToken>0 && !reduceMotion) {
-                            val phase = rippleProgress.value
-                            drawCircle(
-                                Color.White.copy(alpha=.38f*(1f-phase)*(rippleStrength/2.2f)),
-                                size.minDimension*(.12f+phase*.68f),
-                                center=Offset(size.width/2,size.height/2),
-                                style=Stroke(2.2f)
+                        var shaderDrawn = false
+                        if (runtimeShader != null && shaderPaint != null) {
+                            KayXGlassShaderPrototype.updateInteraction(
+                                shader = runtimeShader,
+                                press = if (active && !reduceMotion) 1f else 0f,
+                                rippleAge = rippleProgress.value * 2.4f,
+                                rippleStrength = if (!reduceMotion && rippleToken > 0) rippleStrength else 0f,
+                                rippleX = size.width * .5f,
+                                rippleY = size.height * .5f,
+                                appearance = when(material) {
+                                    GlassMaterial.LIGHT -> 0f
+                                    GlassMaterial.DARK -> 1f
+                                    GlassMaterial.CLEAR -> 2f
+                                },
+                                reduceTransparency = if (reduceTransparency) 1f else 0f
                             )
+                            drawIntoCanvas { drawCanvas ->
+                                if (drawCanvas.nativeCanvas.isHardwareAccelerated) {
+                                    drawCanvas.nativeCanvas.drawRoundRect(
+                                        0f, 0f, size.width, size.height, r, r, shaderPaint
+                                    )
+                                    shaderDrawn = true
+                                }
+                            }
+                        }
+                        if (!shaderDrawn) {
+                            val alpha = when(material) {
+                                GlassMaterial.LIGHT -> .20f
+                                GlassMaterial.DARK -> .13f
+                                GlassMaterial.CLEAR -> if (reduceTransparency) .42f else .08f
+                            }
+                            drawRoundRect(
+                                Brush.linearGradient(listOf(Color.White.copy(alpha=alpha*1.7f),Color.White.copy(alpha=alpha*.25f),Color(0xFFB8D7FF).copy(alpha=alpha))),
+                                cornerRadius = CornerRadius(r)
+                            )
+                        }
+                        if (!reduceTransparency) {
+                            drawRoundRect(Color.White.copy(alpha=.36f), cornerRadius=CornerRadius(r), style=Stroke(1.dp.toPx()))
+                            drawLine(Color.White.copy(alpha=.65f), Offset(size.width*.2f,size.height*.08f), Offset(size.width*.54f,size.height*.06f), 1.2f.dp.toPx())
                         }
                     }
                     Canvas(
