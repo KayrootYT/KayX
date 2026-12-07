@@ -70,6 +70,15 @@ fun KayXLiquidGlassIcon(
     val configuredIor = glassPrefs.getFloat("liquid_glass_ior", 1.15f)
     val configuredDispersion = glassPrefs.getFloat("liquid_glass_dispersion", 1.1f)
     val configuredRipple = glassPrefs.getFloat("liquid_glass_ripple", 1.2f)
+    val configuredReduceMotion = glassPrefs.getBoolean("liquid_glass_reduce_motion", false)
+    val configuredReduceTransparency = glassPrefs.getBoolean("liquid_glass_reduce_transparency", false)
+    val configuredMaterial = glassPrefs.getString("liquid_glass_material", null)
+    val configuredAppearance = when (configuredMaterial) {
+        "DARK" -> 1f
+        "CLEAR" -> 2f
+        "LIGHT" -> 0f
+        else -> if (amoled) 2f else if (dark) 1f else 0f
+    }
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
     val runtimeShader = remember(backdrop, sizePx, tint, configuredIor, configuredDispersion) {
@@ -93,14 +102,14 @@ fun KayXLiquidGlassIcon(
     }
 
     val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
+        targetValue = if (pressed && !configuredReduceMotion) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
         label = "kayx-liquid-glass-press"
     )
     val rippleAge = remember { Animatable(2.4f) }
     val rippleScope = rememberCoroutineScope()
-    LaunchedEffect(pressed) {
-        if (pressed) {
+    LaunchedEffect(pressed, configuredReduceMotion) {
+        if (pressed && !configuredReduceMotion) {
             rippleAge.snapTo(0f)
             rippleScope.launch { rippleAge.animateTo(2.4f, animationSpec = tween(920)) }
         }
@@ -132,10 +141,11 @@ fun KayXLiquidGlassIcon(
                     shader = runtimeShader,
                     press = pressProgress,
                     rippleAge = rippleAge.value,
-                    rippleStrength = if (rippleAge.value < 2.4f) configuredRipple else 0f,
+                    rippleStrength = if (rippleAge.value < 2.4f && !configuredReduceMotion) configuredRipple else 0f,
                     rippleX = this.size.width * 0.5f,
                     rippleY = this.size.height * 0.5f,
-                    appearance = if (amoled) 2f else if (dark) 1f else 0f
+                    appearance = configuredAppearance,
+                    reduceTransparency = if (configuredReduceTransparency) 1f else 0f
                 )
                 drawIntoCanvas { canvas ->
                     if (canvas.nativeCanvas.isHardwareAccelerated) {
@@ -152,7 +162,7 @@ fun KayXLiquidGlassIcon(
                 drawRoundRect(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (amoled) 0.055f else if (dark) 0.075f else 0.15f),
+                            Color.White.copy(alpha = if (configuredReduceTransparency) 0.42f else if (amoled) 0.055f else if (dark) 0.075f else 0.15f),
                             Color.White.copy(alpha = if (amoled) 0.012f else 0.035f),
                             tint.copy(alpha = if (amoled) 0.035f else 0.055f)
                         )
