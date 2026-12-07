@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
 
 /**
@@ -88,11 +90,12 @@ fun KayXLiquidGlassIcon(
         label = "kayx-liquid-glass-press"
     )
     val rippleAge = remember { Animatable(2.4f) }
+    val rippleScope = rememberCoroutineScope()
     LaunchedEffect(pressed) {
-        if (pressed) rippleAge.snapTo(0f)
-    }
-    LaunchedEffect(pressed, rippleAge) {
-        if (pressed) rippleAge.animateTo(2.4f, animationSpec = tween(920))
+        if (pressed) {
+            rippleAge.snapTo(0f)
+            rippleScope.launch { rippleAge.animateTo(2.4f, animationSpec = tween(920)) }
+        }
     }
 
     Box(
