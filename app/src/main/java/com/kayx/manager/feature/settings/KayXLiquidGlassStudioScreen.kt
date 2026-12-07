@@ -87,6 +87,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var dispersion by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_dispersion", 1.1f)) }
     var rippleStrength by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_ripple", 1.2f)) }
     var active by remember { mutableStateOf(false) }
+    var pointerDown by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
     var lastRippleAt by remember { mutableLongStateOf(0L) }
     var tilt by remember { mutableStateOf(Offset.Zero) }
@@ -210,6 +211,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             detectDragGestures(
                                 onDragStart = { point ->
                                     if (!reduceMotion) {
+                                        pointerDown = true
                                         rippleToken++
                                         rippleCenter = Offset(point.x - size.width * .5f, point.y - size.height * .5f)
                                         tilt = Offset(
@@ -230,19 +232,24 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                         if (now - lastRippleAt > 140L) { lastRippleAt = now; rippleToken++ }
                                     }
                                 },
-                                onDragEnd = { tilt = Offset.Zero },
-                                onDragCancel = { tilt = Offset.Zero }
+                                onDragEnd = { pointerDown = false; tilt = Offset.Zero },
+                                onDragCancel = { pointerDown = false; tilt = Offset.Zero }
                             )
                         }
                         .pointerInput(reduceMotion) {
-                            detectTapGestures { point ->
+                            detectTapGestures(onPress = { point ->
+                                pointerDown = true
                                 if (!reduceMotion) {
                                     rippleCenter = Offset(point.x - size.width * .5f, point.y - size.height * .5f)
                                     rippleToken++
                                 }
-                                active = !active
-                                status = if (active) "Active" else "Idle"
-                            }
+                                val released = tryAwaitRelease()
+                                pointerDown = false
+                                if (released) {
+                                    active = !active
+                                    status = if (active) "Active" else "Idle"
+                                }
+                            })
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -265,7 +272,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         if (runtimeShader != null && shaderPaint != null) {
                             KayXGlassShaderPrototype.updateInteraction(
                                 shader = runtimeShader,
-                                press = if (active && !reduceMotion) 1f else 0f,
+                                press = if (pointerDown && !reduceMotion) 1f else 0f,
                                 rippleAge = rippleProgress.value * 2.4f,
                                 rippleStrength = if (!reduceMotion && rippleToken > 0) rippleStrength else 0f,
                                 rippleX = rippleCenter.x,
@@ -275,7 +282,8 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                     GlassMaterial.DARK -> 1f
                                     GlassMaterial.CLEAR -> 2f
                                 },
-                                reduceTransparency = if (reduceTransparency) 1f else 0f
+                                reduceTransparency = if (reduceTransparency) 1f else 0f,
+                                active = if (active) 1f else 0f
                             )
                             drawIntoCanvas { drawCanvas ->
                                 if (drawCanvas.nativeCanvas.isHardwareAccelerated) {
