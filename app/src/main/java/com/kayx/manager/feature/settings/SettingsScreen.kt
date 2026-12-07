@@ -53,7 +53,7 @@ private val Purple = Color(0xFFAF52DE)
 private val Teal = Color(0xFF30B0C7)
 
 @Composable
-fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}) {
+fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenGlassStudio: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -123,6 +123,12 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
                 IosDivider()
                 KayXThemeStudio()
+                IosDivider()
+                IosRow(
+                    "Liquid Glass Studio", icon = Icons.Default.WaterDrop, iconBg = Blue, chevron = true,
+                    subtitle = "IOR, dispersion, ripples, backgrounds, custom image, shapes and material controls.",
+                    onClick = onOpenGlassStudio
+                )
                 IosDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Accent colour", fontSize = 17.sp, color = p.fg)
