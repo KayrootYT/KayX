@@ -51,7 +51,7 @@ fun KayXLiquidGlassIcon(
     // them directly instead of replacing them with the old flat Canvas glyphs.
     // Those assets already contain their own crystal housing and inner object;
     // adding another drawn bezel would create the unwanted double-frame effect.
-    if (artworkRes != null) {
+    if (artworkRes != null && kind.lowercase() !in setOf("images", "gallery")) {
         Image(
             painter = painterResource(artworkRes),
             contentDescription = kind,
@@ -114,43 +114,81 @@ fun KayXLiquidGlassIcon(
 
             when (kind.lowercase()) {
                 "images", "gallery" -> {
-                    // LAYER 2 — two overlapping translucent glass plates.
-                    val rear = Path().apply {
-                        moveTo(29f, 26f); lineTo(68f, 26f)
-                        quadraticTo(73f, 26f, 73f, 31f); lineTo(73f, 62f)
-                        quadraticTo(73f, 66f, 68f, 66f); lineTo(33f, 66f)
-                        quadraticTo(28f, 66f, 28f, 61f); lineTo(28f, 31f)
-                        quadraticTo(28f, 26f, 33f, 26f); close()
+                    // Three-dimensional crystal photo object: raised glass
+                    // plates, a visibly extruded mountain form and a glass sun.
+                    // The artwork remains coloured in all three appearance modes.
+                    val edge = if (isDark) Color(0xFFBCEBFF) else Color.White
+                    val rearShadow = Path().apply {
+                        moveTo(25f, 24f); lineTo(70f, 29f); quadraticTo(76f, 30f, 76f, 36f)
+                        lineTo(72f, 69f); quadraticTo(71f, 74f, 65f, 73f)
+                        lineTo(29f, 68f); quadraticTo(24f, 67f, 24f, 61f); close()
                     }
-                    drawPath(rear, Brush.linearGradient(
-                        listOf(Color(0xFF9BD9FF).copy(alpha=.42f), Color(0xFF287ED5).copy(alpha=.30f)),
-                        Offset(28f, 26f), Offset(74f, 66f)
+                    drawPath(rearShadow, Color(0xFF061B3B).copy(alpha = if (amoled) .52f else .30f))
+                    drawPath(rearShadow, Brush.linearGradient(
+                        listOf(Color(0xFFBDEBFF).copy(.72f), Color(0xFF397FCB).copy(.62f), Color(0xFF153E87).copy(.68f)),
+                        Offset(24f, 24f), Offset(76f, 74f)
                     ))
-                    drawPath(rear, Color(0xFFD9F3FF).copy(alpha=.55f), style=Stroke(.8f))
-                    val front = Path().apply {
-                        moveTo(22f, 34f); lineTo(63f, 34f)
-                        quadraticTo(69f, 34f, 69f, 40f); lineTo(69f, 67f)
-                        quadraticTo(69f, 72f, 64f, 72f); lineTo(28f, 72f)
-                        quadraticTo(22f, 72f, 22f, 66f); close()
-                    }
-                    drawPath(front, Brush.linearGradient(
-                        listOf(Color(0xFFBDEBFF).copy(alpha=.58f), Color(0xFF2586E7).copy(alpha=.42f), Color(0xFF1556C0).copy(alpha=.38f)),
-                        Offset(22f, 34f), Offset(69f, 72f)
-                    ))
-                    drawPath(front, Color(0xFFE7FAFF).copy(alpha=.66f), style=Stroke(.85f))
+                    drawPath(rearShadow, edge.copy(alpha = if (isDark) .68f else .86f), style = Stroke(1.1f))
+                    drawLine(Color.White.copy(alpha = .90f), Offset(31f, 28f), Offset(65f, 32f), 1.1f)
+                    drawLine(Color(0xFF53D9FF).copy(alpha = .72f), Offset(27f, 38f), Offset(27f, 59f), 1.2f)
 
-                    // LAYER 3 — recognisable landscape artwork, clean and crisp.
-                    drawCircle(Color(0xFFFFC85A), 6.1f, Offset(57f, 43f))
-                    val mountain = Path().apply {
-                        moveTo(27f, 64f); lineTo(40f, 47f); lineTo(48f, 56f)
-                        lineTo(56f, 46f); lineTo(66f, 64f); close()
+                    val frontShadow = Path().apply {
+                        moveTo(20f, 37f); lineTo(62f, 33f); quadraticTo(69f, 33f, 70f, 40f)
+                        lineTo(74f, 67f); quadraticTo(75f, 74f, 68f, 75f)
+                        lineTo(27f, 79f); quadraticTo(20f, 79f, 19f, 72f); close()
                     }
-                    drawPath(mountain, Brush.verticalGradient(
-                        listOf(Color(0xFFF8FDFF), Color(0xFFB8E7FF), Color(0xFF67B9EE)), 46f, 65f
+                    drawPath(frontShadow, Color(0xFF06132B).copy(alpha = if (amoled) .62f else .38f))
+                    drawPath(frontShadow, Brush.linearGradient(
+                        listOf(
+                            Color(0xFFE9FAFF).copy(alpha = if (amoled) .22f else if (dark) .34f else .82f),
+                            Color(0xFF8CCFFF).copy(.62f), Color(0xFF2466B8).copy(.76f)
+                        ), Offset(18f, 34f), Offset(74f, 79f)
                     ))
-                    drawPath(mountain, white.copy(alpha=.58f), style=Stroke(.65f))
-                    // Fine reflected highlight, not cartoon outlines.
-                    drawLine(white.copy(alpha=.34f), Offset(31f, 37f), Offset(46f, 37f), .65f)
+                    drawPath(frontShadow, Color(0xFFEAFBFF).copy(alpha = .92f), style = Stroke(1.15f))
+                    drawRoundRect(
+                        Brush.linearGradient(
+                            listOf(Color(0xFFDDF5FF).copy(if (amoled) .22f else if (dark) .34f else .78f),
+                                Color(0xFF6DBDFA).copy(.32f), Color(0xFF175FC2).copy(.42f)),
+                            Offset(24f, 39f), Offset(72f, 76f)
+                        ),
+                        Offset(24f, 39f), Size(45f, 35f), CornerRadius(5.5f)
+                    )
+                    // Raised amber glass sun with a bright specular cap.
+                    drawCircle(Color(0xFF9B4D00).copy(.44f), 6.5f, Offset(58.5f, 48.5f))
+                    drawCircle(Brush.radialGradient(
+                        listOf(Color(0xFFFFF7C5), Color(0xFFFFD65B), Color(0xFFE98B16)),
+                        Offset(56.5f, 46.5f), 7.2f
+                    ), 6.1f, Offset(57.5f, 47.5f))
+                    drawArc(Color.White.copy(.90f), 205f, 115f, false,
+                        Offset(53.2f, 43.2f), Size(7.2f, 5.0f), style = Stroke(1.0f))
+                    // Extruded crystal mountain: dark sidewall plus faceted blue glass face.
+                    val mountainSide = Path().apply {
+                        moveTo(25f, 69f); lineTo(39f, 51f); lineTo(47f, 59f)
+                        lineTo(57f, 47f); lineTo(70f, 69f); lineTo(70f, 74f)
+                        lineTo(25f, 78f); close()
+                    }
+                    drawPath(mountainSide, Color(0xFF063B8E).copy(.82f))
+                    val mountain = Path().apply {
+                        moveTo(25f, 69f); lineTo(39f, 49f); lineTo(47f, 58f)
+                        lineTo(57f, 45f); lineTo(70f, 69f); close()
+                    }
+                    drawPath(mountain, Brush.linearGradient(
+                        listOf(Color(0xFFBDF8FF), Color(0xFF36B8F5), Color(0xFF1762D0), Color(0xFF092D8D)),
+                        Offset(34f, 46f), Offset(61f, 74f)
+                    ))
+                    drawPath(mountain, Color(0xFFDDFBFF).copy(.96f), style = Stroke(1.0f))
+                    val facet = Path().apply {
+                        moveTo(39f, 49f); lineTo(43f, 66f); lineTo(25f, 69f); close()
+                    }
+                    drawPath(facet, Color(0xFFB9F4FF).copy(.52f))
+                    val facet2 = Path().apply {
+                        moveTo(47f, 58f); lineTo(57f, 45f); lineTo(57f, 70f); close()
+                    }
+                    drawPath(facet2, Color(0xFF72D9FF).copy(.56f))
+                    drawLine(Color.White.copy(.94f), Offset(39f, 49f), Offset(43f, 54f), .9f)
+                    drawLine(Color(0xFF9CEEFF).copy(.82f), Offset(57f, 45f), Offset(66f, 64f), .9f)
+                    drawLine(Color.White.copy(alpha = if (amoled) .56f else .86f), Offset(27f, 42f), Offset(43f, 40f), .75f)
+                    drawLine(Color(0xFFB6F2FF).copy(.72f), Offset(24f, 73f), Offset(34f, 75f), .8f)
                 }
                 "videos" -> {
                     // LAYER 2 — translucent raised red glass panel.
