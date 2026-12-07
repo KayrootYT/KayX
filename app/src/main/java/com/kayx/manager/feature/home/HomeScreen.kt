@@ -10,6 +10,23 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
 import android.os.Environment
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Rect as AndroidRect
+import android.os.Build
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.kayx.manager.ui.experimental.KayXWindowBackdropCapture
+import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.ceil
+import kotlin.math.floor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -83,6 +100,76 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val root = Environment.getExternalStorageDirectory()
     var showQrScanner by remember { mutableStateOf(false) }
 
+    // One debounced Window snapshot supplies every visible Home glass icon.
+    val glassBounds = remember { mutableStateMapOf<String, ComposeRect>() }
+    val glassBackdrops = remember { mutableStateMapOf<String, Bitmap>() }
+    var homeViewport by remember { mutableStateOf<ComposeRect?>(null) }
+    val homeWindow = remember(ctx) { ctx.findActivity()?.window }
+    val captureActive = remember { AtomicBoolean(true) }
+
+    DisposableEffect(Unit) {
+        captureActive.set(true)
+        onDispose {
+            captureActive.set(false)
+            glassBackdrops.values.toList().forEach { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+            glassBackdrops.clear()
+            glassBounds.clear()
+        }
+    }
+
+    LaunchedEffect(glassBounds.toMap(), homeViewport, homeWindow) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || homeWindow == null) return@LaunchedEffect
+        delay(160) // Coalesce layout and scroll changes; never capture every frame.
+
+        val viewport = homeViewport ?: return@LaunchedEffect
+        val visible = glassBounds.toMap().filterValues { bounds ->
+            bounds.width > 0f && bounds.height > 0f &&
+                bounds.right > viewport.left && bounds.left < viewport.right &&
+                bounds.bottom > viewport.top && bounds.top < viewport.bottom
+        }
+        if (visible.isEmpty()) {
+            glassBackdrops.values.toList().forEach { if (!it.isRecycled) it.recycle() }
+            glassBackdrops.clear()
+            return@LaunchedEffect
+        }
+
+        // PixelCopy uses Window coordinates; add a safety border around each icon.
+        val sourceLeft = floor(visible.values.minOf { it.left }).toInt() - 2
+        val sourceTop = floor(visible.values.minOf { it.top }).toInt() - 2
+        val sourceRight = ceil(visible.values.maxOf { it.right }).toInt() + 2
+        val sourceBottom = ceil(visible.values.maxOf { it.bottom }).toInt() + 2
+        val source = AndroidRect(sourceLeft, sourceTop, sourceRight, sourceBottom)
+        val exclusions = visible.mapValues { (_, bounds) ->
+            AndroidRect(
+                floor(bounds.left).toInt() - sourceLeft,
+                floor(bounds.top).toInt() - sourceTop,
+                ceil(bounds.right).toInt() - sourceLeft,
+                ceil(bounds.bottom).toInt() - sourceTop
+            )
+        }
+
+        KayXWindowBackdropCapture.captureBatchExcluding(homeWindow, source, exclusions) { result ->
+            if (!captureActive.get()) {
+                result.values.forEach { if (!it.isRecycled) it.recycle() }
+            } else {
+                val previous = glassBackdrops.values.toList()
+                glassBackdrops.clear()
+                previous.forEach { if (!it.isRecycled) it.recycle() }
+                result.forEach { (key, bitmap) -> glassBackdrops[key] = bitmap }
+            }
+        }
+    }
+
+    val reportGlassBounds: (String, ComposeRect?) -> Unit = { key, bounds ->
+        if (bounds == null || bounds.width <= 0f || bounds.height <= 0f) {
+            glassBounds.remove(key)
+        } else if (glassBounds[key] != bounds) {
+            glassBounds[key] = bounds
+        }
+    }
+
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
@@ -124,7 +211,9 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     }
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding()
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { homeViewport = it.boundsInWindow() }
+            .statusBarsPadding()
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
@@ -211,9 +300,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         // One shared Liquid Glass container around the complete four-column category grid.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(vertical = 14.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                cats.chunked(4).forEach { row ->
+                cats.chunked(4).forEachIndexed { rowIndex, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { CategoryTileView(it, Modifier.weight(1f)) }
+                        row.forEachIndexed { columnIndex, tile ->
+                            val key = "category-${rowIndex * 4 + columnIndex}-${tile.name}"
+                            CategoryTileView(tile, Modifier.weight(1f), key, glassBackdrops[key], reportGlassBounds)
+                        }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -254,9 +346,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(vertical = 14.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                (if (allQuick) quick + folders else quick).chunked(3).forEach { row ->
+                (if (allQuick) quick + folders else quick).chunked(3).forEachIndexed { rowIndex, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { CategoryTileView(it, Modifier.weight(1f)) }
+                        row.forEachIndexed { columnIndex, tile ->
+                            val key = "quick-${rowIndex * 3 + columnIndex}-${tile.name}"
+                            CategoryTileView(tile, Modifier.weight(1f), key, glassBackdrops[key], reportGlassBounds)
+                        }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -356,7 +451,16 @@ private data class CatTile(val name: String, val icon: ImageVector, val color: C
 private val HOME_TILE_ICON_SIZE = 54.dp
 
 @Composable
-private fun CategoryTileView(t: CatTile, modifier: Modifier) {
+private fun CategoryTileView(
+    t: CatTile,
+    modifier: Modifier,
+    backdropKey: String,
+    backdrop: Bitmap?,
+    onBackdropBounds: (String, ComposeRect?) -> Unit
+) {
+    DisposableEffect(backdropKey) {
+        onDispose { onBackdropBounds(backdropKey, null) }
+    }
     val tileInteraction = remember { MutableInteractionSource() }
     val tilePressed by tileInteraction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -380,7 +484,10 @@ private fun CategoryTileView(t: CatTile, modifier: Modifier) {
                 size = HOME_TILE_ICON_SIZE,
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
-                modifier = Modifier
+                backdrop = backdrop,
+                modifier = Modifier.onGloballyPositioned { coordinates ->
+                    onBackdropBounds(backdropKey, coordinates.boundsInWindow())
+                }
             )
         } else if (SettingsStore.icons3d) {
             com.kayx.manager.ui.Icon3D(
@@ -509,4 +616,13 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
             }
         }
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
 }
