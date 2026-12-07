@@ -65,8 +65,8 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var rippleStrength by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_ripple", 1.2f)) }
     var active by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
-    var reduceMotion by remember { mutableStateOf(false) }
-    var reduceTransparency by remember { mutableStateOf(false) }
+    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_motion", false)) }
+    var reduceTransparency by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_transparency", false)) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var customBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("Tap or drag the glass preview to create ripples.") }
@@ -260,14 +260,14 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         Text("Reduce motion", fontWeight=FontWeight.Medium)
                         Text("Disable tilt and animated ripples.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked=reduceMotion,onCheckedChange={reduceMotion=it})
+                    Switch(checked=reduceMotion,onCheckedChange={ reduceMotion=it; prefs.edit().putBoolean("liquid_glass_reduce_motion", it).apply() })
                 }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Reduce transparency", fontWeight=FontWeight.Medium)
                         Text("Use a more opaque, accessible glass surface.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked=reduceTransparency,onCheckedChange={reduceTransparency=it})
+                    Switch(checked=reduceTransparency,onCheckedChange={ reduceTransparency=it; prefs.edit().putBoolean("liquid_glass_reduce_transparency", it).apply() })
                 }
                 OutlinedButton(
                     onClick={
