@@ -11,79 +11,95 @@ import android.view.Window
 import androidx.annotation.RequiresApi
 
 /**
- * Captures a real Window region for the AGSL glass renderer without feeding the
- * icon's own pixels back into its refraction texture.
+ * Captures one shared Window snapshot and derives sanitized icon-sized crops.
  *
- * [sourceRectOnWindow] includes a small margin around the icon. The icon bounds
- * inside that capture are replaced with a smooth interpolation of the actual
- * surrounding edge pixels, then only that sanitized icon-sized crop is returned.
+ * Each excluded rectangle is expressed relative to [sourceRectOnWindow]. The
+ * source rectangle must include at least a one-pixel margin around every icon.
+ * The returned map owns its bitmaps; callers must recycle them when replaced.
  *
- * Callers must throttle captures (normally one snapshot after layout/content
- * settles), recycle returned bitmaps when replaced, and avoid capturing while
- * the window is not visible. This class deliberately does not schedule frames.
+ * This is intentionally one-shot. The caller owns batching/throttling and should
+ * capture only after layout/content settles, never once per animation frame.
  */
 @RequiresApi(Build.VERSION_CODES.O)
 internal object KayXWindowBackdropCapture {
 
+    fun captureBatchExcluding(
+        window: Window,
+        sourceRectOnWindow: Rect,
+        excludedRectsInCapture: Map<String, Rect>,
+        onResult: (Map<String, Bitmap>) -> Unit
+    ) {
+        require(!sourceRectOnWindow.isEmpty) { "Source rectangle must not be empty" }
+        require(excludedRectsInCapture.isNotEmpty()) { "At least one icon rectangle is required" }
+
+        val width = sourceRectOnWindow.width()
+        val height = sourceRectOnWindow.height()
+        excludedRectsInCapture.forEach { (key, rect) ->
+            require(key.isNotBlank()) { "Icon keys must not be blank" }
+            require(!rect.isEmpty) { "Icon rectangle for $key must not be empty" }
+            require(rect.left > 0 && rect.top > 0 && rect.right < width && rect.bottom < height) {
+                "Capture must include a one-pixel margin around icon $key"
+            }
+        }
+
+        val capture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val handler = Handler(Looper.getMainLooper())
+        try {
+            PixelCopy.request(window, Rect(sourceRectOnWindow), capture, { result ->
+                if (result != PixelCopy.SUCCESS) {
+                    capture.recycle()
+                    onResult(emptyMap())
+                    return@request
+                }
+
+                val crops = LinkedHashMap<String, Bitmap>()
+                excludedRectsInCapture.forEach { (key, iconRect) ->
+                    runCatching {
+                        // Each icon is processed from the untouched shared image.
+                        val patch = Bitmap.createBitmap(
+                            capture,
+                            iconRect.left - 1,
+                            iconRect.top - 1,
+                            iconRect.width() + 2,
+                            iconRect.height() + 2
+                        )
+                        val localIcon = Rect(1, 1, patch.width - 1, patch.height - 1)
+                        interpolateExcludedRegion(patch, localIcon)
+                        val crop = Bitmap.createBitmap(
+                            patch,
+                            localIcon.left,
+                            localIcon.top,
+                            localIcon.width(),
+                            localIcon.height()
+                        )
+                        patch.recycle()
+                        crops[key] = crop
+                    }
+                }
+                capture.recycle()
+                onResult(crops)
+            }, handler)
+        } catch (_: RuntimeException) {
+            if (!capture.isRecycled) capture.recycle()
+            onResult(emptyMap())
+        }
+    }
+
+    /** Single-icon compatibility entry point; also uses the shared batch path. */
     fun captureExcluding(
         window: Window,
         sourceRectOnWindow: Rect,
         excludedRectInCapture: Rect,
         onResult: (Bitmap?) -> Unit
     ) {
-        require(!sourceRectOnWindow.isEmpty) { "Source rectangle must not be empty" }
-        require(!excludedRectInCapture.isEmpty) { "Excluded rectangle must not be empty" }
-
-        val width = sourceRectOnWindow.width()
-        val height = sourceRectOnWindow.height()
-        require(
-            excludedRectInCapture.left >= 0 &&
-                excludedRectInCapture.top >= 0 &&
-                excludedRectInCapture.right <= width &&
-                excludedRectInCapture.bottom <= height
-        ) { "Excluded rectangle must be inside the captured region" }
-        require(
-            excludedRectInCapture.left > 0 &&
-                excludedRectInCapture.top > 0 &&
-                excludedRectInCapture.right < width &&
-                excludedRectInCapture.bottom < height
-        ) { "Capture must include at least a one-pixel margin around the excluded icon" }
-
-        val capture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val handler = Handler(Looper.getMainLooper())
-
-        try {
-            PixelCopy.request(window, Rect(sourceRectOnWindow), capture, { result ->
-                if (result != PixelCopy.SUCCESS) {
-                    capture.recycle()
-                    onResult(null)
-                    return@request
-                }
-
-                val safeCrop = runCatching {
-                    interpolateExcludedRegion(capture, excludedRectInCapture)
-                    Bitmap.createBitmap(
-                        capture,
-                        excludedRectInCapture.left,
-                        excludedRectInCapture.top,
-                        excludedRectInCapture.width(),
-                        excludedRectInCapture.height()
-                    )
-                }.getOrNull()
-                capture.recycle()
-                onResult(safeCrop)
-            }, handler)
-        } catch (_: RuntimeException) {
-            if (!capture.isRecycled) capture.recycle()
-            onResult(null)
-        }
+        captureBatchExcluding(
+            window,
+            sourceRectOnWindow,
+            mapOf("icon" to excludedRectInCapture)
+        ) { result -> onResult(result["icon"]) }
     }
 
-    /**
-     * Reconstructs the excluded area from the four real corner samples outside
-     * it. This removes the target icon's glyph/glass pixels from the source while
-     * preserving a locally plausible backdrop for a small refraction offset.
-     */
+    /** Reconstructs the excluded area from the four real corner samples outside it. */
     private fun interpolateExcludedRegion(bitmap: Bitmap, excluded: Rect) {
         val left = (excluded.left - 1).coerceAtLeast(0)
         val top = (excluded.top - 1).coerceAtLeast(0)
