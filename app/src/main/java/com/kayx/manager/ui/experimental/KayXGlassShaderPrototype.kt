@@ -28,6 +28,7 @@ internal object KayXGlassShaderPrototype {
         uniform float rippleStrength;
         uniform float2 rippleCenter;
         uniform float press;
+        uniform float active;
         uniform float appearance;
         uniform float reduceTransparency;
         layout(color) uniform vec4 symbolColor;
@@ -89,6 +90,7 @@ internal object KayXGlassShaderPrototype {
             color += half3(1.0) * half(specular * 0.32 + rim * 0.055);
             color += half3(0.72, 0.84, 1.0) * half(counterLight * 0.12);
             color += half3(symbolColor.rgb) * half(innerReflection * 0.025);
+            color += half3(0.78, 0.88, 1.0) * half(active * 0.055);
 
             // Soft contact and touch highlights, not a neon glow.
             float touchGlow = exp(-distanceFromTouch / (min(size.x, size.y) * 0.55));
@@ -127,6 +129,7 @@ internal object KayXGlassShaderPrototype {
             setFloatUniform("rippleStrength", 0f)
             setFloatUniform("rippleCenter", widthPx * 0.5f, heightPx * 0.5f)
             setFloatUniform("press", 0f)
+            setFloatUniform("active", 0f)
             setFloatUniform("appearance", 0f)
             setFloatUniform("reduceTransparency", 0f)
             setColorUniform("symbolColor", symbolColor.toArgb())
@@ -141,9 +144,11 @@ internal object KayXGlassShaderPrototype {
         rippleX: Float,
         rippleY: Float,
         appearance: Float,
-        reduceTransparency: Float = 0f
+        reduceTransparency: Float = 0f,
+        active: Float = 0f
     ) {
         shader.setFloatUniform("press", press.coerceIn(0f, 1f))
+        shader.setFloatUniform("active", active.coerceIn(0f, 1f))
         shader.setFloatUniform("rippleAge", rippleAge.coerceIn(0f, 2.4f))
         shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 2.2f))
         shader.setFloatUniform("rippleCenter", rippleX, rippleY)
