@@ -91,6 +91,9 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var pan by remember { mutableStateOf(Offset.Zero) }
     var customBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("Tap or drag the glass preview to create ripples.") }
+    val shapeWidth = when (shape) { GlassShape.PILL -> 236.dp; else -> 154.dp }
+    val shapeHeight = when (shape) { GlassShape.PILL -> 104.dp; GlassShape.CIRCLE -> 154.dp; GlassShape.SQUARE -> 154.dp }
+    val radius = when (shape) { GlassShape.CIRCLE -> 100.dp; GlassShape.PILL -> 100.dp; GlassShape.SQUARE -> 34.dp }
     val sceneBitmap = remember(scene, customBitmap, pan) {
         createKayXGlassStudioBackdrop(scene.name, customBitmap, pan.x, pan.y)
     }
@@ -99,7 +102,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     }
     val shapeWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { shapeWidth.toPx() }
     val shapeHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { shapeHeight.toPx() }
-    val runtimeShader = remember(sceneBitmap, shapeWidthPx, shapeHeightPx, ior, dispersion) {
+    val runtimeShader = remember(sceneBitmap, shape, shapeWidthPx, shapeHeightPx, ior, dispersion) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching {
             KayXGlassShaderPrototype.create(
                 backdrop = sceneBitmap,
@@ -136,10 +139,6 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     DisposableEffect(Unit) {
         onDispose { customBitmap?.takeUnless { it.isRecycled }?.recycle() }
     }
-
-    val shapeWidth = when (shape) { GlassShape.PILL -> 236.dp; else -> 154.dp }
-    val shapeHeight = when (shape) { GlassShape.PILL -> 104.dp; GlassShape.CIRCLE -> 154.dp; GlassShape.SQUARE -> 154.dp }
-    val radius = when (shape) { GlassShape.CIRCLE -> 100.dp; GlassShape.PILL -> 100.dp; GlassShape.SQUARE -> 34.dp }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()
