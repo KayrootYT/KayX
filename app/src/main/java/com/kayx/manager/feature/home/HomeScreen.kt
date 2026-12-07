@@ -485,6 +485,7 @@ private fun CategoryTileView(
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
                 backdrop = backdrop,
+                artworkRes = t.artworkRes,
                 modifier = Modifier.onGloballyPositioned { coordinates ->
                     onBackdropBounds(backdropKey, coordinates.boundsInWindow())
                 }
