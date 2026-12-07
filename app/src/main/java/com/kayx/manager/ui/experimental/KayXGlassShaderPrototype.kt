@@ -145,7 +145,7 @@ internal object KayXGlassShaderPrototype {
     ) {
         shader.setFloatUniform("press", press.coerceIn(0f, 1f))
         shader.setFloatUniform("rippleAge", rippleAge.coerceIn(0f, 2.4f))
-        shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 1.5f))
+        shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 2.2f))
         shader.setFloatUniform("rippleCenter", rippleX, rippleY)
         shader.setFloatUniform("appearance", appearance.coerceIn(0f, 2f))
         shader.setFloatUniform("reduceTransparency", reduceTransparency.coerceIn(0f, 1f))
