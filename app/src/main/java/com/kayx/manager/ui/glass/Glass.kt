@@ -143,21 +143,24 @@ fun GlassCard(
     val fill = remember(customTint, tint, p.dark, p.amoled, p.surface, p.groupFill) {
         when {
             customTint -> Brush.verticalGradient(
-                listOf(tint.copy(alpha = if (p.dark) .20f else .12f), tint.copy(alpha = .055f))
+                listOf(tint.copy(alpha = if (p.dark) .12f else .075f), tint.copy(alpha = .025f))
             )
-            p.amoled -> SolidColor(p.groupFill)
+            // Shared translucent surface: let the page/background remain visible.
+            p.amoled -> Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = .075f), Color.White.copy(alpha = .035f))
+            )
             p.dark -> Brush.verticalGradient(
-                listOf(p.surface.copy(alpha = .97f), p.groupFill.copy(alpha = .99f))
+                listOf(p.surface.copy(alpha = .24f), p.groupFill.copy(alpha = .13f))
             )
             else -> Brush.verticalGradient(
-                listOf(p.surface.copy(alpha = .99f), p.groupFill.copy(alpha = .97f))
+                listOf(p.surface.copy(alpha = .48f), p.groupFill.copy(alpha = .24f))
             )
         }
     }
     val edge = remember(customTint, tint, p.dark, p.amoled, p.accent, p.separator) {
         when {
             customTint -> Brush.linearGradient(
-                listOf(tint.copy(alpha = .62f), p.separator, tint.copy(alpha = .28f))
+                listOf(Color.White.copy(alpha = .48f), tint.copy(alpha = .24f), Color.White.copy(alpha = .18f))
             )
             p.amoled -> Brush.linearGradient(
                 listOf(Color.White.copy(alpha = .22f), p.separator, p.accent.copy(alpha = .18f))
