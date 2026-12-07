@@ -130,28 +130,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                     onClick = onOpenGlassStudio
                 )
                 IosDivider()
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text("Accent colour", fontSize = 17.sp, color = p.fg)
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        AccentChoice.values().forEach { c ->
-                            Box(
-                                Modifier.size(36.dp).clip(CircleShape).background(if (p.dark) c.dark else c.light)
-                                    .clickable { SettingsStore.updateAccent(c) },
-                                Alignment.Center
-                            ) {
-                                if (c == SettingsStore.accent) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-                IosDivider()
-                val styles = BgStyle.values()
-                IosSegmentedRow("Background", styles.map { it.label }, styles.indexOf(SettingsStore.bgStyle),
-                    subtitle = "Glow is static. Aurora, Orbs and Cubes are animated 3D themes (Orbs/Cubes use a bit more battery).") {
-                    SettingsStore.updateBgStyle(styles[it])
-                }
-                IosDivider()
                 IosSwitchRow("3D icons", SettingsStore.icons3d, SettingsStore::updateIcons3d,
                     icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection. Folders always keep the folder shape.")
             }
