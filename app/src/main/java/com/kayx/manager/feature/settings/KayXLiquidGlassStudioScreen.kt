@@ -67,7 +67,7 @@ private fun decodeStudioImage(context: Context, uri: Uri, maxDimension: Int = 20
 }
 
 private enum class GlassScene(val label: String) { BOTANICAL("Botanical"), MESH("Mesh"), AMOLED("AMOLED"), LIGHT("Light"), CUSTOM("Custom") }
-private enum class GlassMaterial(val label: String) { LIGHT("Light"), DARK("Dark"), CLEAR("Clear") }
+private enum class GlassMaterial(val label: String) { LIGHT("Light"), DARK("Dark"), CLEAR("Transparent") }
 private enum class GlassShape(val label: String) { SQUARE("Square"), CIRCLE("Circle"), PILL("Pill") }
 
 /**
