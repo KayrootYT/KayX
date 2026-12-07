@@ -393,7 +393,8 @@ private fun CategoryTileView(
                 size = HOME_TILE_ICON_SIZE,
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
-                artworkRes = t.artworkRes
+                pressed = tilePressed,
+                glyph = t.icon
             )
         } else if (SettingsStore.icons3d) {
             com.kayx.manager.ui.Icon3D(
