@@ -42,6 +42,12 @@ internal object KayXWindowBackdropCapture {
                 excludedRectInCapture.right <= width &&
                 excludedRectInCapture.bottom <= height
         ) { "Excluded rectangle must be inside the captured region" }
+        require(
+            excludedRectInCapture.left > 0 &&
+                excludedRectInCapture.top > 0 &&
+                excludedRectInCapture.right < width &&
+                excludedRectInCapture.bottom < height
+        ) { "Capture must include at least a one-pixel margin around the excluded icon" }
 
         val capture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
