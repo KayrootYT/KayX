@@ -80,15 +80,15 @@ internal fun createKayXGlassStudioBackdrop(
         "MESH" -> {
             fill(0xFF121624.toInt())
             val glows = listOf(
-                floatArrayOf(145f, 130f, 210f, 0xFF38BDF8.toInt()),
-                floatArrayOf(560f, 150f, 220f, 0xFFF43F5E.toInt()),
-                floatArrayOf(330f, 390f, 230f, 0xFFA855F7.toInt()),
-                floatArrayOf(620f, 370f, 180f, 0xFFF59E0B.toInt())
+                floatArrayOf(145f, 130f, 210f) to 0xFF38BDF8.toInt(),
+                floatArrayOf(560f, 150f, 220f) to 0xFFF43F5E.toInt(),
+                floatArrayOf(330f, 390f, 230f) to 0xFFA855F7.toInt(),
+                floatArrayOf(620f, 370f, 180f) to 0xFFF59E0B.toInt()
             )
-            glows.forEach { g ->
+            glows.forEach { (g, color) ->
                 val cx = g[0] + panX
                 val cy = g[1] + panY
-                paint.shader = RadialGradient(cx, cy, g[2], intArrayOf(g[3].toInt(), 0x00000000), null, Shader.TileMode.CLAMP)
+                paint.shader = RadialGradient(cx, cy, g[2], intArrayOf(color, 0x00000000), null, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             }
             paint.shader = null
