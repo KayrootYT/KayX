@@ -34,6 +34,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -130,7 +132,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                 val leaves = listOf(Offset(.18f,.25f),Offset(.77f,.20f),Offset(.29f,.68f),Offset(.78f,.70f),Offset(.48f,.48f))
                                 leaves.forEachIndexed { index, p ->
                                     val center = Offset(w*p.x + pan.x*.35f, h*p.y + pan.y*.35f)
-                                    drawOval(Brush.linearGradient(listOf(Color(0xFFFCA5A5),Color(0xFFB91C1C),Color(0xFF450A0A))), Offset(center.x-58,center.y-20), Size(116f,40f), style=Stroke(width=0f))
+                                    drawOval(Brush.linearGradient(listOf(Color(0xFFFCA5A5),Color(0xFFB91C1C),Color(0xFF450A0A))), Offset(center.x-58,center.y-20), Size(116f,40f))
                                     drawLine(Color.White.copy(alpha=.25f), Offset(center.x-48,center.y), Offset(center.x+48,center.y), 1.2f)
                                 }
                                 drawLine(Brush.linearGradient(listOf(Color(0xFFA8A29E),Color(0xFF292524))), Offset(w*.42f,h*.04f), Offset(w*.72f,h*.95f), 20f)
@@ -205,7 +207,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             }, Offset.Zero, Offset(w,h)
                         ))
                         if (scene == GlassScene.CUSTOM && customBitmap != null && !customBitmap!!.isRecycled) {
-                            drawImage(customBitmap!!.asImageBitmap(), dstSize=IntSize(w.toInt(),h.toInt()))
+                            val bmp = customBitmap!!\n                            val scale = max(w/bmp.width, h/bmp.height)\n                            val bw = bmp.width*scale; val bh = bmp.height*scale\n                            drawImage(bmp.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x*.35f).toInt(),((h-bh)/2+pan.y*.35f).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
                         }
                     }
                     Canvas(Modifier.size(shapeWidth, shapeHeight)) {
@@ -221,7 +223,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         drawLine(Color.White.copy(alpha=.6f), Offset(size.width*.2f,size.height*.08f), Offset(size.width*.54f,size.height*.06f), 1.4f)
                         if (rippleToken>0 && !reduceMotion) {
                             val phase=(rippleToken%5)/5f
-                            drawCircle(Color.White.copy(alpha=.35f*(1f-phase)), size.minDimension*(.15f+phase*.55f), center=Offset(size.width/2,size.height/2), style=Stroke(2f))
+                            drawCircle(Color.White.copy(alpha=.35f*(1f-phase)*(rippleStrength/2.2f)), size.minDimension*(.15f+phase*.55f), center=Offset(size.width/2,size.height/2), style=Stroke(2f))
                         }
                     }
                     Column(horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(2.dp)) {
