@@ -148,7 +148,7 @@ half4 main(float2 fc) {
         shader.setInputShader("uBg", backdropShader)
         shader.setFloatUniform("uSize", widthPx, heightPx)
         shader.setFloatUniform("uRect", widthPx * 0.5f, heightPx * 0.5f, widthPx * 0.47f, heightPx * 0.47f)
-        shader.setFloatUniform("uR", minOf(widthPx, heightPx) * 0.25f)
+        shader.setFloatUniform("uR", radiusPx.coerceIn(0f, minOf(widthPx, heightPx) * 0.5f))
         shader.setFloatUniform("uRip", 2.4f, 0f, 0f, 0f)
         shader.setFloatUniform("uIor", ior.coerceIn(0.6f, 1.9f))
         shader.setFloatUniform("uDisp", dispersion.coerceIn(0f, 2.5f))
