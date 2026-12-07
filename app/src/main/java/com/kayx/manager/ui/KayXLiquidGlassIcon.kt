@@ -86,52 +86,29 @@ fun KayXLiquidGlassIcon(
             val symbolCyan = Color(0xFF69D6FF)
             val symbolDeep = Color(0xFF1556C0)
 
-            // Ambient contact shadow: neutral and very restrained.
-            drawRoundRect(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) .12f else .04f), Color.Transparent)),
-                Offset(9f, 11f), Size(82f, 82f), CornerRadius(25f)
-            )
-
-            // Clear glass substrate: no opaque or saturated tile fill.
+            // A single soft optical body. The backdrop shader supplies transmitted
+            // scene colour; this low-opacity veil only gives the glass a milky depth.
             drawRoundRect(
                 Brush.verticalGradient(
                     listOf(
-                        white.copy(alpha = if (dark) .045f else .075f),
-                        white.copy(alpha = if (amoled) .012f else .02f),
-                        white.copy(alpha = if (dark) .03f else .045f)
+                        white.copy(alpha = if (dark) .105f else .14f),
+                        white.copy(alpha = if (amoled) .025f else .045f),
+                        white.copy(alpha = if (dark) .055f else .075f)
                     )
                 ),
-                Offset(8f, 6f), Size(84f, 84f), CornerRadius(25f)
+                Offset(7f, 5f), Size(86f, 86f), CornerRadius(26f)
             )
-            // Inner optical face and subtle lower thickness.
+            // One restrained perimeter highlight; avoid a dark bezel or nested frame.
             drawRoundRect(
-                white.copy(alpha = if (dark) .018f else .028f),
-                Offset(12f, 10f), Size(76f, 75f), CornerRadius(21f)
+                white.copy(alpha = if (dark) .24f else .19f),
+                Offset(7.8f, 5.8f), Size(84.4f, 84.4f), CornerRadius(25.5f),
+                style = Stroke(.65f)
             )
-            drawRoundRect(
-                edge.copy(alpha = edgeAlpha),
-                Offset(8.8f, 6.8f), Size(82.4f, 82.4f), CornerRadius(24.5f),
-                style = Stroke(.9f)
-            )
-            drawRoundRect(
-                white.copy(alpha = if (dark) .10f else .15f),
-                Offset(11.5f, 9.5f), Size(77f, 76f), CornerRadius(21.5f),
-                style = Stroke(.45f)
-            )
-            // Fresnel-like edge glints and broad top reflection.
-            drawLine(white.copy(alpha = .58f), Offset(21f, 17f), Offset(29f, 11f), 1.25f)
-            drawLine(white.copy(alpha = .34f), Offset(29f, 11f), Offset(43f, 8.8f), .8f)
-            drawLine(white.copy(alpha = .16f), Offset(18f, 31f), Offset(16f, 54f), .75f)
-            drawLine(white.copy(alpha = .14f), Offset(82f, 47f), Offset(80f, 69f), .75f)
             val sheen = Path().apply {
-                moveTo(25f, 9f); cubicTo(40f, 5f, 66f, 6f, 79f, 15f)
-                cubicTo(65f, 20f, 42f, 20f, 21f, 16f); close()
+                moveTo(23f, 8f); cubicTo(40f, 4f, 66f, 5f, 80f, 13f)
+                cubicTo(65f, 17f, 43f, 17f, 22f, 14f); close()
             }
-            drawPath(sheen, Brush.verticalGradient(listOf(white.copy(alpha = .14f), white.copy(alpha = .012f), Color.Transparent)))
-
-            // Colour bounce is local to the raised object, never a coloured tile.
-            drawCircle(tint.copy(alpha = if (dark) .12f else .10f), 19f, Offset(51f, 53f))
-            drawCircle(tint.copy(alpha = .07f), 12f, Offset(51f, 53f))
+            drawPath(sheen, Brush.verticalGradient(listOf(white.copy(alpha = .10f), white.copy(alpha = .015f), Color.Transparent)))
 
             when (kind.lowercase()) {
                 "images", "gallery" -> {
@@ -142,9 +119,12 @@ fun KayXLiquidGlassIcon(
                         lineTo(74f, 61f); quadraticTo(74f, 65f, 69f, 65f)
                         lineTo(33f, 65f); quadraticTo(28f, 65f, 28f, 60f); close()
                     }
-                    drawPath(rear, symbolDeep.copy(alpha = .24f))
-                    drawPath(rear, Brush.linearGradient(listOf(Color(0xFFBCEBFF), Color(0xFF438FEA), Color(0xFF2465CB)), Offset(26f, 22f), Offset(74f, 68f)))
-                    drawPath(rear, white.copy(alpha = .64f), style = Stroke(1f))
+                    drawPath(rear, symbolDeep.copy(alpha = .16f))
+                    drawPath(rear, Brush.linearGradient(
+                        listOf(Color(0xFFBCEBFF).copy(alpha = .56f), Color(0xFF438FEA).copy(alpha = .48f), Color(0xFF2465CB).copy(alpha = .42f)),
+                        Offset(26f, 22f), Offset(74f, 68f)
+                    ))
+                    drawPath(rear, white.copy(alpha = .48f), style = Stroke(.9f))
                     // Front raised photo pane.
                     val front = Path().apply {
                         moveTo(23f, 33f); quadraticTo(23f, 29f, 28f, 29f)
@@ -152,12 +132,20 @@ fun KayXLiquidGlassIcon(
                         lineTo(70f, 67f); quadraticTo(70f, 71f, 65f, 71f)
                         lineTo(28f, 71f); quadraticTo(23f, 71f, 23f, 66f); close()
                     }
-                    drawPath(front, symbolDeep.copy(alpha = .42f))
-                    drawPath(front, Brush.linearGradient(listOf(Color(0xFF83DFFF), Color(0xFF2685E9), Color(0xFF175BC4)), Offset(25f, 30f), Offset(67f, 72f)))
-                    drawPath(front, Color(0xFFDAF7FF).copy(alpha = .92f), style = Stroke(1.15f))
+                    // Offset translucent underside gives the pane a raised glass lip.
+                    drawPath(front, symbolDeep.copy(alpha = .20f), style = Stroke(2.2f))
+                    drawPath(front, Brush.linearGradient(
+                        listOf(Color(0xFFBCEFFF).copy(alpha = .68f), Color(0xFF2685E9).copy(alpha = .58f), Color(0xFF175BC4).copy(alpha = .52f)),
+                        Offset(25f, 30f), Offset(67f, 72f)
+                    ))
+                    drawPath(front, Color(0xFFDAF7FF).copy(alpha = .72f), style = Stroke(.9f))
+                    drawPath(front, Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = .20f), Color.Transparent),
+                        30f, 52f
+                    ))
                     // Sun disc with warm, natural colour.
-                    drawCircle(Color(0xFFFFD66E), 6.1f, Offset(57f, 42f))
-                    drawCircle(Color(0xFFFFF0B5), 3.4f, Offset(55.5f, 40.5f))
+                    drawCircle(Color(0xFFFFD66E).copy(alpha = .88f), 6.1f, Offset(57f, 42f))
+                    drawCircle(Color(0xFFFFF0B5).copy(alpha = .72f), 3.4f, Offset(55.5f, 40.5f))
                     // Symmetrical mountain silhouette, carefully centred.
                     val mountainShadow = Path().apply {
                         moveTo(27f, 65f); lineTo(40f, 49f); lineTo(48f, 57f)
@@ -168,15 +156,26 @@ fun KayXLiquidGlassIcon(
                         moveTo(27f, 63f); lineTo(40f, 47f); lineTo(48f, 55f)
                         lineTo(56f, 46f); lineTo(67f, 63f); close()
                     }
-                    drawPath(mountain, Brush.verticalGradient(listOf(Color(0xFFF5FDFF), Color(0xFFB6E9FF), Color(0xFF70C5F5)), 44f, 65f))
-                    drawPath(mountain, white.copy(alpha = .88f), style = Stroke(.85f))
+                    drawPath(mountain, Brush.verticalGradient(
+                        listOf(Color(0xFFF5FDFF).copy(alpha = .86f), Color(0xFFB6E9FF).copy(alpha = .76f), Color(0xFF70C5F5).copy(alpha = .68f)),
+                        44f, 65f
+                    ))
+                    drawPath(mountain, white.copy(alpha = .72f), style = Stroke(.8f))
                     drawLine(white.copy(alpha = .8f), Offset(31f, 36f), Offset(47f, 34f), .8f)
                 }
                 "videos" -> {
-                    drawRoundRect(symbolDeep.copy(alpha = .42f), Offset(29f, 25f), Size(43f, 49f), CornerRadius(13f))
-                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFFFF8E88), Color(0xFFE43F68))), Offset(27f, 23f), Size(43f, 49f), CornerRadius(13f))
+                    // Red play pane is translucent glass, not a flat opaque badge.
+                    drawRoundRect(symbolDeep.copy(alpha = .22f), Offset(28.5f, 25f), Size(43f, 49f), CornerRadius(13f))
+                    drawRoundRect(
+                        Brush.linearGradient(
+                            listOf(Color(0xFFFFB8B1).copy(alpha = .78f), Color(0xFFFF7184).copy(alpha = .68f), Color(0xFFE43F68).copy(alpha = .62f)),
+                            Offset(27f, 23f), Offset(70f, 72f)
+                        ),
+                        Offset(27f, 23f), Size(43f, 49f), CornerRadius(13f)
+                    )
+                    drawRoundRect(white.copy(alpha = .55f), Offset(27.6f, 23.6f), Size(41.8f, 47.8f), CornerRadius(12.5f), style = Stroke(.8f))
                     val play = Path().apply { moveTo(43f, 35f); lineTo(43f, 61f); quadraticTo(43f, 64f, 47f, 62f); lineTo(63f, 51f); quadraticTo(66f, 49f, 63f, 47f); lineTo(47f, 35f); quadraticTo(43f, 32f, 43f, 35f); close() }
-                    drawPath(play, white)
+                    drawPath(play, white.copy(alpha = .92f))
                 }
                 "audio" -> {
                     val hs = listOf(18f, 30f, 39f, 27f, 34f, 19f)
@@ -225,9 +224,8 @@ fun KayXLiquidGlassIcon(
             }
 
             // Final micro highlights on top of the symbol and glass lip.
-            drawLine(white.copy(alpha = .44f), Offset(18f, 18f), Offset(24f, 14f), .9f)
-            drawCircle(white.copy(alpha = .24f), 1.35f, Offset(77f, 19f))
-            drawLine(white.copy(alpha = .42f), Offset(34f, 77f), Offset(65f, 77f), .65f)
+            drawLine(white.copy(alpha = .20f), Offset(18f, 18f), Offset(24f, 14f), .7f)
+            drawCircle(white.copy(alpha = .12f), 1.1f, Offset(77f, 19f))
         }
     }
 }
