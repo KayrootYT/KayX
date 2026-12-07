@@ -3,12 +3,12 @@ package com.kayx.manager.ui.experimental
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.Window
 import androidx.annotation.RequiresApi
-import android.os.Build
 
 /**
  * Captures a real Window region for the AGSL glass renderer without feeding the
@@ -46,26 +46,31 @@ internal object KayXWindowBackdropCapture {
         val capture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val handler = Handler(Looper.getMainLooper())
 
-        PixelCopy.request(window, Rect(sourceRectOnWindow), capture, { result ->
-            if (result != PixelCopy.SUCCESS) {
-                capture.recycle()
-                onResult(null)
-                return@request
-            }
+        try {
+            PixelCopy.request(window, Rect(sourceRectOnWindow), capture, { result ->
+                if (result != PixelCopy.SUCCESS) {
+                    capture.recycle()
+                    onResult(null)
+                    return@request
+                }
 
-            val safeCrop = runCatching {
-                interpolateExcludedRegion(capture, excludedRectInCapture)
-                Bitmap.createBitmap(
-                    capture,
-                    excludedRectInCapture.left,
-                    excludedRectInCapture.top,
-                    excludedRectInCapture.width(),
-                    excludedRectInCapture.height()
-                )
-            }.getOrNull()
-            capture.recycle()
-            onResult(safeCrop)
-        }, handler)
+                val safeCrop = runCatching {
+                    interpolateExcludedRegion(capture, excludedRectInCapture)
+                    Bitmap.createBitmap(
+                        capture,
+                        excludedRectInCapture.left,
+                        excludedRectInCapture.top,
+                        excludedRectInCapture.width(),
+                        excludedRectInCapture.height()
+                    )
+                }.getOrNull()
+                capture.recycle()
+                onResult(safeCrop)
+            }, handler)
+        } catch (_: RuntimeException) {
+            if (!capture.isRecycled) capture.recycle()
+            onResult(null)
+        }
     }
 
     /**
