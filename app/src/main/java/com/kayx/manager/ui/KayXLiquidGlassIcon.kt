@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,6 +22,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
@@ -41,8 +44,23 @@ fun KayXLiquidGlassIcon(
     size: Dp = 54.dp,
     dark: Boolean = false,
     amoled: Boolean = false,
-    backdrop: Bitmap? = null
+    backdrop: Bitmap? = null,
+    artworkRes: Int? = null
 ) {
+    // Home's bundled home3d_* assets are the real volumetric artwork. Render
+    // them directly instead of replacing them with the old flat Canvas glyphs.
+    // Those assets already contain their own crystal housing and inner object;
+    // adding another drawn bezel would create the unwanted double-frame effect.
+    if (artworkRes != null) {
+        Image(
+            painter = painterResource(artworkRes),
+            contentDescription = kind,
+            modifier = modifier.size(size),
+            contentScale = ContentScale.Fit
+        )
+        return
+    }
+
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
     val runtimeShader = remember(backdrop, sizePx, tint) {
