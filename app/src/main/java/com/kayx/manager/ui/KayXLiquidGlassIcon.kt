@@ -162,7 +162,12 @@ fun KayXLiquidGlassIcon(
                 drawRoundRect(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (configuredReduceTransparency) 0.42f else if (amoled) 0.055f else if (dark) 0.075f else 0.15f),
+                            Color.White.copy(alpha = if (configuredReduceTransparency) 0.42f else when (configuredMaterial) {
+                                "CLEAR" -> 0.045f
+                                "DARK" -> 0.075f
+                                "LIGHT" -> 0.15f
+                                else -> if (amoled) 0.055f else if (dark) 0.075f else 0.15f
+                            }),
                             Color.White.copy(alpha = if (amoled) 0.012f else 0.035f),
                             tint.copy(alpha = if (amoled) 0.035f else 0.055f)
                         )
