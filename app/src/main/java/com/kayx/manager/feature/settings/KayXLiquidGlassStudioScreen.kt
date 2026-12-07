@@ -2,6 +2,7 @@ package com.kayx.manager.feature.settings
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -9,8 +10,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -46,6 +53,7 @@ import android.content.Context
 import android.widget.Toast
 import kotlin.math.min
 import kotlin.math.max
+import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
 
 private enum class GlassScene(val label: String) { BOTANICAL("Botanical"), MESH("Mesh"), AMOLED("AMOLED"), LIGHT("Light"), CUSTOM("Custom") }
 private enum class GlassMaterial(val label: String) { LIGHT("Light"), DARK("Dark"), CLEAR("Clear") }
@@ -83,6 +91,33 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var pan by remember { mutableStateOf(Offset.Zero) }
     var customBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("Tap or drag the glass preview to create ripples.") }
+    val sceneBitmap = remember(scene, customBitmap, pan) {
+        createKayXGlassStudioBackdrop(scene.name, customBitmap, pan.x, pan.y)
+    }
+    DisposableEffect(sceneBitmap) {
+        onDispose { if (!sceneBitmap.isRecycled) sceneBitmap.recycle() }
+    }
+    val shapeWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { shapeWidth.toPx() }
+    val shapeHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { shapeHeight.toPx() }
+    val runtimeShader = remember(sceneBitmap, shapeWidthPx, shapeHeightPx, ior, dispersion) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runCatching {
+            KayXGlassShaderPrototype.create(
+                backdrop = sceneBitmap,
+                widthPx = shapeWidthPx,
+                heightPx = shapeHeightPx,
+                radiusPx = when (shape) {
+                    GlassShape.SQUARE -> shapeHeightPx * .22f
+                    else -> shapeHeightPx * .5f
+                },
+                symbolColor = Color.White,
+                ior = ior,
+                dispersion = dispersion
+            )
+        }.getOrNull() else null
+    }
+    val shaderPaint = remember(runtimeShader) {
+        runtimeShader?.let { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = it } }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
