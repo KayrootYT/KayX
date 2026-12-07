@@ -118,6 +118,7 @@ fun KayXLiquidGlassIcon(
     ) {
         Canvas(Modifier.size(size)) {
             val radius = size.width * 0.25f
+            var shaderDrawn = false
             if (shaderPaint != null && runtimeShader != null) {
                 KayXGlassShaderPrototype.updateInteraction(
                     shader = runtimeShader,
@@ -134,10 +135,12 @@ fun KayXLiquidGlassIcon(
                             0f, 0f, this.size.width, this.size.height,
                             radius, radius, shaderPaint
                         )
+                        shaderDrawn = true
                     }
                 }
-            } else {
-                // Graceful clear-glass fallback when PixelCopy/AGSL is unavailable.
+            }
+            if (!shaderDrawn) {
+                // Graceful clear-glass fallback when PixelCopy, AGSL or a hardware Canvas is unavailable.
                 drawRoundRect(
                     Brush.verticalGradient(
                         listOf(
