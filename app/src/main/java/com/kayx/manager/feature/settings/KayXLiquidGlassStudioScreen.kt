@@ -19,11 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -274,13 +272,28 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             )
                         }
                     }
-                    Column(
-                        Modifier.graphicsLayer { translationX = tilt.x * .35f; translationY = tilt.y * .35f },
-                        horizontalAlignment=Alignment.CenterHorizontally,
-                        verticalArrangement=Arrangement.spacedBy(2.dp)
+                    Canvas(
+                        Modifier.size(112.dp).graphicsLayer {
+                            translationX = tilt.x * .35f
+                            translationY = tilt.y * .35f
+                        }
                     ) {
-                        Icon(Icons.Default.WbSunny, null, tint=Color(0xFFFFD166), modifier=Modifier.size(30.dp))
-                        Icon(Icons.Default.Cloud, null, tint=if(material==GlassMaterial.DARK) Color(0xFFD1D5DB) else Color.White, modifier=Modifier.size(45.dp))
+                        val unit = size.width / 48f
+                        fun pt(x: Float, y: Float) = Offset(x * unit, y * unit)
+                        drawCircle(
+                            Brush.linearGradient(listOf(Color(0xFFFFF1C8), Color(0xFFEAA410)), pt(28f, 7f), pt(37f, 27f)),
+                            10f * unit, pt(33f, 17f)
+                        )
+                        drawCircle(Color.White.copy(alpha=.52f), 10f*unit, pt(33f,17f), style=Stroke(.6f*unit))
+                        val cloudTop = if (material == GlassMaterial.DARK) Color(0xFFF2F2F2) else Color.White
+                        val cloudBottom = if (material == GlassMaterial.DARK) Color(0xFF858585) else Color(0xFFB9D7F6)
+                        val cloudBrush = Brush.linearGradient(listOf(cloudTop.copy(alpha=.98f),cloudBottom.copy(alpha=.78f)), pt(8f,26f),pt(35f,40f))
+                        drawRoundRect(cloudBrush, pt(7f,28f), Size(29f*unit,11f*unit), CornerRadius(5.5f*unit))
+                        drawCircle(cloudBrush, 6.5f*unit, pt(15f,29f))
+                        drawCircle(cloudBrush, 9f*unit, pt(23f,26f))
+                        drawCircle(cloudBrush, 6f*unit, pt(30.5f,31.5f))
+                        drawOval(Color.White.copy(alpha=.58f), pt(15.3f,21.5f), Size(8.4f*unit,4f*unit))
+                        drawLine(Color.White.copy(alpha=.28f),pt(10f,37.8f),pt(33f,37.8f),.6f*unit)
                     }
                     if (active) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Color(0xFF34C759)))
                 }
