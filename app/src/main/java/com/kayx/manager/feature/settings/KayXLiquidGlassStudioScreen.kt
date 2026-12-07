@@ -20,6 +20,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +90,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var rippleToken by remember { mutableIntStateOf(0) }
     var lastRippleAt by remember { mutableLongStateOf(0L) }
     var tilt by remember { mutableStateOf(Offset.Zero) }
+    var rippleCenter by remember { mutableStateOf(Offset.Zero) }
     var reduceMotion by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_motion", false)) }
     var reduceTransparency by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_transparency", false)) }
     val rippleProgress = remember { Animatable(1f) }
@@ -209,6 +211,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                 onDragStart = { point ->
                                     if (!reduceMotion) {
                                         rippleToken++
+                                        rippleCenter = Offset(point.x - size.width * .5f, point.y - size.height * .5f)
                                         tilt = Offset(
                                             ((point.x / size.width) * 2f - 1f) * 7f,
                                             ((point.y / size.height) * 2f - 1f) * 7f
@@ -218,6 +221,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                 onDrag = { change, _ ->
                                     change.consume()
                                     if (!reduceMotion) {
+                                        rippleCenter = Offset(change.position.x - size.width * .5f, change.position.y - size.height * .5f)
                                         tilt = Offset(
                                             ((change.position.x / size.width) * 2f - 1f) * 7f,
                                             ((change.position.y / size.height) * 2f - 1f) * 7f
@@ -229,6 +233,16 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                 onDragEnd = { tilt = Offset.Zero },
                                 onDragCancel = { tilt = Offset.Zero }
                             )
+                        }
+                        .pointerInput(reduceMotion) {
+                            detectTapGestures { point ->
+                                if (!reduceMotion) {
+                                    rippleCenter = Offset(point.x - size.width * .5f, point.y - size.height * .5f)
+                                    rippleToken++
+                                }
+                                active = !active
+                                status = if (active) "Active" else "Idle"
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -254,8 +268,8 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                                 press = if (active && !reduceMotion) 1f else 0f,
                                 rippleAge = rippleProgress.value * 2.4f,
                                 rippleStrength = if (!reduceMotion && rippleToken > 0) rippleStrength else 0f,
-                                rippleX = size.width * .5f,
-                                rippleY = size.height * .5f,
+                                rippleX = rippleCenter.x,
+                                rippleY = rippleCenter.y,
                                 appearance = when(material) {
                                     GlassMaterial.LIGHT -> 0f
                                     GlassMaterial.DARK -> 1f
