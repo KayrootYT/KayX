@@ -56,12 +56,13 @@ private enum class GlassShape(val label: String) { SQUARE("Square"), CIRCLE("Cir
 fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
-    var scene by remember { mutableStateOf(GlassScene.BOTANICAL) }
-    var material by remember { mutableStateOf(GlassMaterial.LIGHT) }
+    val prefs = remember(context) { context.getSharedPreferences("kayx_settings", Context.MODE_PRIVATE) }
+    var scene by remember { mutableStateOf(runCatching { GlassScene.valueOf(prefs.getString("liquid_glass_scene", "BOTANICAL") ?: "BOTANICAL") }.getOrDefault(GlassScene.BOTANICAL)) }
+    var material by remember { mutableStateOf(runCatching { GlassMaterial.valueOf(prefs.getString("liquid_glass_material", "LIGHT") ?: "LIGHT") }.getOrDefault(GlassMaterial.LIGHT)) }
     var shape by remember { mutableStateOf(GlassShape.SQUARE) }
-    var ior by remember { mutableFloatStateOf(1.15f) }
-    var dispersion by remember { mutableFloatStateOf(1.1f) }
-    var rippleStrength by remember { mutableFloatStateOf(1.2f) }
+    var ior by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_ior", 1.15f)) }
+    var dispersion by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_dispersion", 1.1f)) }
+    var rippleStrength by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_ripple", 1.2f)) }
     var active by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
     var reduceMotion by remember { mutableStateOf(false) }
@@ -79,6 +80,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                 customBitmap?.takeUnless { it.isRecycled }?.recycle()
                 customBitmap = decoded
                 scene = GlassScene.CUSTOM
+                prefs.edit().putString("liquid_glass_scene", GlassScene.CUSTOM.name).apply()
                 status = "Custom image loaded. Drag the scene to reposition it."
             } else status = "Could not open that image."
         }
@@ -112,7 +114,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                 Text("BACKGROUND SCENE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
                     GlassScene.values().filter { it != GlassScene.CUSTOM }.forEach { option ->
-                        FilterChip(selected = scene == option, onClick = { scene = option; status = "Background: ${option.label}" }, label = { Text(option.label, fontSize = 11.sp) })
+                        FilterChip(selected = scene == option, onClick = { scene = option; prefs.edit().putString("liquid_glass_scene", option.name).apply(); status = "Background: ${option.label}" }, label = { Text(option.label, fontSize = 11.sp) })
                     }
                 }
                 OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
@@ -243,13 +245,13 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
         Card(shape=RoundedCornerShape(26.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Text("OPTICAL CONTROLS", style=MaterialTheme.typography.labelMedium, fontWeight=FontWeight.Bold)
-                GlassSlider("Index of refraction (IOR)", ior, .3f..1.9f, " ${"%.2f".format(ior)}") { ior=it }
-                GlassSlider("Chromatic dispersion", dispersion, 0f..2.5f, " ${"%.2f".format(dispersion)}") { dispersion=it }
-                GlassSlider("Ripple intensity", rippleStrength, 0f..2.2f, " ${"%.2f".format(rippleStrength)}") { rippleStrength=it }
+                GlassSlider("Index of refraction (IOR)", ior, .3f..1.9f, " ${"%.2f".format(ior)}") { ior=it; prefs.edit().putFloat("liquid_glass_ior", it).apply() }
+                GlassSlider("Chromatic dispersion", dispersion, 0f..2.5f, " ${"%.2f".format(dispersion)}") { dispersion=it; prefs.edit().putFloat("liquid_glass_dispersion", it).apply() }
+                GlassSlider("Ripple intensity", rippleStrength, 0f..2.2f, " ${"%.2f".format(rippleStrength)}") { rippleStrength=it; prefs.edit().putFloat("liquid_glass_ripple", it).apply() }
                 Text("MATERIAL", style=MaterialTheme.typography.labelMedium, fontWeight=FontWeight.Bold)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     GlassMaterial.values().forEachIndexed { index, option ->
-                        SegmentedButton(selected=material==option,onClick={material=option},shape=SegmentedButtonDefaults.itemShape(index,GlassMaterial.values().size)) { Text(option.label) }
+                        SegmentedButton(selected=material==option,onClick={material=option; prefs.edit().putString("liquid_glass_material", option.name).apply()},shape=SegmentedButtonDefaults.itemShape(index,GlassMaterial.values().size)) { Text(option.label) }
                     }
                 }
                 HorizontalDivider()
