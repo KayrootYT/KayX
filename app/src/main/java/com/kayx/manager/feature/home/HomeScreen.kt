@@ -452,12 +452,12 @@ private fun CategoryTileView(
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
                 pressed = tilePressed,
-                // Keep this as a one-icon pilot: use the supplied optical shader
-                // and the existing 3D Videos artwork only for the Videos tile.
-                glyph = if (t.name == "Videos") null else t.icon,
-                artworkRes = if (t.name == "Videos") t.artworkRes else null,
+                // All Home category/quick-access icons share one glass shell and
+                // one original-colour 3D artwork layer. Never stack the legacy glyph.
+                glyph = null,
+                artworkRes = t.artworkRes,
                 backdrop = backdrop,
-                useSourceMaterial = t.name == "Videos",
+                useSourceMaterial = true,
                 onIconBounds = onIconBounds
             )
         } else if (SettingsStore.icons3d) {
@@ -517,7 +517,12 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title, pressed = pressed)
+        com.kayx.manager.ui.KayXLiquidGlassIcon(
+            kind = title, tint = iconColor, size = 52.dp,
+            dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
+            amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
+            pressed = pressed, glyph = icon
+        )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -546,12 +551,17 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     }
     val palette = com.kayx.manager.ui.theme.LocalPalette.current
     val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
-    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent.copy(alpha = if (palette.dark) .15f else .09f), onClick = onClick) {
+    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).background(Color(0xFF9B75FF).copy(.16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Storage, Color(0xFFB995FF), size = 28.dp, contentDescription = "Device storage")
-                }
+                com.kayx.manager.ui.KayXLiquidGlassIcon(
+                    kind = "Device storage",
+                    tint = Color.White,
+                    size = 42.dp,
+                    dark = palette.dark,
+                    amoled = palette.amoled,
+                    glyph = Icons.Default.Storage
+                )
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Device storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

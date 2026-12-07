@@ -238,20 +238,13 @@ fun KayXLiquidGlassIcon(
         }
 
         if (glyph != null) {
-            // A tiny offset underprint creates restrained thickness without a cartoon bevel.
-            Icon(
-                imageVector = glyph,
-                contentDescription = kind,
-                tint = Color.Black.copy(alpha = if (dark || amoled) 0.28f else 0.18f),
-                modifier = Modifier.size(size * 0.52f).graphicsLayer { translationY = 1.35.dp.toPx() }
-            )
+            // Render the foreground symbol once. The former offset underprint
+            // produced a visibly duplicated/second icon layer.
             Icon(
                 imageVector = glyph,
                 contentDescription = kind,
                 tint = tint,
-                modifier = Modifier
-                    .size(size * 0.52f)
-                    .shadow(2.2.dp, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                modifier = Modifier.size(size * 0.52f)
             )
         } else if (artworkRes != null) {
             Image(
