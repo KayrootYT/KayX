@@ -28,7 +28,9 @@ internal object KayXGlassShaderPrototype {
         uniform float rippleStrength;
         uniform float2 rippleCenter;
         uniform float press;
+        uniform float active;
         uniform float appearance;
+        uniform float reduceTransparency;
         layout(color) uniform vec4 symbolColor;
 
         float roundedBoxSdf(float2 p, float2 halfSize, float r) {
@@ -76,7 +78,7 @@ internal object KayXGlassShaderPrototype {
             refractedColor.b = backdrop.eval(clamp(coord + refracted * (1.0 + split) + rippleOffset, float2(0.0), size)).b;
 
             // Clear transmission with a very light frost; no opaque colour tile.
-            float frost = appearance > 1.5 ? 0.018 : (appearance > 0.5 ? 0.028 : 0.042);
+            float frost = reduceTransparency > 0.5 ? 0.34 : (appearance > 1.5 ? 0.018 : (appearance > 0.5 ? 0.028 : 0.042));
             half3 color = mix(refractedColor, half3(0.91, 0.95, 1.0), half(frost));
 
             float rim = exp(-abs(d + 1.0) * 0.40);
@@ -88,6 +90,7 @@ internal object KayXGlassShaderPrototype {
             color += half3(1.0) * half(specular * 0.32 + rim * 0.055);
             color += half3(0.72, 0.84, 1.0) * half(counterLight * 0.12);
             color += half3(symbolColor.rgb) * half(innerReflection * 0.025);
+            color += half3(0.78, 0.88, 1.0) * half(active * 0.055);
 
             // Soft contact and touch highlights, not a neon glow.
             float touchGlow = exp(-distanceFromTouch / (min(size.x, size.y) * 0.55));
@@ -104,7 +107,9 @@ internal object KayXGlassShaderPrototype {
         heightPx: Float,
         radiusPx: Float,
         symbolColor: Color,
-        refractionPx: Float = 3.2f
+        refractionPx: Float = 3.2f,
+        ior: Float = 1.15f,
+        dispersion: Float = 0.85f
     ): RuntimeShader {
         require(!backdrop.isRecycled) { "Backdrop bitmap has been recycled" }
         require(widthPx > 0f && heightPx > 0f) { "Shader dimensions must be positive" }
@@ -118,13 +123,15 @@ internal object KayXGlassShaderPrototype {
             setFloatUniform("size", widthPx, heightPx)
             setFloatUniform("radius", radiusPx.coerceIn(0f, minOf(widthPx, heightPx) / 2f))
             setFloatUniform("refractPx", refractionPx.coerceIn(0f, 8f))
-            setFloatUniform("ior", 1.15f)
-            setFloatUniform("dispersion", 0.85f)
+            setFloatUniform("ior", ior.coerceIn(0.3f, 1.9f))
+            setFloatUniform("dispersion", dispersion.coerceIn(0f, 2.5f))
             setFloatUniform("rippleAge", 0f)
             setFloatUniform("rippleStrength", 0f)
             setFloatUniform("rippleCenter", widthPx * 0.5f, heightPx * 0.5f)
             setFloatUniform("press", 0f)
+            setFloatUniform("active", 0f)
             setFloatUniform("appearance", 0f)
+            setFloatUniform("reduceTransparency", 0f)
             setColorUniform("symbolColor", symbolColor.toArgb())
         }
     }
@@ -136,12 +143,16 @@ internal object KayXGlassShaderPrototype {
         rippleStrength: Float,
         rippleX: Float,
         rippleY: Float,
-        appearance: Float
+        appearance: Float,
+        reduceTransparency: Float = 0f,
+        active: Float = 0f
     ) {
         shader.setFloatUniform("press", press.coerceIn(0f, 1f))
+        shader.setFloatUniform("active", active.coerceIn(0f, 1f))
         shader.setFloatUniform("rippleAge", rippleAge.coerceIn(0f, 2.4f))
-        shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 1.5f))
+        shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 2.2f))
         shader.setFloatUniform("rippleCenter", rippleX, rippleY)
         shader.setFloatUniform("appearance", appearance.coerceIn(0f, 2f))
+        shader.setFloatUniform("reduceTransparency", reduceTransparency.coerceIn(0f, 1f))
     }
 }
