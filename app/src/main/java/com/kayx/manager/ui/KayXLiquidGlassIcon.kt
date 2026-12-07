@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
+import com.kayx.manager.ui.experimental.KayXSourceGlassMaterial
 
 /**
  * Native Liquid Glass icon based on the supplied WebGL button:
@@ -63,6 +64,7 @@ fun KayXLiquidGlassIcon(
     glyph: ImageVector? = null,
     artworkRes: Int? = null,
     backdrop: Bitmap? = null,
+    useSourceMaterial: Boolean = false,
     onIconBounds: ((Rect) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -75,7 +77,7 @@ fun KayXLiquidGlassIcon(
     val configuredMaterial = glassPrefs.getString("liquid_glass_material", null)
     val configuredAppearance = when (configuredMaterial) {
         "DARK" -> 1f
-        "CLEAR" -> 2f
+        "CLEAR", "TRANSPARENT" -> 2f
         "LIGHT" -> 0f
         else -> if (amoled) 2f else if (dark) 1f else 0f
     }
@@ -99,6 +101,24 @@ fun KayXLiquidGlassIcon(
     }
     val shaderPaint = remember(runtimeShader) {
         runtimeShader?.let { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = it } }
+    }
+    val sourceRuntimeShader = remember(useSourceMaterial, backdrop, sizePx, tint, configuredIor, configuredDispersion) {
+        if (useSourceMaterial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            backdrop != null && !backdrop.isRecycled
+        ) runCatching {
+            KayXSourceGlassMaterial.create(
+                backdrop = backdrop,
+                widthPx = sizePx,
+                heightPx = sizePx,
+                radiusPx = sizePx * 0.25f,
+                tint = tint,
+                ior = configuredIor,
+                dispersion = configuredDispersion
+            )
+        }.getOrNull() else null
+    }
+    val sourceShaderPaint = remember(sourceRuntimeShader) {
+        sourceRuntimeShader?.let { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = it } }
     }
 
     val pressProgress by animateFloatAsState(
@@ -136,7 +156,26 @@ fun KayXLiquidGlassIcon(
         Canvas(Modifier.size(size)) {
             val radius = this.size.width * 0.25f
             var shaderDrawn = false
-            if (shaderPaint != null && runtimeShader != null) {
+            if (useSourceMaterial && sourceShaderPaint != null && sourceRuntimeShader != null) {
+                KayXSourceGlassMaterial.updateInteraction(
+                    shader = sourceRuntimeShader,
+                    press = pressProgress,
+                    rippleAge = rippleAge.value,
+                    rippleStrength = if (rippleAge.value < 2.4f && !configuredReduceMotion) configuredRipple else 0f,
+                    appearance = configuredAppearance,
+                    reduceTransparency = configuredReduceTransparency
+                )
+                drawIntoCanvas { canvas ->
+                    if (canvas.nativeCanvas.isHardwareAccelerated) {
+                        canvas.nativeCanvas.drawRoundRect(
+                            0f, 0f, this.size.width, this.size.height,
+                            radius, radius, sourceShaderPaint
+                        )
+                        shaderDrawn = true
+                    }
+                }
+            }
+            if (!shaderDrawn && shaderPaint != null && runtimeShader != null) {
                 KayXGlassShaderPrototype.updateInteraction(
                     shader = runtimeShader,
                     press = pressProgress,
@@ -163,7 +202,7 @@ fun KayXLiquidGlassIcon(
                     Brush.verticalGradient(
                         listOf(
                             Color.White.copy(alpha = if (configuredReduceTransparency) 0.42f else when (configuredMaterial) {
-                                "CLEAR" -> 0.045f
+                                "CLEAR", "TRANSPARENT" -> 0.045f
                                 "DARK" -> 0.075f
                                 "LIGHT" -> 0.15f
                                 else -> if (amoled) 0.055f else if (dark) 0.075f else 0.15f

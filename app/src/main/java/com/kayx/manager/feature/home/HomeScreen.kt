@@ -452,8 +452,12 @@ private fun CategoryTileView(
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
                 pressed = tilePressed,
-                glyph = t.icon,
+                // Keep this as a one-icon pilot: use the supplied optical shader
+                // and the existing 3D Videos artwork only for the Videos tile.
+                glyph = if (t.name == "Videos") null else t.icon,
+                artworkRes = if (t.name == "Videos") t.artworkRes else null,
                 backdrop = backdrop,
+                useSourceMaterial = t.name == "Videos",
                 onIconBounds = onIconBounds
             )
         } else if (SettingsStore.icons3d) {
