@@ -1,8 +1,5 @@
 package com.kayx.manager.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Rect
@@ -19,11 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,17 +34,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
-import com.kayx.manager.ui.experimental.KayXWindowBackdropCapture
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /**
  * Native Liquid Glass icon based on the supplied WebGL button:
@@ -71,59 +60,12 @@ fun KayXLiquidGlassIcon(
     amoled: Boolean = false,
     pressed: Boolean = false,
     glyph: ImageVector? = null,
-    artworkRes: Int? = null
+    artworkRes: Int? = null,
+    backdrop: Bitmap? = null,
+    onIconBounds: ((Rect) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
     val sizePx = with(density) { size.toPx() }
-    val window = remember(context) { context.findActivityForGlassIcon()?.window }
-
-    var pendingBounds by remember { mutableStateOf<Rect?>(null) }
-    var capturedBounds by remember { mutableStateOf<Rect?>(null) }
-    var backdrop by remember { mutableStateOf<Bitmap?>(null) }
-
-    // Wait until scrolling/layout settles, then capture only this visible icon.
-    // The helper removes the icon itself from the sample to prevent feedback.
-    LaunchedEffect(pendingBounds, window, view) {
-        val iconRect = pendingBounds ?: return@LaunchedEffect
-        val targetWindow = window ?: return@LaunchedEffect
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !view.isAttachedToWindow) return@LaunchedEffect
-        if (capturedBounds == iconRect) return@LaunchedEffect
-        delay(180)
-        val decor = targetWindow.decorView
-        val windowBounds = Rect(0, 0, decor.width, decor.height)
-        val margin = (sizePx * 0.22f).roundToInt().coerceAtLeast(2)
-        val source = Rect(
-            iconRect.left - margin,
-            iconRect.top - margin,
-            iconRect.right + margin,
-            iconRect.bottom + margin
-        )
-        if (!windowBounds.contains(iconRect) || !windowBounds.contains(source)) return@LaunchedEffect
-        val excluded = Rect(
-            iconRect.left - source.left,
-            iconRect.top - source.top,
-            iconRect.right - source.left,
-            iconRect.bottom - source.top
-        )
-        capturedBounds = iconRect
-        KayXWindowBackdropCapture.captureExcluding(targetWindow, source, excluded) { bitmap ->
-            if (bitmap != null && !bitmap.isRecycled) {
-                backdrop = bitmap
-            }
-        }
-    }
-
-    // The current frame owns its captured bitmap; recycle it when replaced/disposed.
-    DisposableEffect(backdrop) {
-        val owned = backdrop
-        onDispose {
-            if (owned != null && !owned.isRecycled) owned.recycle()
-        }
-    }
-
     val runtimeShader = remember(backdrop, sizePx, tint) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             backdrop != null && !backdrop.isRecycled
@@ -149,10 +91,10 @@ fun KayXLiquidGlassIcon(
     )
     val rippleAge = remember { Animatable(2.4f) }
     LaunchedEffect(pressed) {
-        if (pressed) {
-            rippleAge.snapTo(0f)
-            scope.launch { rippleAge.animateTo(2.4f, animationSpec = tween(920)) }
-        }
+        if (pressed) rippleAge.snapTo(0f)
+    }
+    LaunchedEffect(pressed, rippleAge) {
+        if (pressed) rippleAge.animateTo(2.4f, animationSpec = tween(920))
     }
 
     Box(
@@ -160,13 +102,8 @@ fun KayXLiquidGlassIcon(
             .size(size)
             .onGloballyPositioned { coordinates ->
                 val b = coordinates.boundsInWindow()
-                val next = Rect(
-                    b.left.roundToInt(), b.top.roundToInt(),
-                    b.right.roundToInt(), b.bottom.roundToInt()
-                )
-                if (next.width() > 0 && next.height() > 0 && pendingBounds != next) {
-                    pendingBounds = next
-                }
+                val next = Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                if (next.width() > 0 && next.height() > 0) onIconBounds?.invoke(next)
             }
             .graphicsLayer {
                 val tilt = pressProgress * 1.8f
@@ -261,8 +198,3 @@ fun KayXLiquidGlassIcon(
     }
 }
 
-private tailrec fun Context.findActivityForGlassIcon(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivityForGlassIcon()
-    else -> null
-}
