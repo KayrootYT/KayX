@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -64,9 +65,14 @@ fun KayXLiquidGlassIcon(
     backdrop: Bitmap? = null,
     onIconBounds: ((Rect) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val glassPrefs = remember(context) { context.getSharedPreferences("kayx_settings", android.content.Context.MODE_PRIVATE) }
+    val configuredIor = glassPrefs.getFloat("liquid_glass_ior", 1.15f)
+    val configuredDispersion = glassPrefs.getFloat("liquid_glass_dispersion", 1.1f)
+    val configuredRipple = glassPrefs.getFloat("liquid_glass_ripple", 1.2f)
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
-    val runtimeShader = remember(backdrop, sizePx, tint) {
+    val runtimeShader = remember(backdrop, sizePx, tint, configuredIor, configuredDispersion) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             backdrop != null && !backdrop.isRecycled
         ) runCatching {
@@ -76,7 +82,9 @@ fun KayXLiquidGlassIcon(
                 heightPx = sizePx,
                 radiusPx = sizePx * 0.25f,
                 symbolColor = tint,
-                refractionPx = 3.2f
+                refractionPx = 3.2f,
+                ior = configuredIor,
+                dispersion = configuredDispersion
             )
         }.getOrNull() else null
     }
@@ -124,7 +132,7 @@ fun KayXLiquidGlassIcon(
                     shader = runtimeShader,
                     press = pressProgress,
                     rippleAge = rippleAge.value,
-                    rippleStrength = if (rippleAge.value < 2.4f) 1f else 0f,
+                    rippleStrength = if (rippleAge.value < 2.4f) configuredRipple else 0f,
                     rippleX = this.size.width * 0.5f,
                     rippleY = this.size.height * 0.5f,
                     appearance = if (amoled) 2f else if (dark) 1f else 0f
