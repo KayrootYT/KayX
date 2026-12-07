@@ -328,7 +328,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                     if (active) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Color(0xFF34C759)))
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick={ rippleToken++; status="Manual ripple triggered." }) { Text("Ripple") }
+                    OutlinedButton(onClick={ rippleCenter = Offset.Zero; rippleToken++; status="Manual ripple triggered." }) { Text("Ripple") }
                     OutlinedButton(onClick={ shape=GlassShape.values()[(shape.ordinal+1)%GlassShape.values().size] }) { Text("Shape: ${shape.label}") }
                     OutlinedButton(onClick={ active=!active }) { Text(if(active) "Set Idle" else "Set Active") }
                 }
