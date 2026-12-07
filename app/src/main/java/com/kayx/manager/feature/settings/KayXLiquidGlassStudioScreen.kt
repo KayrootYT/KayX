@@ -364,7 +364,21 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                 }
                 OutlinedButton(
                     onClick={
-                        val css = """.glass-btn{width:150px;height:150px;border-radius:34px;background:rgba(255,255,255,.16);backdrop-filter:blur(14px) saturate(180%);-webkit-backdrop-filter:blur(14px) saturate(180%);border:1px solid rgba(255,255,255,.32);box-shadow:inset 0 1px 1px rgba(255,255,255,.65),0 12px 30px rgba(0,0,0,.22);transition:transform .36s cubic-bezier(.22,1.42,.36,1)} .glass-btn:active{transform:scale(.96)}"""
+                        val css = """<button class="glass-btn" aria-label="Notifications">
+  <svg width="40" height="40" viewBox="0 0 48 48" fill="currentColor">
+    <path d="M24 10C18.5 10 14 14.5 14 20V26.5L11 31.5C10.5 32.3 11.1 33.4 12.1 33.4H35.9C36.9 33.4 37.5 32.3 37 31.5L34 26.5V20C34 14.5 29.5 10 24 10Z"/>
+    <path d="M20.2 35.5C20.9 37.2 22.3 38.3 24 38.3C25.7 38.3 27.1 37.2 27.8 35.5H20.2Z"/>
+  </svg>
+</button>
+<style>
+.glass-btn{width:150px;height:150px;border-radius:34px;border:0;color:#fff;cursor:pointer;
+  background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.06));
+  backdrop-filter:blur(14px) saturate(180%) brightness(1.08);-webkit-backdrop-filter:blur(14px) saturate(180%) brightness(1.08);
+  box-shadow:inset 1.5px 1.5px 1px rgba(255,255,255,.7),inset -1px -1px 1px rgba(255,255,255,.25),
+    inset 0 0 18px rgba(255,255,255,.12),0 12px 30px rgba(0,0,0,.28);
+  transition:transform .36s cubic-bezier(.22,1.42,.36,1)}
+.glass-btn:active{transform:scale(.915);transition-duration:.09s}
+</style>"""
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Liquid Glass CSS",css))
                         Toast.makeText(context,"CSS copied",Toast.LENGTH_SHORT).show()
