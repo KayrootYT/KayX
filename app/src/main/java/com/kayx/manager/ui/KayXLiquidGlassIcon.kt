@@ -2,39 +2,53 @@ package com.kayx.manager.ui
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RuntimeShader
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
 
 /**
- * Three-plane, professional icon artwork:
- * 1) transmitted scene / optical background,
- * 2) translucent raised symbol body,
- * 3) crisp foreground details.
+ * Native Liquid Glass icon based on the supplied WebGL button:
+ * - captured scene transmission and AGSL refraction
+ * - subtle IOR/dispersion and touch ripple
+ * - raised, original-colour foreground glyph
+ * - restrained optical highlights, no opaque/double bezel
  *
- * Artwork is intentionally geometric and restrained (not cartoon/mascot art).
+ * PixelCopy is one-shot and debounced after layout/scroll settles. API 26-32
+ * use the Compose material fallback; API 33+ uses the AGSL refraction shader.
  */
 @Composable
 fun KayXLiquidGlassIcon(
@@ -44,23 +58,12 @@ fun KayXLiquidGlassIcon(
     size: Dp = 54.dp,
     dark: Boolean = false,
     amoled: Boolean = false,
+    pressed: Boolean = false,
+    glyph: ImageVector? = null,
+    artworkRes: Int? = null,
     backdrop: Bitmap? = null,
-    artworkRes: Int? = null
+    onIconBounds: ((Rect) -> Unit)? = null
 ) {
-    // Home's bundled home3d_* assets are the real volumetric artwork. Render
-    // them directly instead of replacing them with the old flat Canvas glyphs.
-    // Those assets already contain their own crystal housing and inner object;
-    // adding another drawn bezel would create the unwanted double-frame effect.
-    if (artworkRes != null && kind.lowercase() !in setOf("images", "gallery")) {
-        Image(
-            painter = painterResource(artworkRes),
-            contentDescription = kind,
-            modifier = modifier.size(size),
-            contentScale = ContentScale.Fit
-        )
-        return
-    }
-
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
     val runtimeShader = remember(backdrop, sizePx, tint) {
@@ -68,7 +71,12 @@ fun KayXLiquidGlassIcon(
             backdrop != null && !backdrop.isRecycled
         ) runCatching {
             KayXGlassShaderPrototype.create(
-                backdrop, sizePx, sizePx, sizePx * .25f, tint, 4.0f
+                backdrop = backdrop!!,
+                widthPx = sizePx,
+                heightPx = sizePx,
+                radiusPx = sizePx * 0.25f,
+                symbolColor = tint,
+                refractionPx = 3.2f
             )
         }.getOrNull() else null
     }
@@ -76,154 +84,121 @@ fun KayXLiquidGlassIcon(
         runtimeShader?.let { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = it } }
     }
 
-    Canvas(modifier = modifier.size(size)) {
-        val sx = this.size.width / 100f
-        val sy = this.size.height / 100f
-        withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
-            val white = Color.White
-            val clear = Color.Transparent
-            val isDark = dark || amoled
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        label = "kayx-liquid-glass-press"
+    )
+    val rippleAge = remember { Animatable(2.4f) }
+    val rippleScope = rememberCoroutineScope()
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            rippleAge.snapTo(0f)
+            rippleScope.launch { rippleAge.animateTo(2.4f, animationSpec = tween(920)) }
+        }
+    }
 
-            // LAYER 1 — optical background. Backdrop is sampled only inside
-            // the rounded icon aperture; the surface itself remains translucent.
-            if (shaderPaint != null) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .onGloballyPositioned { coordinates ->
+                val b = coordinates.boundsInWindow()
+                val next = Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                if (next.width() > 0 && next.height() > 0) onIconBounds?.invoke(next)
+            }
+            .graphicsLayer {
+                val tilt = pressProgress * 1.8f
+                rotationX = -tilt
+                rotationY = tilt
+                scaleX = 1f + pressProgress * 0.025f
+                scaleY = 1f + pressProgress * 0.025f
+                cameraDistance = 18f * density.density
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(size)) {
+            val radius = this.size.width * 0.25f
+            var shaderDrawn = false
+            if (shaderPaint != null && runtimeShader != null) {
+                KayXGlassShaderPrototype.updateInteraction(
+                    shader = runtimeShader,
+                    press = pressProgress,
+                    rippleAge = rippleAge.value,
+                    rippleStrength = if (rippleAge.value < 2.4f) 1f else 0f,
+                    rippleX = this.size.width * 0.5f,
+                    rippleY = this.size.height * 0.5f,
+                    appearance = if (amoled) 2f else if (dark) 1f else 0f
+                )
                 drawIntoCanvas { canvas ->
                     if (canvas.nativeCanvas.isHardwareAccelerated) {
                         canvas.nativeCanvas.drawRoundRect(
-                            7f, 5f, 93f, 91f, 26f, 26f, shaderPaint
+                            0f, 0f, this.size.width, this.size.height,
+                            radius, radius, shaderPaint
                         )
+                        shaderDrawn = true
                     }
                 }
             }
+            if (!shaderDrawn) {
+                // Graceful clear-glass fallback when PixelCopy, AGSL or a hardware Canvas is unavailable.
+                drawRoundRect(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (amoled) 0.055f else if (dark) 0.075f else 0.15f),
+                            Color.White.copy(alpha = if (amoled) 0.012f else 0.035f),
+                            tint.copy(alpha = if (amoled) 0.035f else 0.055f)
+                        )
+                    ),
+                    cornerRadius = CornerRadius(radius)
+                )
+            }
+
+            // Single optical rim and a broad top-left reflection.
+            drawRoundRect(
+                Color.White.copy(alpha = if (dark || amoled) 0.24f else 0.38f),
+                cornerRadius = CornerRadius(radius),
+                style = Stroke(width = 0.85.dp.toPx())
+            )
+            drawLine(
+                Color.White.copy(alpha = 0.52f),
+                start = androidx.compose.ui.geometry.Offset(this.size.width * 0.22f, this.size.height * 0.075f),
+                end = androidx.compose.ui.geometry.Offset(this.size.width * 0.55f, this.size.height * 0.055f),
+                strokeWidth = 0.8.dp.toPx()
+            )
             drawRoundRect(
                 Brush.verticalGradient(
-                    listOf(
-                        white.copy(alpha = if (isDark) .10f else .16f),
-                        white.copy(alpha = if (amoled) .018f else .035f),
-                        white.copy(alpha = if (isDark) .055f else .085f)
-                    )
+                    listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
                 ),
-                Offset(7f, 5f), Size(86f, 86f), CornerRadius(26f)
+                topLeft = androidx.compose.ui.geometry.Offset(this.size.width * 0.12f, this.size.height * 0.08f),
+                size = androidx.compose.ui.geometry.Size(this.size.width * 0.76f, this.size.height * 0.24f),
+                cornerRadius = CornerRadius(radius * 0.55f)
             )
-            // Single soft optical edge; deliberately no nested bezel.
-            drawRoundRect(
-                white.copy(alpha = if (isDark) .22f else .30f),
-                Offset(7.8f, 5.8f), Size(84.4f, 84.4f), CornerRadius(25.5f),
-                style = Stroke(.7f)
+        }
+
+        if (glyph != null) {
+            // A tiny offset underprint creates restrained thickness without a cartoon bevel.
+            Icon(
+                imageVector = glyph,
+                contentDescription = kind,
+                tint = Color.Black.copy(alpha = if (dark || amoled) 0.28f else 0.18f),
+                modifier = Modifier.size(size * 0.52f).graphicsLayer { translationY = 1.35.dp.toPx() }
             )
-
-            when (kind.lowercase()) {
-                "images", "gallery" -> {
-                    // Three-dimensional crystal photo object: raised glass
-                    // plates, a visibly extruded mountain form and a glass sun.
-                    // The artwork remains coloured in all three appearance modes.
-                    val edge = if (isDark) Color(0xFFBCEBFF) else Color.White
-                    val rearShadow = Path().apply {
-                        moveTo(25f, 24f); lineTo(70f, 29f); quadraticTo(76f, 30f, 76f, 36f)
-                        lineTo(72f, 69f); quadraticTo(71f, 74f, 65f, 73f)
-                        lineTo(29f, 68f); quadraticTo(24f, 67f, 24f, 61f); close()
-                    }
-                    drawPath(rearShadow, Color(0xFF061B3B).copy(alpha = if (amoled) .52f else .30f))
-                    drawPath(rearShadow, Brush.linearGradient(
-                        listOf(Color(0xFFBDEBFF).copy(.72f), Color(0xFF397FCB).copy(.62f), Color(0xFF153E87).copy(.68f)),
-                        Offset(24f, 24f), Offset(76f, 74f)
-                    ))
-                    drawPath(rearShadow, edge.copy(alpha = if (isDark) .68f else .86f), style = Stroke(1.1f))
-                    drawLine(Color.White.copy(alpha = .90f), Offset(31f, 28f), Offset(65f, 32f), 1.1f)
-                    drawLine(Color(0xFF53D9FF).copy(alpha = .72f), Offset(27f, 38f), Offset(27f, 59f), 1.2f)
-
-                    val frontShadow = Path().apply {
-                        moveTo(20f, 37f); lineTo(62f, 33f); quadraticTo(69f, 33f, 70f, 40f)
-                        lineTo(74f, 67f); quadraticTo(75f, 74f, 68f, 75f)
-                        lineTo(27f, 79f); quadraticTo(20f, 79f, 19f, 72f); close()
-                    }
-                    drawPath(frontShadow, Color(0xFF06132B).copy(alpha = if (amoled) .62f else .38f))
-                    drawPath(frontShadow, Brush.linearGradient(
-                        listOf(
-                            Color(0xFFE9FAFF).copy(alpha = if (amoled) .22f else if (dark) .34f else .82f),
-                            Color(0xFF8CCFFF).copy(.62f), Color(0xFF2466B8).copy(.76f)
-                        ), Offset(18f, 34f), Offset(74f, 79f)
-                    ))
-                    drawPath(frontShadow, Color(0xFFEAFBFF).copy(alpha = .92f), style = Stroke(1.15f))
-                    drawRoundRect(
-                        Brush.linearGradient(
-                            listOf(Color(0xFFDDF5FF).copy(if (amoled) .22f else if (dark) .34f else .78f),
-                                Color(0xFF6DBDFA).copy(.32f), Color(0xFF175FC2).copy(.42f)),
-                            Offset(24f, 39f), Offset(72f, 76f)
-                        ),
-                        Offset(24f, 39f), Size(45f, 35f), CornerRadius(5.5f)
-                    )
-                    // Raised amber glass sun with a bright specular cap.
-                    drawCircle(Color(0xFF9B4D00).copy(.44f), 6.5f, Offset(58.5f, 48.5f))
-                    drawCircle(Brush.radialGradient(
-                        listOf(Color(0xFFFFF7C5), Color(0xFFFFD65B), Color(0xFFE98B16)),
-                        Offset(56.5f, 46.5f), 7.2f
-                    ), 6.1f, Offset(57.5f, 47.5f))
-                    drawArc(Color.White.copy(.90f), 205f, 115f, false,
-                        Offset(53.2f, 43.2f), Size(7.2f, 5.0f), style = Stroke(1.0f))
-                    // Extruded crystal mountain: dark sidewall plus faceted blue glass face.
-                    val mountainSide = Path().apply {
-                        moveTo(25f, 69f); lineTo(39f, 51f); lineTo(47f, 59f)
-                        lineTo(57f, 47f); lineTo(70f, 69f); lineTo(70f, 74f)
-                        lineTo(25f, 78f); close()
-                    }
-                    drawPath(mountainSide, Color(0xFF063B8E).copy(.82f))
-                    val mountain = Path().apply {
-                        moveTo(25f, 69f); lineTo(39f, 49f); lineTo(47f, 58f)
-                        lineTo(57f, 45f); lineTo(70f, 69f); close()
-                    }
-                    drawPath(mountain, Brush.linearGradient(
-                        listOf(Color(0xFFBDF8FF), Color(0xFF36B8F5), Color(0xFF1762D0), Color(0xFF092D8D)),
-                        Offset(34f, 46f), Offset(61f, 74f)
-                    ))
-                    drawPath(mountain, Color(0xFFDDFBFF).copy(.96f), style = Stroke(1.0f))
-                    val facet = Path().apply {
-                        moveTo(39f, 49f); lineTo(43f, 66f); lineTo(25f, 69f); close()
-                    }
-                    drawPath(facet, Color(0xFFB9F4FF).copy(.52f))
-                    val facet2 = Path().apply {
-                        moveTo(47f, 58f); lineTo(57f, 45f); lineTo(57f, 70f); close()
-                    }
-                    drawPath(facet2, Color(0xFF72D9FF).copy(.56f))
-                    drawLine(Color.White.copy(.94f), Offset(39f, 49f), Offset(43f, 54f), .9f)
-                    drawLine(Color(0xFF9CEEFF).copy(.82f), Offset(57f, 45f), Offset(66f, 64f), .9f)
-                    drawLine(Color.White.copy(alpha = if (amoled) .56f else .86f), Offset(27f, 42f), Offset(43f, 40f), .75f)
-                    drawLine(Color(0xFFB6F2FF).copy(.72f), Offset(24f, 73f), Offset(34f, 75f), .8f)
-                }
-                "videos" -> {
-                    // LAYER 2 — translucent raised red glass panel.
-                    drawRoundRect(
-                        Brush.linearGradient(
-                            listOf(Color(0xFFFFB6AE).copy(alpha=.72f), Color(0xFFFF6F83).copy(alpha=.60f), Color(0xFFD92F5B).copy(alpha=.56f)),
-                            Offset(27f, 23f), Offset(70f, 74f)
-                        ),
-                        Offset(27f, 23f), Size(43f, 51f), CornerRadius(13f)
-                    )
-                    drawRoundRect(white.copy(alpha=.52f), Offset(27.7f, 23.7f), Size(41.6f, 49.6f), CornerRadius(12.4f), style=Stroke(.8f))
-                    // LAYER 3 — precise foreground play glyph.
-                    val play = Path().apply {
-                        moveTo(43f, 35f); lineTo(43f, 61f)
-                        quadraticTo(43f, 64f, 47f, 62f); lineTo(63f, 51f)
-                        quadraticTo(66f, 49f, 63f, 47f); lineTo(47f, 35f)
-                        quadraticTo(43f, 32f, 43f, 35f); close()
-                    }
-                    drawPath(play, white.copy(alpha=.94f))
-                    drawLine(white.copy(alpha=.38f), Offset(34f, 28f), Offset(51f, 28f), .65f)
-                }
-                else -> {
-                    // Neutral geometric fallback while bespoke artwork is authored.
-                    // Keep this professional and avoid generic cartoon folders.
-                    drawRoundRect(
-                        tint.copy(alpha=.24f),
-                        Offset(27f, 27f), Size(46f, 46f), CornerRadius(12f)
-                    )
-                    drawRoundRect(
-                        tint.copy(alpha=.58f),
-                        Offset(27f, 27f), Size(46f, 46f), CornerRadius(12f),
-                        style=Stroke(1f)
-                    )
-                }
-            }
+            Icon(
+                imageVector = glyph,
+                contentDescription = kind,
+                tint = tint,
+                modifier = Modifier
+                    .size(size * 0.52f)
+                    .shadow(2.2.dp, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            )
+        } else if (artworkRes != null) {
+            Image(
+                painter = painterResource(artworkRes),
+                contentDescription = kind,
+                modifier = Modifier.size(size * 0.78f),
+                contentScale = ContentScale.Fit
+            )
         }
     }
 }
+

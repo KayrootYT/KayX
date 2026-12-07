@@ -2,6 +2,7 @@ package com.kayx.manager.feature.home
 
 import com.kayx.manager.R
 import com.kayx.manager.ui.KayXLiquidGlassIcon
+import com.kayx.manager.ui.experimental.KayXWindowBackdropCapture
 
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -10,6 +11,9 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
 import android.os.Environment
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Build
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -35,6 +39,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +83,7 @@ import com.kayx.manager.data.storage.TagStore
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.data.storage.MediaCounts
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 
@@ -85,6 +92,45 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val ctx = LocalContext.current
     val root = Environment.getExternalStorageDirectory()
     var showQrScanner by remember { mutableStateOf(false) }
+    val iconWindow = remember(ctx) { ctx.findActivity()?.window }
+    var iconBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+    var iconBackdrops by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+
+    // One debounced PixelCopy per settled Home viewport, shared by all visible icons.
+    LaunchedEffect(iconBounds, iconWindow) {
+        val targetWindow = iconWindow ?: return@LaunchedEffect
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
+        delay(180)
+        val decor = targetWindow.decorView
+        val source = Rect(0, 0, decor.width, decor.height)
+        val visibleIcons = iconBounds.filterValues { rect ->
+            source.contains(rect) && rect.left > 0 && rect.top > 0 &&
+                rect.right < source.width() && rect.bottom < source.height()
+        }
+        if (visibleIcons.isEmpty()) {
+            iconBackdrops = emptyMap()
+            return@LaunchedEffect
+        }
+        KayXWindowBackdropCapture.captureBatchExcluding(
+            targetWindow,
+            source,
+            visibleIcons
+        ) { crops ->
+            iconBackdrops = crops
+        }
+    }
+    DisposableEffect(iconBackdrops) {
+        val owned = iconBackdrops.values.toList()
+        onDispose {
+            owned.forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+        }
+    }
+
+    fun glassKey(tile: CatTile) = tile.name + "|" + (tile.folderPath ?: "home")
+    fun reportIconBounds(tile: CatTile, bounds: Rect) {
+        val key = glassKey(tile)
+        if (iconBounds[key] != bounds) iconBounds = iconBounds + (key to Rect(bounds))
+    }
 
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -219,7 +265,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "category-${rowIndex * 4 + columnIndex}-${tile.name}"
-                            CategoryTileView(tile, Modifier.weight(1f))
+                            CategoryTileView(
+                                tile,
+                                Modifier.weight(1f),
+                                backdrop = iconBackdrops[glassKey(tile)],
+                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
+                            )
                         }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -265,7 +316,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "quick-${rowIndex * 3 + columnIndex}-${tile.name}"
-                            CategoryTileView(tile, Modifier.weight(1f))
+                            CategoryTileView(
+                                tile,
+                                Modifier.weight(1f),
+                                backdrop = iconBackdrops[glassKey(tile)],
+                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
+                            )
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -368,7 +424,9 @@ private val HOME_TILE_ICON_SIZE = 54.dp
 @Composable
 private fun CategoryTileView(
     t: CatTile,
-    modifier: Modifier
+    modifier: Modifier,
+    backdrop: Bitmap?,
+    onIconBounds: (Rect) -> Unit
 ) {
     val tileInteraction = remember { MutableInteractionSource() }
     val tilePressed by tileInteraction.collectIsPressedAsState()
@@ -393,7 +451,10 @@ private fun CategoryTileView(
                 size = HOME_TILE_ICON_SIZE,
                 dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
                 amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
-                artworkRes = t.artworkRes
+                pressed = tilePressed,
+                glyph = t.icon,
+                backdrop = backdrop,
+                onIconBounds = onIconBounds
             )
         } else if (SettingsStore.icons3d) {
             com.kayx.manager.ui.Icon3D(
