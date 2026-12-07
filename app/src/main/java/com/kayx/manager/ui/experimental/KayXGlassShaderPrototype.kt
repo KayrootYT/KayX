@@ -29,6 +29,7 @@ internal object KayXGlassShaderPrototype {
         uniform float2 rippleCenter;
         uniform float press;
         uniform float appearance;
+        uniform float reduceTransparency;
         layout(color) uniform vec4 symbolColor;
 
         float roundedBoxSdf(float2 p, float2 halfSize, float r) {
@@ -76,7 +77,7 @@ internal object KayXGlassShaderPrototype {
             refractedColor.b = backdrop.eval(clamp(coord + refracted * (1.0 + split) + rippleOffset, float2(0.0), size)).b;
 
             // Clear transmission with a very light frost; no opaque colour tile.
-            float frost = appearance > 1.5 ? 0.018 : (appearance > 0.5 ? 0.028 : 0.042);
+            float frost = reduceTransparency > 0.5 ? 0.34 : (appearance > 1.5 ? 0.018 : (appearance > 0.5 ? 0.028 : 0.042));
             half3 color = mix(refractedColor, half3(0.91, 0.95, 1.0), half(frost));
 
             float rim = exp(-abs(d + 1.0) * 0.40);
@@ -127,6 +128,7 @@ internal object KayXGlassShaderPrototype {
             setFloatUniform("rippleCenter", widthPx * 0.5f, heightPx * 0.5f)
             setFloatUniform("press", 0f)
             setFloatUniform("appearance", 0f)
+            setFloatUniform("reduceTransparency", 0f)
             setColorUniform("symbolColor", symbolColor.toArgb())
         }
     }
@@ -138,12 +140,14 @@ internal object KayXGlassShaderPrototype {
         rippleStrength: Float,
         rippleX: Float,
         rippleY: Float,
-        appearance: Float
+        appearance: Float,
+        reduceTransparency: Float = 0f
     ) {
         shader.setFloatUniform("press", press.coerceIn(0f, 1f))
         shader.setFloatUniform("rippleAge", rippleAge.coerceIn(0f, 2.4f))
         shader.setFloatUniform("rippleStrength", rippleStrength.coerceIn(0f, 1.5f))
         shader.setFloatUniform("rippleCenter", rippleX, rippleY)
         shader.setFloatUniform("appearance", appearance.coerceIn(0f, 2f))
+        shader.setFloatUniform("reduceTransparency", reduceTransparency.coerceIn(0f, 1f))
     }
 }
