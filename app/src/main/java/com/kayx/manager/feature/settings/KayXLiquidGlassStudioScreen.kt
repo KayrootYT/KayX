@@ -7,6 +7,11 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -66,6 +71,16 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var rippleStrength by remember { mutableFloatStateOf(prefs.getFloat("liquid_glass_ripple", 1.2f)) }
     var active by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
+    var lastRippleAt by remember { mutableLongStateOf(0L) }
+    var tilt by remember { mutableStateOf(Offset.Zero) }
+    val rippleProgress = remember { Animatable(1f) }
+    val rippleScope = rememberCoroutineScope()
+    LaunchedEffect(rippleToken, reduceMotion) {
+        if (rippleToken > 0 && !reduceMotion) {
+            rippleProgress.snapTo(0f)
+            rippleProgress.animateTo(1f, tween(900))
+        } else rippleProgress.snapTo(1f)
+    }
     var reduceMotion by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_motion", false)) }
     var reduceTransparency by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_transparency", false)) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -193,8 +208,28 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         )
                         .pointerInput(reduceMotion) {
                             detectDragGestures(
-                                onDragStart = { if (!reduceMotion) rippleToken++ },
-                                onDrag = { change, _ -> change.consume(); if (!reduceMotion) rippleToken++ }
+                                onDragStart = { point ->
+                                    if (!reduceMotion) {
+                                        rippleToken++
+                                        tilt = Offset(
+                                            ((point.x / size.width) * 2f - 1f) * 7f,
+                                            ((point.y / size.height) * 2f - 1f) * 7f
+                                        )
+                                    }
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    if (!reduceMotion) {
+                                        tilt = Offset(
+                                            ((change.position.x / size.width) * 2f - 1f) * 7f,
+                                            ((change.position.y / size.height) * 2f - 1f) * 7f
+                                        )
+                                        val now = android.os.SystemClock.uptimeMillis()
+                                        if (now - lastRippleAt > 140L) { lastRippleAt = now; rippleToken++ }
+                                    }
+                                },
+                                onDragEnd = { tilt = Offset.Zero },
+                                onDragCancel = { tilt = Offset.Zero }
                             )
                         },
                     contentAlignment = Alignment.Center
@@ -216,7 +251,11 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             drawImage(bmp.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x*.35f).toInt(),((h-bh)/2+pan.y*.35f).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
                         }
                     }
-                    Canvas(Modifier.size(shapeWidth, shapeHeight)) {
+                    Canvas(Modifier.size(shapeWidth, shapeHeight).graphicsLayer {
+                        rotationX = -tilt.y
+                        rotationY = tilt.x
+                        cameraDistance = 18f * density
+                    }) {
                         val alpha = when(material) { GlassMaterial.LIGHT -> .20f; GlassMaterial.DARK -> .13f; GlassMaterial.CLEAR -> if (reduceTransparency) .42f else .08f }
                         val r = when(shape) { GlassShape.SQUARE -> 34.dp.toPx(); GlassShape.CIRCLE -> size.minDimension/2; GlassShape.PILL -> size.minDimension/2 }
                         drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(alpha=alpha*1.7f),Color.White.copy(alpha=alpha*.25f),Color(0xFFB8D7FF).copy(alpha=alpha))), cornerRadius=CornerRadius(r))
@@ -228,11 +267,20 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                         }
                         drawLine(Color.White.copy(alpha=.6f), Offset(size.width*.2f,size.height*.08f), Offset(size.width*.54f,size.height*.06f), 1.4f)
                         if (rippleToken>0 && !reduceMotion) {
-                            val phase=(rippleToken%5)/5f
-                            drawCircle(Color.White.copy(alpha=.35f*(1f-phase)*(rippleStrength/2.2f)), size.minDimension*(.15f+phase*.55f), center=Offset(size.width/2,size.height/2), style=Stroke(2f))
+                            val phase = rippleProgress.value
+                            drawCircle(
+                                Color.White.copy(alpha=.38f*(1f-phase)*(rippleStrength/2.2f)),
+                                size.minDimension*(.12f+phase*.68f),
+                                center=Offset(size.width/2,size.height/2),
+                                style=Stroke(2.2f)
+                            )
                         }
                     }
-                    Column(horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        Modifier.graphicsLayer { translationX = tilt.x * .35f; translationY = tilt.y * .35f },
+                        horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(2.dp)
+                    ) {
                         Icon(Icons.Default.WbSunny, null, tint=Color(0xFFFFD166), modifier=Modifier.size(30.dp))
                         Icon(Icons.Default.Cloud, null, tint=if(material==GlassMaterial.DARK) Color(0xFFD1D5DB) else Color.White, modifier=Modifier.size(45.dp))
                     }
