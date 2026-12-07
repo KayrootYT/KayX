@@ -81,14 +81,14 @@ fun KayXLiquidGlassIcon(
         withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
             val white = Color.White
             val edge = if (dark) Color(0xFFEAF5FF) else Color(0xFF64758B)
-            val edgeAlpha = if (dark) .62f else .38f
+            val edgeAlpha = if (dark) .36f else .22f
             val symbolBlue = Color(0xFF2589F5)
             val symbolCyan = Color(0xFF69D6FF)
             val symbolDeep = Color(0xFF1556C0)
 
             // Ambient contact shadow: neutral and very restrained.
             drawRoundRect(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) .24f else .09f), Color.Transparent)),
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) .12f else .04f), Color.Transparent)),
                 Offset(9f, 11f), Size(82f, 82f), CornerRadius(25f)
             )
 
@@ -96,38 +96,38 @@ fun KayXLiquidGlassIcon(
             drawRoundRect(
                 Brush.verticalGradient(
                     listOf(
-                        white.copy(alpha = if (dark) .075f else .12f),
-                        white.copy(alpha = if (amoled) .018f else .035f),
-                        white.copy(alpha = if (dark) .045f else .065f)
+                        white.copy(alpha = if (dark) .045f else .075f),
+                        white.copy(alpha = if (amoled) .012f else .02f),
+                        white.copy(alpha = if (dark) .03f else .045f)
                     )
                 ),
                 Offset(8f, 6f), Size(84f, 84f), CornerRadius(25f)
             )
             // Inner optical face and subtle lower thickness.
             drawRoundRect(
-                white.copy(alpha = if (dark) .035f else .055f),
+                white.copy(alpha = if (dark) .018f else .028f),
                 Offset(12f, 10f), Size(76f, 75f), CornerRadius(21f)
             )
             drawRoundRect(
                 edge.copy(alpha = edgeAlpha),
                 Offset(8.8f, 6.8f), Size(82.4f, 82.4f), CornerRadius(24.5f),
-                style = Stroke(1.25f)
+                style = Stroke(.9f)
             )
             drawRoundRect(
-                white.copy(alpha = if (dark) .23f else .32f),
+                white.copy(alpha = if (dark) .10f else .15f),
                 Offset(11.5f, 9.5f), Size(77f, 76f), CornerRadius(21.5f),
-                style = Stroke(.65f)
+                style = Stroke(.45f)
             )
             // Fresnel-like edge glints and broad top reflection.
-            drawLine(white.copy(alpha = .82f), Offset(21f, 17f), Offset(29f, 11f), 1.25f)
-            drawLine(white.copy(alpha = .55f), Offset(29f, 11f), Offset(43f, 8.8f), .8f)
-            drawLine(white.copy(alpha = .28f), Offset(18f, 31f), Offset(16f, 54f), .75f)
-            drawLine(white.copy(alpha = .24f), Offset(82f, 47f), Offset(80f, 69f), .75f)
+            drawLine(white.copy(alpha = .58f), Offset(21f, 17f), Offset(29f, 11f), 1.25f)
+            drawLine(white.copy(alpha = .34f), Offset(29f, 11f), Offset(43f, 8.8f), .8f)
+            drawLine(white.copy(alpha = .16f), Offset(18f, 31f), Offset(16f, 54f), .75f)
+            drawLine(white.copy(alpha = .14f), Offset(82f, 47f), Offset(80f, 69f), .75f)
             val sheen = Path().apply {
                 moveTo(25f, 9f); cubicTo(40f, 5f, 66f, 6f, 79f, 15f)
                 cubicTo(65f, 20f, 42f, 20f, 21f, 16f); close()
             }
-            drawPath(sheen, Brush.verticalGradient(listOf(white.copy(alpha = .25f), white.copy(alpha = .025f), Color.Transparent)))
+            drawPath(sheen, Brush.verticalGradient(listOf(white.copy(alpha = .14f), white.copy(alpha = .012f), Color.Transparent)))
 
             // Colour bounce is local to the raised object, never a coloured tile.
             drawCircle(tint.copy(alpha = if (dark) .12f else .10f), 19f, Offset(51f, 53f))
@@ -225,8 +225,8 @@ fun KayXLiquidGlassIcon(
             }
 
             // Final micro highlights on top of the symbol and glass lip.
-            drawLine(white.copy(alpha = .78f), Offset(18f, 18f), Offset(24f, 14f), .9f)
-            drawCircle(white.copy(alpha = .7f), 1.35f, Offset(77f, 19f))
+            drawLine(white.copy(alpha = .44f), Offset(18f, 18f), Offset(24f, 14f), .9f)
+            drawCircle(white.copy(alpha = .24f), 1.35f, Offset(77f, 19f))
             drawLine(white.copy(alpha = .42f), Offset(34f, 77f), Offset(65f, 77f), .65f)
         }
     }
