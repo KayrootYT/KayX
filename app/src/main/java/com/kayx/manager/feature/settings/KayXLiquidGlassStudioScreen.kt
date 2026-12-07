@@ -9,8 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,6 +60,7 @@ private enum class GlassShape(val label: String) { SQUARE("Square"), CIRCLE("Cir
 fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
     val prefs = remember(context) { context.getSharedPreferences("kayx_settings", Context.MODE_PRIVATE) }
     var scene by remember { mutableStateOf(runCatching { GlassScene.valueOf(prefs.getString("liquid_glass_scene", "BOTANICAL") ?: "BOTANICAL") }.getOrDefault(GlassScene.BOTANICAL)) }
     var material by remember { mutableStateOf(runCatching { GlassMaterial.valueOf(prefs.getString("liquid_glass_material", "LIGHT") ?: "LIGHT") }.getOrDefault(GlassMaterial.LIGHT)) }
@@ -74,7 +73,6 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var lastRippleAt by remember { mutableLongStateOf(0L) }
     var tilt by remember { mutableStateOf(Offset.Zero) }
     val rippleProgress = remember { Animatable(1f) }
-    val rippleScope = rememberCoroutineScope()
     LaunchedEffect(rippleToken, reduceMotion) {
         if (rippleToken > 0 && !reduceMotion) {
             rippleProgress.snapTo(0f)
