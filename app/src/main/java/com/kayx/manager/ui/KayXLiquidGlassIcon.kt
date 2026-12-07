@@ -117,7 +117,7 @@ fun KayXLiquidGlassIcon(
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.size(size)) {
-            val radius = size.width * 0.25f
+            val radius = this.size.width * 0.25f
             var shaderDrawn = false
             if (shaderPaint != null && runtimeShader != null) {
                 KayXGlassShaderPrototype.updateInteraction(
@@ -161,16 +161,16 @@ fun KayXLiquidGlassIcon(
             )
             drawLine(
                 Color.White.copy(alpha = 0.52f),
-                start = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.075f),
-                end = androidx.compose.ui.geometry.Offset(size.width * 0.55f, size.height * 0.055f),
+                start = androidx.compose.ui.geometry.Offset(this.size.width * 0.22f, this.size.height * 0.075f),
+                end = androidx.compose.ui.geometry.Offset(this.size.width * 0.55f, this.size.height * 0.055f),
                 strokeWidth = 0.8.dp.toPx()
             )
             drawRoundRect(
                 Brush.verticalGradient(
                     listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
                 ),
-                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.08f),
-                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.24f),
+                topLeft = androidx.compose.ui.geometry.Offset(this.size.width * 0.12f, this.size.height * 0.08f),
+                size = androidx.compose.ui.geometry.Size(this.size.width * 0.76f, this.size.height * 0.24f),
                 cornerRadius = CornerRadius(radius * 0.55f)
             )
         }
