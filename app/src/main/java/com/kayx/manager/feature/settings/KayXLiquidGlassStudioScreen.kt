@@ -55,6 +55,16 @@ import kotlin.math.min
 import kotlin.math.max
 import com.kayx.manager.ui.experimental.KayXGlassShaderPrototype
 
+private fun decodeStudioImage(context: Context, uri: Uri, maxDimension: Int = 2048): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+}
+
 private enum class GlassScene(val label: String) { BOTANICAL("Botanical"), MESH("Mesh"), AMOLED("AMOLED"), LIGHT("Light"), CUSTOM("Custom") }
 private enum class GlassMaterial(val label: String) { LIGHT("Light"), DARK("Dark"), CLEAR("Clear") }
 private enum class GlassShape(val label: String) { SQUARE("Square"), CIRCLE("Circle"), PILL("Pill") }
@@ -124,9 +134,7 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            val decoded = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
+            val decoded = runCatching { decodeStudioImage(context, uri) }.getOrNull()
             if (decoded != null) {
                 customBitmap?.takeUnless { it.isRecycled }?.recycle()
                 customBitmap = decoded
