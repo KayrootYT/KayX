@@ -210,7 +210,10 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
                             }, Offset.Zero, Offset(w,h)
                         ))
                         if (scene == GlassScene.CUSTOM && customBitmap != null && !customBitmap!!.isRecycled) {
-                            val bmp = customBitmap!!\n                            val scale = max(w/bmp.width, h/bmp.height)\n                            val bw = bmp.width*scale; val bh = bmp.height*scale\n                            drawImage(bmp.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x*.35f).toInt(),((h-bh)/2+pan.y*.35f).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
+                            val bmp = customBitmap!!
+                            val scale = max(w/bmp.width, h/bmp.height)
+                            val bw = bmp.width*scale; val bh = bmp.height*scale
+                            drawImage(bmp.asImageBitmap(), dstOffset=IntOffset(((w-bw)/2+pan.x*.35f).toInt(),((h-bh)/2+pan.y*.35f).toInt()), dstSize=IntSize(bw.toInt(),bh.toInt()))
                         }
                     }
                     Canvas(Modifier.size(shapeWidth, shapeHeight)) {
