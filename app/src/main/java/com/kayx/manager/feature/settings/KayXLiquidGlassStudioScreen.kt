@@ -71,6 +71,8 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
     var rippleToken by remember { mutableIntStateOf(0) }
     var lastRippleAt by remember { mutableLongStateOf(0L) }
     var tilt by remember { mutableStateOf(Offset.Zero) }
+    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_motion", false)) }
+    var reduceTransparency by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_transparency", false)) }
     val rippleProgress = remember { Animatable(1f) }
     LaunchedEffect(rippleToken, reduceMotion) {
         if (rippleToken > 0 && !reduceMotion) {
@@ -78,8 +80,6 @@ fun KayXLiquidGlassStudioScreen(onBack: () -> Unit) {
             rippleProgress.animateTo(1f, tween(900))
         } else rippleProgress.snapTo(1f)
     }
-    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_motion", false)) }
-    var reduceTransparency by remember { mutableStateOf(prefs.getBoolean("liquid_glass_reduce_transparency", false)) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var customBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("Tap or drag the glass preview to create ripples.") }
