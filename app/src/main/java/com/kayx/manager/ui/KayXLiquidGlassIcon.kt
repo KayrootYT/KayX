@@ -142,8 +142,8 @@ fun KayXLiquidGlassIcon(
                     press = pressProgress,
                     rippleAge = rippleAge.value,
                     rippleStrength = if (rippleAge.value < 2.4f && !configuredReduceMotion) configuredRipple else 0f,
-                    rippleX = this.size.width * 0.5f,
-                    rippleY = this.size.height * 0.5f,
+                    rippleX = 0f,
+                    rippleY = 0f,
                     appearance = configuredAppearance,
                     reduceTransparency = if (configuredReduceTransparency) 1f else 0f
                 )
