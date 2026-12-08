@@ -1,7 +1,6 @@
 package com.kayx.manager.feature.home
 
 import com.kayx.manager.ui.KayXLiquidGlassIcon
-import com.kayx.manager.ui.experimental.KayXWindowBackdropCapture
 
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -10,12 +9,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
 import android.os.Environment
-import android.graphics.Bitmap
-import android.graphics.Rect
-import android.os.Build
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,8 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,8 +56,6 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -82,7 +71,6 @@ import com.kayx.manager.data.storage.TagStore
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.data.storage.MediaCounts
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 
