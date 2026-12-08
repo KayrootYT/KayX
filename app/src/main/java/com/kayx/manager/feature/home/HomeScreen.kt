@@ -444,7 +444,7 @@ private fun CategoryTileView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (SettingsStore.icons3d && t.artworkRes != null) {
+        if (t.artworkRes != null) {
             KayXLiquidGlassIcon(
                 kind = t.name,
                 tint = t.color,
@@ -460,20 +460,13 @@ private fun CategoryTileView(
                 useSourceMaterial = true,
                 onIconBounds = onIconBounds
             )
-        } else if (SettingsStore.icons3d) {
+        } else {
             com.kayx.manager.ui.Icon3D(
                 icon = t.icon,
                 color = t.color,
                 size = HOME_TILE_ICON_SIZE,
                 contentDescription = t.name,
                 pressed = tilePressed
-            )
-        } else {
-            Icon(
-                imageVector = t.icon,
-                contentDescription = t.name,
-                tint = t.color,
-                modifier = Modifier.size(32.dp)
             )
         }
         Spacer(Modifier.height(7.dp))
