@@ -68,7 +68,7 @@ fun Tile3D(
                 // Clear body and narrow extruded side wall; no category-coloured fill.
                 drawRoundRect(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(.40f), Color.White.copy(.095f), Color(0xFF718096).copy(.12f))
+                        listOf(Color.White.copy(.075f), Color.White.copy(.025f), Color(0xFF718096).copy(.045f))
                     ),
                     topLeft = Offset(0f, depth * .35f),
                     size = androidx.compose.ui.geometry.Size(w, h - depth * .35f),
@@ -76,7 +76,7 @@ fun Tile3D(
                 )
                 drawRoundRect(
                     Brush.radialGradient(
-                        colors = listOf(Color.White.copy(.38f), Color.White.copy(.09f), Color.Transparent),
+                        colors = listOf(Color.White.copy(.10f), Color.White.copy(.025f), Color.Transparent),
                         center = Offset(w * .22f, faceH * .10f),
                         radius = size.maxDimension * .90f
                     ),
@@ -85,7 +85,7 @@ fun Tile3D(
                 )
                 drawRoundRect(
                     Brush.linearGradient(
-                        listOf(Color.White.copy(.20f), Color.Transparent, Color.Black.copy(.055f)),
+                        listOf(Color.White.copy(.065f), Color.Transparent, Color.Black.copy(.035f)),
                         start = Offset.Zero,
                         end = Offset(w, faceH)
                     ),
