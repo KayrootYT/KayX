@@ -126,19 +126,8 @@ fun Tile3D(
                     cornerRadius = CornerRadius(r),
                     style = Stroke((size.minDimension * .022f).coerceAtLeast(.8.dp.toPx()))
                 )
-                drawRoundRect(
-                    Color.White.copy(.30f),
-                    topLeft = Offset(w * .055f, faceH * .055f),
-                    size = androidx.compose.ui.geometry.Size(w * .89f, faceH * .86f),
-                    cornerRadius = CornerRadius(r * .78f),
-                    style = Stroke((size.minDimension * .010f).coerceAtLeast(.5.dp.toPx()))
-                )
-                drawLine(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(.86f), Color.White.copy(.20f), Color.Transparent)),
-                    Offset(w * .18f, depth * .6f),
-                    Offset(w * .82f, depth * .6f),
-                    strokeWidth = (size.minDimension * .022f).coerceAtLeast(.8.dp.toPx())
-                )
+                // Deliberately no inset face, underprint, or secondary rectangle.
+                // The single outer housing is the only glass surface behind the glyph.
                 drawLine(
                     Brush.horizontalGradient(listOf(Color.Transparent, color.copy(.25f + .38f * press), Color.Transparent)),
                     Offset(w * .24f, faceH - 1.dp.toPx()),
