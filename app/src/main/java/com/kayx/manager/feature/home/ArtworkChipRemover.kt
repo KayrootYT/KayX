@@ -102,11 +102,21 @@ private fun removeWhitePedestal(source: Bitmap): Bitmap {
             val right = if (x + 1 < width) index + 1 else -1
             val up = if (y > 0) index - width else -1
             val down = if (y + 1 < height) index + width else -1
-            for (next in intArrayOf(left, right, up, down)) {
-                if (next >= 0 && !visited[next] && nearWhite(pixels[next])) {
-                    visited[next] = true
-                    queue[tail++] = next
-                }
+            if (left >= 0 && !visited[left] && nearWhite(pixels[left])) {
+                visited[left] = true
+                queue[tail++] = left
+            }
+            if (right >= 0 && !visited[right] && nearWhite(pixels[right])) {
+                visited[right] = true
+                queue[tail++] = right
+            }
+            if (up >= 0 && !visited[up] && nearWhite(pixels[up])) {
+                visited[up] = true
+                queue[tail++] = up
+            }
+            if (down >= 0 && !visited[down] && nearWhite(pixels[down])) {
+                visited[down] = true
+                queue[tail++] = down
             }
         }
 
