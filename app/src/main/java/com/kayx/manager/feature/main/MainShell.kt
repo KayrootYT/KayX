@@ -213,15 +213,7 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(48.dp).background(
-                    Brush.linearGradient(listOf(Accent.copy(.22f), Accent.copy(.07f))),
-                    RoundedCornerShape(16.dp)
-                ).border(1.dp, Accent.copy(.24f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title)
-            }
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = title)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
@@ -239,13 +231,7 @@ private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick
             Modifier.fillMaxWidth().height(142.dp).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                Modifier.size(48.dp).background(
-                    Brush.linearGradient(listOf(Accent.copy(.26f), Accent.copy(.07f))),
-                    RoundedCornerShape(17.dp)
-                ).border(1.dp, Accent.copy(.28f), RoundedCornerShape(17.dp)),
-                contentAlignment = Alignment.Center
-            ) { com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title) }
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = title)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
@@ -269,15 +255,7 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(42.dp).background(
-                                Brush.linearGradient(listOf(Accent.copy(.28f), Accent.copy(.08f))),
-                                RoundedCornerShape(15.dp)
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Accent, size = 30.dp, contentDescription = "Device storage")
-                        }
+                        com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Accent, size = 38.dp, contentDescription = "Device storage")
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Device storage", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
@@ -333,12 +311,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     TabPage("Tools") {
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(54.dp).background(
-                        Brush.linearGradient(listOf(Accent.copy(.30f), Accent.copy(.08f))),
-                        RoundedCornerShape(19.dp)
-                    ), contentAlignment = Alignment.Center
-                ) { com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 32.dp, contentDescription = "Tools") }
+                com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 42.dp, contentDescription = "Tools")
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
