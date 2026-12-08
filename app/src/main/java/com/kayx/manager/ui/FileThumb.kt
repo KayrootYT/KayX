@@ -199,7 +199,7 @@ fun FileThumb(path: String, size: Dp = 44.dp, modifier: Modifier = Modifier, squ
         }
     } else {
         val (c, label) = Thumbs.badge(ext)
-        if (SettingsStore.icons3d && !square) {
+        if (!square) {
             Tile3D(sz, c, corner = 13.dp) {
                 Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (label.length > 2) 11.sp else 17.sp, maxLines = 1)
             }
