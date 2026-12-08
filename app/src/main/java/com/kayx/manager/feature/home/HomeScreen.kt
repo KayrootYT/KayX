@@ -445,21 +445,19 @@ private fun CategoryTileView(
         verticalArrangement = Arrangement.Center
     ) {
         if (t.artworkRes != null) {
-            KayXLiquidGlassIcon(
-                kind = t.name,
-                tint = t.color,
-                size = HOME_TILE_ICON_SIZE,
-                dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
-                amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
-                pressed = tilePressed,
-                // All Home category/quick-access icons share one glass shell and
-                // one original-colour 3D artwork layer. Never stack the legacy glyph.
-                glyph = null,
-                artworkRes = t.artworkRes,
-                backdrop = backdrop,
-                useSourceMaterial = true,
-                onIconBounds = onIconBounds
-            )
+            com.kayx.manager.ui.Tile3D(
+                modifier = Modifier.size(HOME_TILE_ICON_SIZE),
+                color = t.color,
+                corner = 16.dp,
+                pressed = tilePressed
+            ) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(t.artworkRes),
+                    contentDescription = t.name,
+                    modifier = Modifier.size(HOME_TILE_ICON_SIZE * .72f),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                )
+            }
         } else {
             com.kayx.manager.ui.Icon3D(
                 icon = t.icon,
