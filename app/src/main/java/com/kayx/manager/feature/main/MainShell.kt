@@ -236,7 +236,7 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
                 ).border(1.dp, Accent.copy(.24f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                com.kayx.manager.ui.Icon3D(icon, Accent, size = 29.dp, contentDescription = title)
+                com.kayx.manager.ui.KayXLiquidGlassIcon(kind = title, tint = Accent, size = 34.dp, glyph = icon)
             }
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -292,7 +292,7 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
                             ),
                             contentAlignment = Alignment.Center
                         ) {
-                            com.kayx.manager.ui.Icon3D(Icons.Default.PieChart, Accent, size = 30.dp, contentDescription = "Device storage")
+                            com.kayx.manager.ui.KayXLiquidGlassIcon(kind = "Device storage", tint = Accent, size = 34.dp, glyph = Icons.Default.PieChart)
                         }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -354,7 +354,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                         Brush.linearGradient(listOf(Accent.copy(.30f), Accent.copy(.08f))),
                         RoundedCornerShape(19.dp)
                     ), contentAlignment = Alignment.Center
-                ) { com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 32.dp, contentDescription = "Tools") }
+                ) { com.kayx.manager.ui.KayXLiquidGlassIcon(kind = "Tools", tint = Accent, size = 36.dp, glyph = Icons.Default.AutoAwesome) }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

@@ -193,49 +193,24 @@ fun Icon3D(
     val rotation by animateFloatAsState(
         targetValue = if (flip) 360f else 0f,
         animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessMedium),
-        label = "kayx-crystal-icon-rotation"
+        label = "kayx-liquid-glass-icon-rotation"
     )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) .94f else if (flip) .92f else 1f,
-        animationSpec = spring(dampingRatio = .52f, stiffness = Spring.StiffnessHigh),
-        label = "kayx-crystal-icon-scale"
-    )
-    Tile3D(
-        modifier = Modifier
-            .size(size)
-            .shadow(
-                elevation = size * .24f,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(size * .34f),
-                clip = false,
-                ambientColor = Color.White.copy(alpha = .13f),
-                spotColor = Color.Black.copy(alpha = .26f)
-            )
-            .graphicsLayer { scaleX = scale; scaleY = scale },
-        color = color,
-        corner = size * .34f,
-        rotationY = rotation,
-        pressed = pressed
+    Box(
+        Modifier.size(size).graphicsLayer {
+            rotationY = rotation
+            val scale = if (pressed) .94f else if (flip) .92f else 1f
+            scaleX = scale
+            scaleY = scale
+            cameraDistance = 18f * density
+        },
+        contentAlignment = Alignment.Center
     ) {
-        val glyph = size * .62f
-        val dark = lerp(color, Color(0xFF071326), .48f)
-        val mid = lerp(color, Color.White, .10f)
-        val bright = lerp(color, Color.White, .40f)
-
-        // Colored enamel symbol; its color is the source of the glass reflection.
-        Box(
-            Modifier.size(glyph * 1.58f).drawBehind {
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(color.copy(.28f), color.copy(.10f), Color.Transparent),
-                        radius = size.toPx() * (.48f + if (pressed) .10f else 0f)
-                    )
-                )
-            }
+        KayXLiquidGlassIcon(
+            kind = contentDescription ?: "Icon",
+            tint = color,
+            size = size,
+            pressed = pressed,
+            glyph = icon
         )
-        Icon(icon, null, Modifier.size(glyph).offset(1.1.dp, 2.6.dp), tint = Color.Black.copy(.40f))
-        Icon(icon, null, Modifier.size(glyph).offset(.65.dp, 1.6.dp), tint = dark)
-        Icon(icon, null, Modifier.size(glyph).offset(.2.dp, .7.dp), tint = mid)
-        Icon(icon, null, Modifier.size(glyph), tint = bright)
-        Icon(icon, contentDescription, Modifier.size(glyph).offset(-.35.dp, -.55.dp), tint = Color.White.copy(.48f))
     }
 }

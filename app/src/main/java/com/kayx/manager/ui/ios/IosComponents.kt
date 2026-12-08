@@ -103,11 +103,12 @@ fun IosRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            com.kayx.manager.ui.Icon3D(
-                icon,
-                iconBg,
+            com.kayx.manager.ui.KayXLiquidGlassIcon(
+                kind = title,
+                tint = iconBg,
                 size = 34.dp,
-                contentDescription = title
+                pressed = pressed,
+                glyph = icon
             )
             Spacer(Modifier.width(13.dp))
         }
