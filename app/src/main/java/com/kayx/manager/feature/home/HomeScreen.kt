@@ -1,8 +1,6 @@
 package com.kayx.manager.feature.home
 
-import com.kayx.manager.R
 import com.kayx.manager.ui.KayXLiquidGlassIcon
-import com.kayx.manager.ui.experimental.KayXWindowBackdropCapture
 
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -11,12 +9,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
 import android.os.Environment
-import android.graphics.Bitmap
-import android.graphics.Rect
-import android.os.Build
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,8 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,8 +56,6 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -83,7 +71,6 @@ import com.kayx.manager.data.storage.TagStore
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.data.storage.MediaCounts
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 
@@ -92,46 +79,6 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val ctx = LocalContext.current
     val root = Environment.getExternalStorageDirectory()
     var showQrScanner by remember { mutableStateOf(false) }
-    val iconWindow = remember(ctx) { ctx.findActivity()?.window }
-    var iconBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
-    var iconBackdrops by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
-
-    // One debounced PixelCopy per settled Home viewport, shared by all visible icons.
-    LaunchedEffect(iconBounds, iconWindow) {
-        val targetWindow = iconWindow ?: return@LaunchedEffect
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
-        delay(180)
-        val decor = targetWindow.decorView
-        val source = Rect(0, 0, decor.width, decor.height)
-        val visibleIcons = iconBounds.filterValues { rect ->
-            source.contains(rect) && rect.left > 0 && rect.top > 0 &&
-                rect.right < source.width() && rect.bottom < source.height()
-        }
-        if (visibleIcons.isEmpty()) {
-            iconBackdrops = emptyMap()
-            return@LaunchedEffect
-        }
-        KayXWindowBackdropCapture.captureBatchExcluding(
-            targetWindow,
-            source,
-            visibleIcons
-        ) { crops ->
-            iconBackdrops = crops
-        }
-    }
-    DisposableEffect(iconBackdrops) {
-        val owned = iconBackdrops.values.toList()
-        onDispose {
-            owned.forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
-        }
-    }
-
-    fun glassKey(tile: CatTile) = tile.name + "|" + (tile.folderPath ?: "home")
-    fun reportIconBounds(tile: CatTile, bounds: Rect) {
-        val key = glassKey(tile)
-        if (iconBounds[key] != bounds) iconBounds = iconBounds + (key to Rect(bounds))
-    }
-
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
@@ -249,14 +196,14 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun num(v: Int?) = v?.let { "%,d".format(it) } ?: "…"
         fun cnt(c: Category) = num(counts[c.name])
         val cats = listOf(
-            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES), artworkRes = R.drawable.home3d_images) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
-            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS), artworkRes = R.drawable.home3d_videos) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
-            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO), artworkRes = R.drawable.home3d_audio) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
-            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS), artworkRes = R.drawable.home3d_documents) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
-            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS), artworkRes = R.drawable.home3d_apks) { onPush(Category.APKS.name, Tool.CATEGORY) },
-            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES), artworkRes = R.drawable.home3d_archives) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString(), artworkRes = R.drawable.home3d_tags) { onTool(Tool.TAGS) },
-            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"]), artworkRes = R.drawable.home3d_private_space) { onTool(Tool.PRIVATE) },
+            CatTile("Images", Icons.Default.Image, Color(0xFF4A90F5), cnt(Category.IMAGES)) { onPush(Category.IMAGES.name, Tool.CATEGORY) },
+            CatTile("Videos", Icons.Default.PlayArrow, Color(0xFFEF5B6B), cnt(Category.VIDEOS)) { onPush(Category.VIDEOS.name, Tool.CATEGORY) },
+            CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO)) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
+            CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS)) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
+            CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS)) { onPush(Category.APKS.name, Tool.CATEGORY) },
+            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES)) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString()) { onTool(Tool.TAGS) },
+            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) },
         )
         // One shared Liquid Glass container around the complete four-column category grid.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
@@ -265,12 +212,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "category-${rowIndex * 4 + columnIndex}-${tile.name}"
-                            CategoryTileView(
-                                tile,
-                                Modifier.weight(1f),
-                                backdrop = iconBackdrops[glassKey(tile)],
-                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
-                            )
+                            CategoryTileView(tile, Modifier.weight(1f))
                         }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -295,19 +237,19 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
         val quick = listOf(
-            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.home3d_folder_whatsapp) { open(target("WhatsApp")) },
-            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.home3d_folder_screenshots) { open(target("Screenshots")) },
-            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps) { onApps() },
-            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.home3d_folder_downloads) { open(target("Downloads")) },
-            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.home3d_folder_recorder) { open(target("Recorder")) },
-            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = R.drawable.home3d_bluetooth) { open(target("Bluetooth")) }
+            CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp"))) { open(target("WhatsApp")) },
+            CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots"))) { open(target("Screenshots")) },
+            CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"])) { onApps() },
+            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads"))) { open(target("Downloads")) },
+            CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder"))) { open(target("Recorder")) },
+            CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth"))) { open(target("Bluetooth")) }
         )
         val folders = listOf(
             "DCIM" to Environment.DIRECTORY_DCIM, "Documents" to Environment.DIRECTORY_DOCUMENTS, "Music" to Environment.DIRECTORY_MUSIC,
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath, when (n) { "DCIM" -> R.drawable.kayx_extra_dcim; "Documents" -> R.drawable.kayx_extra_documents_folder; "Music" -> R.drawable.kayx_extra_music; "Pictures" -> R.drawable.kayx_extra_pictures; else -> R.drawable.kayx_extra_movies }) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath) { folder.mkdirs(); onOpen(folder.absolutePath) }
         }
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
@@ -316,12 +258,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "quick-${rowIndex * 3 + columnIndex}-${tile.name}"
-                            CategoryTileView(
-                                tile,
-                                Modifier.weight(1f),
-                                backdrop = iconBackdrops[glassKey(tile)],
-                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
-                            )
+                            CategoryTileView(tile, Modifier.weight(1f))
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -417,16 +354,14 @@ private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onCli
     }
 }
 
-private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val artworkRes: Int? = null, val onClick: () -> Unit)
+private data class CatTile(val name: String, val icon: ImageVector, val color: Color, val count: String, val folderPath: String? = null, val onClick: () -> Unit)
 
 private val HOME_TILE_ICON_SIZE = 54.dp
 
 @Composable
 private fun CategoryTileView(
     t: CatTile,
-    modifier: Modifier,
-    backdrop: Bitmap?,
-    onIconBounds: (Rect) -> Unit
+    modifier: Modifier
 ) {
     val tileInteraction = remember { MutableInteractionSource() }
     val tilePressed by tileInteraction.collectIsPressedAsState()
@@ -444,29 +379,16 @@ private fun CategoryTileView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (t.artworkRes != null) {
-            com.kayx.manager.ui.Tile3D(
-                modifier = Modifier.size(HOME_TILE_ICON_SIZE),
-                color = t.color,
-                corner = 16.dp,
-                pressed = tilePressed
-            ) {
-                ArtworkImageWithoutWhiteChip(
-                    resourceId = t.artworkRes,
-                    contentDescription = t.name,
-                    modifier = Modifier.size(HOME_TILE_ICON_SIZE * .72f),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                )
-            }
-        } else {
-            com.kayx.manager.ui.Icon3D(
-                icon = t.icon,
-                color = t.color,
-                size = HOME_TILE_ICON_SIZE,
-                contentDescription = t.name,
-                pressed = tilePressed
-            )
-        }
+        // New native 3D icon system: one vector glyph inside one clear-glass housing.
+        // Legacy raster artwork is deliberately not rendered, so embedded white pedestals
+        // and duplicate underprint layers cannot reappear.
+        com.kayx.manager.ui.Icon3D(
+            icon = t.icon,
+            color = t.color,
+            size = HOME_TILE_ICON_SIZE,
+            contentDescription = t.name,
+            pressed = tilePressed
+        )
         Spacer(Modifier.height(7.dp))
         Text(
             t.name,
@@ -590,11 +512,3 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return current as? Activity
-}
