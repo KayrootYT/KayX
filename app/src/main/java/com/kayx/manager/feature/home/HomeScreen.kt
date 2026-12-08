@@ -298,7 +298,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             CatTile("WhatsApp", Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), qCount(target("WhatsApp")), artworkRes = R.drawable.home3d_folder_whatsapp) { open(target("WhatsApp")) },
             CatTile("Screenshots", Icons.Default.Crop, Color(0xFF3D7BF0), qCount(target("Screenshots")), artworkRes = R.drawable.home3d_folder_screenshots) { open(target("Screenshots")) },
             CatTile("Apps", Icons.Default.Apps, Color(0xFF3D7BF0), num(counts["QA:Apps"]), artworkRes = R.drawable.home3d_apps) { onApps() },
-            CatTile("Downloads", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.home3d_folder_downloads) { open(target("Downloads")) },
+            CatTile("Downloader", Icons.Default.Download, Color(0xFFE0A030), qCount(target("Downloads")), artworkRes = R.drawable.home3d_folder_downloads) { open(target("Downloads")) },
             CatTile("Recorder", Icons.Default.GraphicEq, Color(0xFF6B7488), qCount(target("Recorder")), artworkRes = R.drawable.home3d_folder_recorder) { open(target("Recorder")) },
             CatTile("Bluetooth", Icons.Default.Bluetooth, Color(0xFF3D7BF0), qCount(target("Bluetooth")), artworkRes = R.drawable.home3d_bluetooth) { open(target("Bluetooth")) }
         )
@@ -444,7 +444,7 @@ private fun CategoryTileView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (SettingsStore.icons3d && t.artworkRes != null) {
+        if (t.artworkRes != null) {
             KayXLiquidGlassIcon(
                 kind = t.name,
                 tint = t.color,
@@ -460,20 +460,18 @@ private fun CategoryTileView(
                 useSourceMaterial = true,
                 onIconBounds = onIconBounds
             )
-        } else if (SettingsStore.icons3d) {
-            com.kayx.manager.ui.Icon3D(
-                icon = t.icon,
-                color = t.color,
-                size = HOME_TILE_ICON_SIZE,
-                contentDescription = t.name,
-                pressed = tilePressed
-            )
         } else {
-            Icon(
-                imageVector = t.icon,
-                contentDescription = t.name,
+            KayXLiquidGlassIcon(
+                kind = t.name,
                 tint = t.color,
-                modifier = Modifier.size(32.dp)
+                size = HOME_TILE_ICON_SIZE,
+                dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
+                amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
+                pressed = tilePressed,
+                glyph = t.icon,
+                backdrop = backdrop,
+                useSourceMaterial = true,
+                onIconBounds = onIconBounds
             )
         }
         Spacer(Modifier.height(7.dp))
