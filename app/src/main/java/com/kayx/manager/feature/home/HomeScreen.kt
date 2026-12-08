@@ -451,8 +451,8 @@ private fun CategoryTileView(
                 corner = 16.dp,
                 pressed = tilePressed
             ) {
-                Image(
-                    painter = androidx.compose.ui.res.painterResource(t.artworkRes),
+                ArtworkImageWithoutWhiteChip(
+                    resourceId = t.artworkRes,
                     contentDescription = t.name,
                     modifier = Modifier.size(HOME_TILE_ICON_SIZE * .72f),
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit
