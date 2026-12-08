@@ -518,7 +518,7 @@ private fun searchFileIcon(name: String, directory: Boolean): androidx.compose.u
         "apk" -> Icons.Default.Android
         "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic" -> Icons.Default.Image
         "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac" -> Icons.Default.AudioFile
-        "mp4", "mkv", "webm", "mov", "avi", "3gp" -> Icons.Default.VideoFile
+        "mp4", "mkv", "webm", "mov", "avi", "3gp" -> Icons.Default.PlayArrow
         "pdf" -> Icons.Default.PictureAsPdf
         "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv" -> Icons.Default.Description
         else -> Icons.Default.InsertDriveFile
