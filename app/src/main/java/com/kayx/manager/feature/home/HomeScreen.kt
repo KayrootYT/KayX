@@ -92,46 +92,6 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val ctx = LocalContext.current
     val root = Environment.getExternalStorageDirectory()
     var showQrScanner by remember { mutableStateOf(false) }
-    val iconWindow = remember(ctx) { ctx.findActivity()?.window }
-    var iconBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
-    var iconBackdrops by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
-
-    // One debounced PixelCopy per settled Home viewport, shared by all visible icons.
-    LaunchedEffect(iconBounds, iconWindow) {
-        val targetWindow = iconWindow ?: return@LaunchedEffect
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
-        delay(180)
-        val decor = targetWindow.decorView
-        val source = Rect(0, 0, decor.width, decor.height)
-        val visibleIcons = iconBounds.filterValues { rect ->
-            source.contains(rect) && rect.left > 0 && rect.top > 0 &&
-                rect.right < source.width() && rect.bottom < source.height()
-        }
-        if (visibleIcons.isEmpty()) {
-            iconBackdrops = emptyMap()
-            return@LaunchedEffect
-        }
-        KayXWindowBackdropCapture.captureBatchExcluding(
-            targetWindow,
-            source,
-            visibleIcons
-        ) { crops ->
-            iconBackdrops = crops
-        }
-    }
-    DisposableEffect(iconBackdrops) {
-        val owned = iconBackdrops.values.toList()
-        onDispose {
-            owned.forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
-        }
-    }
-
-    fun glassKey(tile: CatTile) = tile.name + "|" + (tile.folderPath ?: "home")
-    fun reportIconBounds(tile: CatTile, bounds: Rect) {
-        val key = glassKey(tile)
-        if (iconBounds[key] != bounds) iconBounds = iconBounds + (key to Rect(bounds))
-    }
-
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
@@ -265,12 +225,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "category-${rowIndex * 4 + columnIndex}-${tile.name}"
-                            CategoryTileView(
-                                tile,
-                                Modifier.weight(1f),
-                                backdrop = iconBackdrops[glassKey(tile)],
-                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
-                            )
+                            CategoryTileView(tile, Modifier.weight(1f))
                         }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -424,9 +379,7 @@ private val HOME_TILE_ICON_SIZE = 54.dp
 @Composable
 private fun CategoryTileView(
     t: CatTile,
-    modifier: Modifier,
-    backdrop: Bitmap?,
-    onIconBounds: (Rect) -> Unit
+    modifier: Modifier
 ) {
     val tileInteraction = remember { MutableInteractionSource() }
     val tilePressed by tileInteraction.collectIsPressedAsState()
@@ -444,29 +397,16 @@ private fun CategoryTileView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (t.artworkRes != null) {
-            com.kayx.manager.ui.Tile3D(
-                modifier = Modifier.size(HOME_TILE_ICON_SIZE),
-                color = t.color,
-                corner = 16.dp,
-                pressed = tilePressed
-            ) {
-                ArtworkImageWithoutWhiteChip(
-                    resourceId = t.artworkRes,
-                    contentDescription = t.name,
-                    modifier = Modifier.size(HOME_TILE_ICON_SIZE * .72f),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                )
-            }
-        } else {
-            com.kayx.manager.ui.Icon3D(
-                icon = t.icon,
-                color = t.color,
-                size = HOME_TILE_ICON_SIZE,
-                contentDescription = t.name,
-                pressed = tilePressed
-            )
-        }
+        // New native 3D icon system: one vector glyph inside one clear-glass housing.
+        // Legacy raster artwork is deliberately not rendered, so embedded white pedestals
+        // and duplicate underprint layers cannot reappear.
+        com.kayx.manager.ui.Icon3D(
+            icon = t.icon,
+            color = t.color,
+            size = HOME_TILE_ICON_SIZE,
+            contentDescription = t.name,
+            pressed = tilePressed
+        )
         Spacer(Modifier.height(7.dp))
         Text(
             t.name,
@@ -590,11 +530,3 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return current as? Activity
-}
