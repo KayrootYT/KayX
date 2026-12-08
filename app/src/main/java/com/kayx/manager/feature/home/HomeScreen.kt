@@ -258,12 +258,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEachIndexed { columnIndex, tile ->
                             val key = "quick-${rowIndex * 3 + columnIndex}-${tile.name}"
-                            CategoryTileView(
-                                tile,
-                                Modifier.weight(1f),
-                                backdrop = iconBackdrops[glassKey(tile)],
-                                onIconBounds = { bounds -> reportIconBounds(tile, bounds) }
-                            )
+                            CategoryTileView(tile, Modifier.weight(1f))
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
