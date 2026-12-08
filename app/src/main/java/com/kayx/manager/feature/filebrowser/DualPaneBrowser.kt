@@ -95,7 +95,7 @@ private fun kindOf(f: FileItem): Kind {
             e in DX_ARCHIVE -> Kind(Color(0xFF795548), Icons.Default.Archive)
             e in DX_IMAGE -> Kind(Color(0xFF00838F), Icons.Default.Image)
             e in DX_AUDIO -> Kind(Color(0xFF8E24AA), Icons.Default.AudioFile)
-            e in DX_VIDEO -> Kind(Color(0xFFEF6C00), Icons.Default.VideoFile)
+            e in DX_VIDEO -> Kind(Color(0xFFEF6C00), Icons.Default.PlayArrow)
             e in DX_CODE -> Kind(Color(0xFF546E7A), Icons.Default.Code)
             else -> Kind(Color(0xFF616161), Icons.AutoMirrored.Filled.InsertDriveFile)
         }
