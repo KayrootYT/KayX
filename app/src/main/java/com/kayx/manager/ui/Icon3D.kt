@@ -57,7 +57,6 @@ fun Tile3D(
                 scaleY = 1f - press * .035f
                 cameraDistance = 20f * density
             }
-            .shadow(5.dp, androidx.compose.foundation.shape.RoundedCornerShape(corner), clip = false)
             .drawBehind {
                 val w = size.width
                 val h = size.height
