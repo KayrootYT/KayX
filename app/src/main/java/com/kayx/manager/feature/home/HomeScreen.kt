@@ -1,6 +1,5 @@
 package com.kayx.manager.feature.home
 
-import com.kayx.manager.ui.KayXLiquidGlassIcon
 
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -459,7 +458,6 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
             Triple(total, free, (total - free).coerceAtLeast(0L))
         }.getOrNull()
     }
-    val palette = com.kayx.manager.ui.theme.LocalPalette.current
     val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
