@@ -140,6 +140,68 @@ fun Tile3D(
     )
 }
 
+/**
+ * Raised, photorealistic vector glyph shared by every option icon.
+ * The shallow offset passes are intentional extrusion/bevel geometry, not a
+ * duplicate legacy underprint: one face, one side wall, one specular edge.
+ */
+@Composable
+fun RaisedGlyph3D(
+    icon: ImageVector,
+    color: Color,
+    size: Dp,
+    contentDescription: String? = null
+) {
+    val side = Color(
+        red = color.red * .42f,
+        green = color.green * .42f,
+        blue = color.blue * .42f,
+        alpha = color.alpha
+    )
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        // Soft cast shadow beneath the extruded symbol.
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = .34f),
+            modifier = Modifier.size(size * .98f).graphicsLayer {
+                translationY = size.toPx() * .075f
+                translationX = size.toPx() * .012f
+                alpha = .82f
+            }
+        )
+        // Coloured extrusion gives the glyph a visible side wall.
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = side,
+            modifier = Modifier.size(size * .96f).graphicsLayer {
+                translationY = size.toPx() * .045f
+            }
+        )
+        // Thin upper bevel catches light without creating a white chip.
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = .46f),
+            modifier = Modifier.size(size * .94f).graphicsLayer {
+                translationX = -size.toPx() * .012f
+                translationY = -size.toPx() * .018f
+                alpha = .78f
+            }
+        )
+        // Single original-colour face.
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = color,
+            modifier = Modifier.size(size * .92f).graphicsLayer {
+                translationY = -size.toPx() * .012f
+            }
+        )
+    }
+}
+
 @Composable
 fun Icon3D(
     icon: ImageVector,
@@ -166,12 +228,11 @@ fun Icon3D(
         rotationY = rotation,
         pressed = pressed
     ) {
-        // Exactly one symbol layer: no offset duplicate, shadow copy or legacy enamel.
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = color,
-            modifier = Modifier.size(size * .54f)
+        RaisedGlyph3D(
+            icon = icon,
+            color = color,
+            size = size * .56f,
+            contentDescription = contentDescription
         )
     }
 }

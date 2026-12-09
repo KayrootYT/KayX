@@ -238,13 +238,12 @@ fun KayXLiquidGlassIcon(
         }
 
         if (glyph != null) {
-            // Render the foreground symbol once. The former offset underprint
-            // produced a visibly duplicated/second icon layer.
-            Icon(
-                imageVector = glyph,
-                contentDescription = kind,
-                tint = tint,
-                modifier = Modifier.size(size * 0.52f)
+            // Shared raised-symbol renderer keeps every glass option icon dimensional.
+            RaisedGlyph3D(
+                icon = glyph,
+                color = tint,
+                size = size * 0.54f,
+                contentDescription = kind
             )
         } else if (artworkRes != null) {
             Image(
