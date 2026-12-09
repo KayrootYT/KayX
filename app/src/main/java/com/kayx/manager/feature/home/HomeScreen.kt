@@ -132,16 +132,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
                 Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
-            GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = { showQrScanner = true }) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 27.dp, contentDescription = "Scan")
-                }
+            Box(Modifier.size(52.dp).clickable { showQrScanner = true }, contentAlignment = Alignment.Center) {
+                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
             }
             Spacer(Modifier.width(9.dp))
-            GlassCard(Modifier.size(46.dp), shape = RoundedCornerShape(16.dp), onClick = onSettings) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 27.dp, contentDescription = "Settings")
-                }
+            Box(Modifier.size(52.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
+                com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 52.dp, contentDescription = "Settings")
             }
         }
         // Single, full-width search surface. Scan and Settings live only in the header.
@@ -430,11 +426,12 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.kayx.manager.ui.KayXLiquidGlassIcon(
-            kind = title, tint = iconColor, size = 52.dp,
-            dark = com.kayx.manager.ui.theme.LocalPalette.current.dark,
-            amoled = com.kayx.manager.ui.theme.LocalPalette.current.amoled,
-            pressed = pressed, glyph = icon
+        com.kayx.manager.ui.Icon3D(
+            icon = icon,
+            color = iconColor,
+            size = 52.dp,
+            contentDescription = title,
+            pressed = pressed
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -467,13 +464,11 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                com.kayx.manager.ui.KayXLiquidGlassIcon(
-                    kind = "Device storage",
-                    tint = Color.White,
-                    size = 42.dp,
-                    dark = palette.dark,
-                    amoled = palette.amoled,
-                    glyph = Icons.Default.Storage
+                com.kayx.manager.ui.Icon3D(
+                    icon = Icons.Default.Storage,
+                    color = Accent,
+                    size = 52.dp,
+                    contentDescription = "Device storage"
                 )
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
