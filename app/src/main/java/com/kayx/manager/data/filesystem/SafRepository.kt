@@ -441,9 +441,10 @@ object SafRepository {
         try { awaitTransfer(control) } catch (_: Exception) { runCatching { document(context, copied)?.delete() }; return null }
         val deleted = delete(context, sourceUri)
         if (!deleted) {
-            // Do not silently report a move when the provider refused source deletion.
-            runCatching { document(context, copied)?.delete() }
-            return null
+            // The destination is already a complete copy. Provider deletion can fail after
+            // partially mutating a directory, so deleting the destination here could destroy
+            // the only remaining complete copy. Preserve it and let the caller report cleanup.
+            onSourceCleanupFailure()
         }
         return copied
     }
