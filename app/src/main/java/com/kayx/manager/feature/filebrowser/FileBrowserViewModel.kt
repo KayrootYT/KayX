@@ -14,6 +14,7 @@ import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.FileOps
 import com.kayx.manager.data.filesystem.FileOperationJournal
 import com.kayx.manager.data.filesystem.OfflineTransferRecoveryStore
+import com.kayx.manager.data.filesystem.TransferOperationStore
 import com.kayx.manager.data.filesystem.FileOperationSounds
 import com.kayx.manager.data.filesystem.FileActionSound
 import com.kayx.manager.data.filesystem.FileRepository
