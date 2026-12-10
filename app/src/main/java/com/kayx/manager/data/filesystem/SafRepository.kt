@@ -187,10 +187,7 @@ object SafRepository {
         val volumeRoot = if (volume.equals("primary", ignoreCase = true)) Environment.getExternalStorageDirectory() else java.io.File("/storage", volume)
         java.io.File(volumeRoot, listOf(selectedPath, relativePath).filter { it.isNotBlank() }.joinToString("/")).canonicalFile
     }.getOrNull()
-    private fun awaitTransfer(control: FileOps.TransferControl) {
-        while (control.state == FileOps.TransferState.PAUSED) Thread.sleep(50)
-        check(control.state != FileOps.TransferState.CANCELLED) { "Transfer cancelled" }
-    }
+    private fun awaitTransfer(control: FileOps.TransferControl) = control.awaitActive()
 
     private fun copyStream(input: InputStream, output: OutputStream, control: FileOps.TransferControl, onBytesCopied: (Long) -> Unit = {}) {
         val buffer = ByteArray(64 * 1024)
