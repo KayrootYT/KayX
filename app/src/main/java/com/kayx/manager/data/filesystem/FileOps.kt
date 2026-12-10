@@ -34,7 +34,7 @@ object FileOps {
         fun complete() {
             if (state == TransferState.RUNNING) state = TransferState.COMPLETE
         }
-        fun isStopped(): Boolean = state == TransferState.CANCELLED || state == TransferState.FAILED
+        fun isStopped(): Boolean = state == TransferState.CANCELLED
 
         /**
          * Shared gate used by local and SAF stream copies. Terminal states must never
