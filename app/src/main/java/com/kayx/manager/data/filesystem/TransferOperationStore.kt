@@ -73,7 +73,9 @@ internal class TransferOperationStore(private val directory: File) {
                 }
             )
         }
-        if (changed) write(recovered)
+        // If durable recovery cannot be committed, expose the original RUNNING marker.
+        // Callers must treat it as unresolved rather than assuming the in-memory rewrite stuck.
+        if (changed && !write(recovered)) return current
         return recovered
     }
 
