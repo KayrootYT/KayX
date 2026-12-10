@@ -53,6 +53,28 @@ class FileTransferControlTest {
     }
 
     @Test
+    fun interruptibleDeleteRemovesTreeWithoutFollowingSymlinks() {
+        val base = createTempDir(prefix = "kayx-interruptible-delete-")
+        try {
+            val root = File(base, "root").apply { mkdirs() }
+            File(root, "nested").mkdirs()
+            File(root, "nested/data.txt").writeText("delete")
+            val outside = File(base, "outside.txt").apply { writeText("preserve") }
+            val link = File(root, "external")
+            val linked = runCatching { java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess
+
+            assertTrue(FileOps.deleteTreeInterruptible(root))
+
+            assertFalse(root.exists())
+            assertTrue(outside.exists())
+            assertEquals("preserve", outside.readText())
+            if (linked) assertFalse(java.nio.file.Files.exists(link.toPath()))
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
     fun cancellableDeleteRemovesTreeWithoutFollowingSymlinks() = runBlocking {
         val base = createTempDir(prefix = "kayx-delete-tree-")
         try {
