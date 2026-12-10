@@ -100,6 +100,10 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
+          "$AAPT" dump badging "$RELEASE_APK" | grep -q "targetSdkVersion:'36'"
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort | tail -n 1)"
+          test -x "$ZIPALIGN"
+          "$ZIPALIGN" -c -P 16 4 "$RELEASE_APK"
           unzip -l "$APK" | grep libkayx_core.so
           unzip -l "$RELEASE_APK" | grep libkayx_core.so
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
