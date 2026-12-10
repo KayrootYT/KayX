@@ -16,7 +16,7 @@ import java.io.FileOutputStream
  */
 internal class TransferOperationStore(private val directory: File) {
     enum class OperationState { QUEUED, RUNNING, PAUSED, CANCEL_REQUESTED, CANCELLED, FAILED, NEEDS_REVIEW, COMPLETED }
-    enum class ItemState { PENDING, RUNNING, COMPLETED, FAILED, NEEDS_REVIEW }
+    enum class ItemState { PENDING, RUNNING, COMPLETED, SKIPPED, FAILED, NEEDS_REVIEW }
 
     data class Item(
         val sourceKey: String,
