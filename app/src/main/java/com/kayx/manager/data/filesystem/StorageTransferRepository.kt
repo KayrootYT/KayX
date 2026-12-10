@@ -66,6 +66,9 @@ class StorageTransferRepository {
             }
             onProgress(index + 1, sourceKeys.size, name, completedBytes, totalBytes)
         }
+        if (control.state != FileOps.TransferState.CANCELLED) {
+            if (failures.isEmpty()) control.complete() else control.fail()
+        }
         Outcome(completed, failures, warnings, skipped)
     }
 
@@ -242,8 +245,5 @@ class StorageTransferRepository {
             StorageLocation.Local(File(key))
         }
     }
-    private fun await(control: FileOps.TransferControl) {
-        while (control.state == FileOps.TransferState.PAUSED) Thread.sleep(50)
-        check(control.state != FileOps.TransferState.CANCELLED) { "Transfer cancelled" }
-    }
+    private fun await(control: FileOps.TransferControl) = control.awaitActive()
 }
