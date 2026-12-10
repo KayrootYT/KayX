@@ -97,6 +97,8 @@ jobs:
           fi
           test -s "$APK"
           test -s "$RELEASE_APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
+          test -x "$AAPT"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
@@ -106,8 +108,6 @@ jobs:
           "$ZIPALIGN" -c -P 16 4 "$RELEASE_APK"
           unzip -l "$APK" | grep libkayx_core.so
           unzip -l "$RELEASE_APK" | grep libkayx_core.so
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort | tail -n 1)"
-          test -x "$AAPT"
           "$AAPT" dump permissions "$RELEASE_APK" | grep "uses-permission" | sed -E "s/.*name='([^']+)'.*/\\1/" | sort -u > "$RUNNER_TEMP/kayx-apk-permissions.txt"
           unreviewed_permissions=0
           while IFS= read -r permission; do
