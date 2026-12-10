@@ -6,6 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class FileTransferControlTest {
     @Test
@@ -189,4 +191,69 @@ class FileTransferControlTest {
             base.deleteRecursively()
         }
     }
+    @Test
+    fun failedOrCompletedControlCannotStartAnotherTransfer() {
+        val base = createTempDir(prefix = "kayx-terminal-transfer-")
+        try {
+            val source = File(base, "source.txt").apply { writeText("keep") }
+            val destination = File(base, "destination").apply { mkdirs() }
+            val failed = FileOps.TransferControl().apply { fail() }
+            val failedResult = FileOps.transfer(listOf(source), destination, false, Conflict.KEEP_BOTH, control = failed)
+            assertTrue(failedResult.isFailure)
+            assertFalse(File(destination, source.name).exists())
+            assertTrue(source.exists())
+
+            val completed = FileOps.TransferControl().apply { complete() }
+            val completedResult = FileOps.transfer(listOf(source), destination, false, Conflict.KEEP_BOTH, control = completed)
+            assertTrue(completedResult.isFailure)
+            assertFalse(File(destination, source.name).exists())
+            assertTrue(source.exists())
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pausedTransferWaitsUntilResumed() {
+        val control = FileOps.TransferControl().apply { pause() }
+        val entered = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val worker = Thread {
+            entered.countDown()
+            control.awaitActive()
+            finished.countDown()
+        }
+        worker.start()
+        try {
+            assertTrue(entered.await(1, TimeUnit.SECONDS))
+            assertFalse(finished.await(150, TimeUnit.MILLISECONDS))
+            control.resume()
+            assertTrue(finished.await(2, TimeUnit.SECONDS))
+        } finally {
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun cancellingWhilePausedUnblocksTransferGate() {
+        val control = FileOps.TransferControl().apply { pause() }
+        val entered = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val worker = Thread {
+            entered.countDown()
+            try { control.awaitActive() } catch (_: IllegalStateException) { failed.set(true) }
+            finally { finished.countDown() }
+        }
+        worker.start()
+        try {
+            assertTrue(entered.await(1, TimeUnit.SECONDS))
+            control.cancel()
+            assertTrue(finished.await(2, TimeUnit.SECONDS))
+            assertTrue(failed.get())
+        } finally {
+            worker.join(2_000)
+        }
+    }
+
 }
