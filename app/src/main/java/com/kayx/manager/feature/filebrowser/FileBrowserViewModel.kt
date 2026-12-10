@@ -168,7 +168,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         operationJournal = FileOperationJournal(context.applicationContext.filesDir)
         transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
         transferOperationStore = TransferOperationStore(context.applicationContext.filesDir)
-        val recoveredOperations = runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
+        val recoveredOperations = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
+            runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
+        } else emptyList()
         // Re-attaching a context during a live ViewModel transfer (for example after a
         // configuration change) must not relabel that active operation as interrupted.
         val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
@@ -966,6 +968,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val recoverySaved = if (explicitRetry) recoveryStore.replaceAfterExplicitRetry(recoveryRecord)
             else recoveryStore.begin(recoveryRecord)
         if (!recoverySaved) {
+            operationStore.update(durableOperation.copy(state = TransferOperationStore.OperationState.FAILED))
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
         }
