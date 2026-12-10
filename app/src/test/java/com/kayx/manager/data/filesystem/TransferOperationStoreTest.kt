@@ -60,6 +60,41 @@ class TransferOperationStoreTest {
         assertEquals(64L, recovered.items[1].bytesCopied)
     }
 
+    @Test fun convertsPausedAndCancelRequestedOperationsToNeedsReviewAfterRestart() {
+        val directory = temporaryFolder.newFolder()
+        val store = TransferOperationStore(directory)
+        val inFlightStates = listOf(
+            TransferOperationStore.OperationState.PAUSED,
+            TransferOperationStore.OperationState.CANCEL_REQUESTED
+        )
+        inFlightStates.forEachIndexed { index, state ->
+            val queued = operation().copy(id = "op-$index")
+            assertTrue(store.enqueue(queued))
+            val interrupted = queued.copy(
+                state = state,
+                items = listOf(
+                    TransferOperationStore.Item(
+                        "local:/source/a.txt",
+                        TransferOperationStore.ItemState.RUNNING,
+                        32L
+                    ),
+                    TransferOperationStore.Item("local:/source/b.txt")
+                )
+            )
+            assertTrue(store.update(interrupted))
+        }
+
+        val recovered = TransferOperationStore(directory).recoverInterrupted()
+
+        inFlightStates.indices.forEach { index ->
+            val operation = recovered.single { it.id == "op-$index" }
+            assertEquals(TransferOperationStore.OperationState.NEEDS_REVIEW, operation.state)
+            assertEquals(TransferOperationStore.ItemState.NEEDS_REVIEW, operation.items[0].state)
+            assertEquals(TransferOperationStore.ItemState.PENDING, operation.items[1].state)
+            assertEquals(32L, operation.items[0].bytesCopied)
+        }
+    }
+
     @Test fun leavesQueuedAndTerminalOperationsUntouchedDuringRecovery() {
         val directory = temporaryFolder.newFolder()
         val store = TransferOperationStore(directory)
