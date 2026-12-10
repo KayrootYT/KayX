@@ -187,10 +187,7 @@ object SafRepository {
         val volumeRoot = if (volume.equals("primary", ignoreCase = true)) Environment.getExternalStorageDirectory() else java.io.File("/storage", volume)
         java.io.File(volumeRoot, listOf(selectedPath, relativePath).filter { it.isNotBlank() }.joinToString("/")).canonicalFile
     }.getOrNull()
-    private fun awaitTransfer(control: FileOps.TransferControl) {
-        while (control.state == FileOps.TransferState.PAUSED) Thread.sleep(50)
-        check(control.state != FileOps.TransferState.CANCELLED) { "Transfer cancelled" }
-    }
+    private fun awaitTransfer(control: FileOps.TransferControl) = control.awaitActive()
 
     private fun copyStream(input: InputStream, output: OutputStream, control: FileOps.TransferControl, onBytesCopied: (Long) -> Unit = {}) {
         val buffer = ByteArray(64 * 1024)
@@ -421,7 +418,7 @@ object SafRepository {
         val copied = copyLocalFileToTree(context, sourceFile, targetTreeUri, targetParentRelativePath, control, onBytesCopied) ?: return null
         try { awaitTransfer(control) } catch (_: Exception) { runCatching { document(context, copied)?.delete() }; return null }
         // The copy is complete. Preserve it and report cleanup separately if source removal fails.
-        if (!runCatching { sourceFile.deleteRecursively() }.getOrDefault(false)) {
+        if (!runCatching { FileOps.deleteTreeInterruptible(sourceFile) }.getOrDefault(false)) {
             onSourceCleanupFailure()
             return copied
         }
@@ -436,7 +433,8 @@ object SafRepository {
         targetParentRelativePath: String = "",
         targetName: String? = null,
         control: FileOps.TransferControl = FileOps.TransferControl(),
-        onBytesCopied: (Long) -> Unit = {}
+        onBytesCopied: (Long) -> Unit = {},
+        onSourceCleanupFailure: () -> Unit = {}
     ): Uri? {
         if (sourceUri == targetTreeUri) return null
         val copied = copyDocumentToTree(context, sourceUri, targetTreeUri, targetParentRelativePath, targetName, control, onBytesCopied)
@@ -444,9 +442,10 @@ object SafRepository {
         try { awaitTransfer(control) } catch (_: Exception) { runCatching { document(context, copied)?.delete() }; return null }
         val deleted = delete(context, sourceUri)
         if (!deleted) {
-            // Do not silently report a move when the provider refused source deletion.
-            runCatching { document(context, copied)?.delete() }
-            return null
+            // The destination is already a complete copy. Provider deletion can fail after
+            // partially mutating a directory, so deleting the destination here could destroy
+            // the only remaining complete copy. Preserve it and let the caller report cleanup.
+            onSourceCleanupFailure()
         }
         return copied
     }

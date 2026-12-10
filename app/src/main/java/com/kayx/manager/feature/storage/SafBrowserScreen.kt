@@ -135,15 +135,20 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
                     transferPaused = false
                     var completed = 0
                     var failed = 0
+                    var cleanupWarnings = 0
                     var cancelled = false
                     val retry = mutableListOf<SafRepository.Entry>()
                     for ((index, source) in sources.withIndex()) {
                         if (control.isStopped()) { retry.addAll(sources.drop(index)); cancelled = true; break }
                         transferProgress = "${if (wasMove) "Moving" else "Copying"} ${index + 1}/${sources.size}: ${source.name}"
+                        var sourceCleanupFailed = false
                         val result = withContext(Dispatchers.IO) {
-                            if (wasMove) SafRepository.moveDocumentToTree(context, source.uri, destinationTree, targetName = source.name, control = control)
-                            else SafRepository.copyDocumentToTree(context, source.uri, destinationTree, targetName = source.name, control = control)
+                            if (wasMove) SafRepository.moveDocumentToTree(
+                                context, source.uri, destinationTree, targetName = source.name, control = control,
+                                onSourceCleanupFailure = { sourceCleanupFailed = true }
+                            ) else SafRepository.copyDocumentToTree(context, source.uri, destinationTree, targetName = source.name, control = control)
                         }
+                        if (sourceCleanupFailed) cleanupWarnings++
                         if (result == null) {
                             if (control.isStopped()) { retry.addAll(sources.drop(index)); cancelled = true; break }
                             failed++
@@ -161,6 +166,7 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
                     if (!cancelled && failed == 0) selectedUris = emptySet()
                     error = when {
                         cancelled -> "Transfer cancelled after $completed of ${sources.size} item(s). Remaining items were not started."
+                        failed == 0 && cleanupWarnings > 0 -> "$completed item(s) copied, but source cleanup failed for $cleanupWarnings item(s). Check both locations before deleting either copy."
                         failed == 0 -> "${if (wasMove) "Moved" else "Copied"} $completed item(s) successfully"
                         else -> "$completed item(s) transferred; $failed failed. Check destination permissions and free space."
                     }

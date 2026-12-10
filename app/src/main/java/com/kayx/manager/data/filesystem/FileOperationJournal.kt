@@ -162,8 +162,14 @@ class FileOperationJournal(private val directory: File, private val maxEntries: 
         require(sourceParent.findFile(sourceName) == null) { "Original SAF path already exists; refusing to overwrite it" }
         val moved = SafRepository.findByRelativePath(context, destinationTree, destination.relativePath)
             ?: error("Moved SAF item no longer exists")
-        SafRepository.moveDocumentToTree(context, moved.uri, sourceTree, sourceParentPath, sourceName)
-            ?: error("Provider could not safely move the item back")
+        var sourceCleanupFailed = false
+        SafRepository.moveDocumentToTree(
+            context, moved.uri, sourceTree, sourceParentPath, sourceName,
+            onSourceCleanupFailure = { sourceCleanupFailed = true }
+        ) ?: error("Provider could not safely move the item back")
+        check(!sourceCleanupFailed) {
+            "Undo restored the original item, but could not remove the moved copy. Check both locations before retrying."
+        }
         require(SafRepository.findByRelativePath(context, sourceTree, source.relativePath) != null) {
             "Provider did not restore the original SAF path"
         }

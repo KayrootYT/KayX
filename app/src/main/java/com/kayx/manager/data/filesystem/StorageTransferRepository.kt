@@ -44,7 +44,7 @@ class StorageTransferRepository {
             val source = location(key)
             val itemBytes = itemSizes[index]
             val name = when (source) { is StorageLocation.Local -> source.directory.name; is StorageLocation.Saf -> source.relativePath.substringAfterLast('/') }
-            if (control.isStopped()) {
+            if (control.state == FileOps.TransferState.CANCELLED || control.state == FileOps.TransferState.FAILED) {
                 failures.addAll(sourceKeys.drop(index))
                 break
             }
@@ -65,6 +65,9 @@ class StorageTransferRepository {
                 ItemResult.FAILED -> failures += key
             }
             onProgress(index + 1, sourceKeys.size, name, completedBytes, totalBytes)
+        }
+        if (control.state != FileOps.TransferState.CANCELLED) {
+            if (failures.isEmpty()) control.complete() else control.fail()
         }
         Outcome(completed, failures, warnings, skipped)
     }
@@ -121,8 +124,15 @@ class StorageTransferRepository {
             val sourceParent = source.relativePath.substringBeforeLast('/', "")
             if (move && source.treeUri == destination.treeUri && sourceParent == destination.relativePath) return ItemResult.SKIPPED
             val doc = resolveDocument(ctx, source) ?: return ItemResult.FAILED
-            val copied = if (move) SafRepository.moveDocumentToTree(ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name, control, onBytesCopied)
-                else SafRepository.copyDocumentToTree(ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name, control, onBytesCopied)
+            var cleanupFailed = false
+            val copied = if (move) SafRepository.moveDocumentToTree(
+                ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name,
+                control, onBytesCopied, onSourceCleanupFailure = { cleanupFailed = true }
+            ) else SafRepository.copyDocumentToTree(
+                ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name,
+                control, onBytesCopied
+            )
+            if (cleanupFailed) warnings += (doc.name ?: source.relativePath.substringAfterLast('/'))
             return if (copied != null) ItemResult.COMPLETED else ItemResult.FAILED
         }
         if (source is StorageLocation.Saf && destination is StorageLocation.Local) {
@@ -242,8 +252,5 @@ class StorageTransferRepository {
             StorageLocation.Local(File(key))
         }
     }
-    private fun await(control: FileOps.TransferControl) {
-        while (control.state == FileOps.TransferState.PAUSED) Thread.sleep(50)
-        check(control.state != FileOps.TransferState.CANCELLED) { "Transfer cancelled" }
-    }
+    private fun await(control: FileOps.TransferControl) = control.awaitActive()
 }

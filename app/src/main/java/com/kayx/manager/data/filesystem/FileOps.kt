@@ -21,8 +21,37 @@ object FileOps {
     ) {
         fun pause() { if (state == TransferState.RUNNING) state = TransferState.PAUSED }
         fun resume() { if (state == TransferState.PAUSED) state = TransferState.RUNNING }
-        fun cancel() { state = TransferState.CANCELLED }
+        fun cancel() {
+            if (state == TransferState.RUNNING || state == TransferState.PAUSED) {
+                state = TransferState.CANCELLED
+            }
+        }
+        fun fail() {
+            if (state == TransferState.RUNNING || state == TransferState.PAUSED) {
+                state = TransferState.FAILED
+            }
+        }
+        fun complete() {
+            if (state == TransferState.RUNNING) state = TransferState.COMPLETE
+        }
         fun isStopped(): Boolean = state == TransferState.CANCELLED
+
+        /**
+         * Shared gate used by local and SAF stream copies. Terminal states must never
+         * fall through as if the transfer were active; pause remains responsive to cancel.
+         */
+        fun awaitActive() {
+            while (state == TransferState.PAUSED) Thread.sleep(50)
+            check(state == TransferState.RUNNING) {
+                when (state) {
+                    TransferState.CANCELLED -> "Transfer cancelled"
+                    TransferState.FAILED -> "Transfer is in a failed state"
+                    TransferState.COMPLETE -> "Transfer is already complete"
+                    TransferState.PAUSED -> "Transfer paused"
+                    TransferState.RUNNING -> "Transfer is not active"
+                }
+            }
+        }
     }
 
     data class TransferProgress(
@@ -193,10 +222,7 @@ object FileOps {
 
     private fun copyAny(src: File, dest: File) = copyAny(src, dest, TransferControl())
 
-    private fun awaitTransfer(control: TransferControl) {
-        while (control.state == TransferState.PAUSED) Thread.sleep(50)
-        check(control.state != TransferState.CANCELLED) { "Transfer cancelled" }
-    }
+    private fun awaitTransfer(control: TransferControl) = control.awaitActive()
 
     /** Stream files in bounded chunks so pause/cancel also works during a single large file. */
     private fun copyFileControlled(src: File, dest: File, control: TransferControl, onBytesCopied: (Long) -> Unit = {}) {
@@ -259,7 +285,7 @@ object FileOps {
     }
 
     private fun copyClean(src: File, dest: File, control: TransferControl, onBytesCopied: (Long) -> Unit = {}) {
-        try { copyAny(src, dest, control, onBytesCopied) } catch (e: Exception) { dest.deleteRecursively(); throw e }
+        try { copyAny(src, dest, control, onBytesCopied) } catch (e: Exception) { deleteTreeInterruptible(dest); throw e }
     }
 
     /** Copy or move [files] into [dst] using [policy] for name conflicts. Returns number of items processed. */
