@@ -418,7 +418,7 @@ object SafRepository {
         val copied = copyLocalFileToTree(context, sourceFile, targetTreeUri, targetParentRelativePath, control, onBytesCopied) ?: return null
         try { awaitTransfer(control) } catch (_: Exception) { runCatching { document(context, copied)?.delete() }; return null }
         // The copy is complete. Preserve it and report cleanup separately if source removal fails.
-        if (!runCatching { sourceFile.deleteRecursively() }.getOrDefault(false)) {
+        if (!runCatching { FileOps.deleteTreeInterruptible(sourceFile) }.getOrDefault(false)) {
             onSourceCleanupFailure()
             return copied
         }
