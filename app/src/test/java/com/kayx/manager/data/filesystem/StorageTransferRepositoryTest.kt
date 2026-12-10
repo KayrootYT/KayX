@@ -134,6 +134,7 @@ class StorageTransferRepositoryTest {
             val source = File(base, "source.bin").apply { writeBytes(ByteArray(4096) { 7 }) }
             val destination = File(base, "destination").apply { mkdirs() }
             val outcomes = mutableListOf<Triple<Int, StorageTransferRepository.ItemStatus, Long>>()
+            val started = mutableListOf<Int>()
             val result = StorageTransferRepository().transfer(
                 context = null,
                 sourceKeys = listOf(StorageLocation.Local(source).stableKey()),
@@ -141,6 +142,7 @@ class StorageTransferRepositoryTest {
                 move = false,
                 policy = Conflict.KEEP_BOTH,
                 control = FileOps.TransferControl(),
+                onItemStarted = { index -> started += index; true },
                 onItemResult = { index, status, bytes ->
                     outcomes += Triple(index, status, bytes)
                     true
@@ -148,6 +150,7 @@ class StorageTransferRepositoryTest {
             ).getOrThrow()
 
             assertEquals(1, result.completed)
+            assertEquals(listOf(0), started)
             assertEquals(listOf(Triple(0, StorageTransferRepository.ItemStatus.COMPLETED, source.length())), outcomes)
             assertEquals(source.readBytes().toList(), File(destination, source.name).readBytes().toList())
         } finally {
