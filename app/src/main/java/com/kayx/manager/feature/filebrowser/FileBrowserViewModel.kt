@@ -1003,6 +1003,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         it.copy(transferProgress = TransferProgress(
                             completed, total, name, cut, completedBytes, totalBytes, speed, eta
                         ))
+                    }
                     },
                     onItemStarted = { index ->
                         val updatedItems = durableOperation.items.toMutableList().also { items ->
