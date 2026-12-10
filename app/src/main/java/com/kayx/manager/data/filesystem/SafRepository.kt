@@ -433,7 +433,8 @@ object SafRepository {
         targetParentRelativePath: String = "",
         targetName: String? = null,
         control: FileOps.TransferControl = FileOps.TransferControl(),
-        onBytesCopied: (Long) -> Unit = {}
+        onBytesCopied: (Long) -> Unit = {},
+        onSourceCleanupFailure: () -> Unit = {}
     ): Uri? {
         if (sourceUri == targetTreeUri) return null
         val copied = copyDocumentToTree(context, sourceUri, targetTreeUri, targetParentRelativePath, targetName, control, onBytesCopied)
