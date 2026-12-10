@@ -82,4 +82,19 @@ class TransferOperationStoreTest {
         assertFalse(store.remove("missing"))
         assertEquals(listOf("op-002"), store.list().map { it.id })
     }
+
+    @Test fun evictsTerminalHistoryButNeverActiveOperationsAtCapacity() {
+        val directory = temporaryFolder.newFolder()
+        val store = TransferOperationStore(directory)
+        val queued = (0 until 50).map { index -> operation().copy(id = "op-$index") }
+        queued.forEach { assertTrue(store.enqueue(it)) }
+        assertTrue(store.update(queued.first().copy(state = TransferOperationStore.OperationState.COMPLETED)))
+
+        assertTrue(store.enqueue(operation().copy(id = "op-new")))
+        val ids = store.list().map { it.id }
+        assertEquals(50, ids.size)
+        assertFalse("op-0" in ids)
+        assertTrue("op-new" in ids)
+    }
+
 }

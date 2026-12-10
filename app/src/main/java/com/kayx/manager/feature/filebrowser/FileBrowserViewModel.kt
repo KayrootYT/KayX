@@ -14,6 +14,7 @@ import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.FileOps
 import com.kayx.manager.data.filesystem.FileOperationJournal
 import com.kayx.manager.data.filesystem.OfflineTransferRecoveryStore
+import com.kayx.manager.data.filesystem.TransferOperationStore
 import com.kayx.manager.data.filesystem.FileOperationSounds
 import com.kayx.manager.data.filesystem.FileActionSound
 import com.kayx.manager.data.filesystem.FileRepository
@@ -160,12 +161,17 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     private var appContext: Context? = null
     private var operationJournal: FileOperationJournal? = null
     private var transferRecoveryStore: OfflineTransferRecoveryStore? = null
+    private var transferOperationStore: TransferOperationStore? = null
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
         appContext = context.applicationContext
         operationJournal = FileOperationJournal(context.applicationContext.filesDir)
         transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
+        transferOperationStore = TransferOperationStore(context.applicationContext.filesDir)
+        val recoveredOperations = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
+            runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
+        } else emptyList()
         // Re-attaching a context during a live ViewModel transfer (for example after a
         // configuration change) must not relabel that active operation as interrupted.
         val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
@@ -174,7 +180,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         _s.update {
             it.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = interrupted?.let {
+                message = if (recoveredOperations.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW }) {
+                    "A previous queued transfer needs review. Inspect source and destination before starting it again; no automatic retry was performed."
+                } else interrupted?.let {
                     "An earlier file transfer was interrupted. Say transfer status to inspect its saved plan; it will not be retried automatically."
                 } ?: it.message
             )
@@ -927,6 +935,29 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             notify("A previous transfer needs review. Inspect source and destination before retrying or acknowledging recovery.")
             return
         }
+        val operationStore = transferOperationStore ?: run {
+            notify("Durable transfer queue is unavailable. Transfer was not started.")
+            return
+        }
+        val queuedOperation = TransferOperationStore.Operation(
+            id = java.util.UUID.randomUUID().toString(),
+            destinationKey = destinationKey,
+            moving = cut,
+            conflictPolicy = effectivePolicy,
+            createdAtMillis = System.currentTimeMillis(),
+            state = TransferOperationStore.OperationState.QUEUED,
+            items = keys.map { TransferOperationStore.Item(sourceKey = it) }
+        )
+        if (!operationStore.enqueue(queuedOperation)) {
+            notify("Could not save this transfer in the durable queue. Transfer was not started.")
+            return
+        }
+        var durableOperation = queuedOperation.copy(state = TransferOperationStore.OperationState.RUNNING)
+        if (!operationStore.update(durableOperation)) {
+            operationStore.remove(queuedOperation.id)
+            notify("Could not mark the transfer as running. Transfer was not started.")
+            return
+        }
         val recoveryRecord = OfflineTransferRecoveryStore.Record(
             sources = keys,
             destination = destinationKey,
@@ -938,6 +969,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val recoverySaved = if (explicitRetry) recoveryStore.replaceAfterExplicitRetry(recoveryRecord)
             else recoveryStore.begin(recoveryRecord)
         if (!recoverySaved) {
+            operationStore.update(durableOperation.copy(state = TransferOperationStore.OperationState.FAILED))
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
         }
@@ -957,7 +989,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
             val result = withContext(Dispatchers.IO) {
                 var lastPersistedCompleted = -1
-                storageTransfers.transfer(context, keys, destinationKey, cut, effectivePolicy, control) { completed, total, name, completedBytes, totalBytes ->
+                storageTransfers.transfer(
+                    context, keys, destinationKey, cut, effectivePolicy, control,
+                    onProgress = { completed, total, name, completedBytes, totalBytes ->
                     val elapsedMs = (System.currentTimeMillis() - transferStartedAt).coerceAtLeast(1L)
                     val speed = if (completedBytes > 0L) completedBytes * 1000L / elapsedMs else 0L
                     val eta = if (speed > 0L && totalBytes > completedBytes) (totalBytes - completedBytes) / speed else null
@@ -970,7 +1004,27 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                             completed, total, name, cut, completedBytes, totalBytes, speed, eta
                         ))
                     }
-                }
+                    },
+                    onItemStarted = { index ->
+                        val updatedItems = durableOperation.items.toMutableList().also { items ->
+                            items[index] = items[index].copy(state = TransferOperationStore.ItemState.RUNNING)
+                        }
+                        durableOperation = durableOperation.copy(items = updatedItems)
+                        operationStore.update(durableOperation)
+                    },
+                    onItemResult = { index, itemStatus, bytesCopied ->
+                        val itemState = when (itemStatus) {
+                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.COMPLETED -> TransferOperationStore.ItemState.COMPLETED
+                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.SKIPPED -> TransferOperationStore.ItemState.SKIPPED
+                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.FAILED -> TransferOperationStore.ItemState.FAILED
+                        }
+                        val updatedItems = durableOperation.items.toMutableList().also { items ->
+                            items[index] = items[index].copy(state = itemState, bytesCopied = bytesCopied)
+                        }
+                        durableOperation = durableOperation.copy(items = updatedItems)
+                        operationStore.update(durableOperation)
+                    }
+                )
             }
             repo.invalidateSearchCache()
             val outcome = result.getOrNull()
@@ -980,6 +1034,15 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 failed.isEmpty() && outcome.cleanupWarnings.isEmpty() &&
                 outcome.completed + outcome.skipped == keys.size
             if (transferFullyResolved) recoveryStore.clear() else recoveryStore.markNeedsReview()
+            val finalQueueState = when {
+                control.state == FileOps.TransferState.CANCELLED -> TransferOperationStore.OperationState.CANCELLED
+                result.isFailure || failed.isNotEmpty() -> TransferOperationStore.OperationState.FAILED
+                transferFullyResolved -> TransferOperationStore.OperationState.COMPLETED
+                else -> TransferOperationStore.OperationState.NEEDS_REVIEW
+            }
+            // A failed final write deliberately leaves RUNNING on disk; startup recovery
+            // will conservatively convert it to NEEDS_REVIEW.
+            operationStore.update(durableOperation.copy(state = finalQueueState))
             // Only journal fully completed local transfers with an unambiguous destination.
             // REPLACE is intentionally excluded because undo must not discard overwritten data.
             var undoJournalWarning = false

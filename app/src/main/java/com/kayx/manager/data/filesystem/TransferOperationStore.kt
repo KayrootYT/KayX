@@ -16,7 +16,7 @@ import java.io.FileOutputStream
  */
 internal class TransferOperationStore(private val directory: File) {
     enum class OperationState { QUEUED, RUNNING, PAUSED, CANCEL_REQUESTED, CANCELLED, FAILED, NEEDS_REVIEW, COMPLETED }
-    enum class ItemState { PENDING, RUNNING, COMPLETED, FAILED, NEEDS_REVIEW }
+    enum class ItemState { PENDING, RUNNING, COMPLETED, SKIPPED, FAILED, NEEDS_REVIEW }
 
     data class Item(
         val sourceKey: String,
@@ -43,10 +43,16 @@ internal class TransferOperationStore(private val directory: File) {
     @Synchronized fun enqueue(operation: Operation): Boolean {
         validate(operation)
         val current = read()
-        if (current.any { it.id == operation.id } || current.size >= MAX_OPERATIONS) return false
+        if (current.any { it.id == operation.id }) return false
         if (operation.state != OperationState.QUEUED ||
             operation.items.any { it.state != ItemState.PENDING || it.bytesCopied != 0L }) return false
-        return write(current + operation)
+        val terminal = setOf(OperationState.COMPLETED, OperationState.CANCELLED, OperationState.FAILED)
+        val active = current.filterNot { it.state in terminal }
+        if (active.size >= MAX_OPERATIONS) return false
+        // Retain history until the bounded queue fills; then evict terminal records only.
+        // Never discard a RUNNING, PAUSED or NEEDS_REVIEW operation to make room.
+        val retained = if (current.size >= MAX_OPERATIONS) active else current
+        return write(retained + operation)
     }
 
     @Synchronized fun update(operation: Operation): Boolean {

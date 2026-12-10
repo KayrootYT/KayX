@@ -12,10 +12,13 @@ class StorageTransferRepository {
     data class Outcome(val completed: Int, val failed: List<String>, val cleanupWarnings: List<String> = emptyList(), val skipped: Int = 0)
 
     private enum class ItemResult { COMPLETED, SKIPPED, FAILED }
+    enum class ItemStatus { COMPLETED, SKIPPED, FAILED }
 
     fun transfer(context: Context?, sourceKeys: List<String>, destinationKey: String, move: Boolean,
         policy: Conflict, control: FileOps.TransferControl,
-        onProgress: (Int, Int, String, Long, Long) -> Unit = { _, _, _, _, _ -> }): Result<Outcome> = runCatching {
+        onProgress: (Int, Int, String, Long, Long) -> Unit = { _, _, _, _, _ -> },
+        onItemStarted: (Int) -> Boolean = { true },
+        onItemResult: (Int, ItemStatus, Long) -> Boolean = { _, _, _ -> true }): Result<Outcome> = runCatching {
         val destination = location(destinationKey)
         when (destination) {
             is StorageLocation.Local -> require(destination.directory.isDirectory && destination.directory.canWrite()) {
@@ -37,6 +40,7 @@ class StorageTransferRepository {
         val warnings = mutableListOf<String>()
         var completed = 0
         var skipped = 0
+        var checkpointPersistenceFailed = false
         val itemSizes = sourceKeys.map { key -> runCatching { itemSize(context, location(key)) }.getOrDefault(0L) }
         val totalBytes = itemSizes.sum()
         var completedBytes = 0L
@@ -54,6 +58,12 @@ class StorageTransferRepository {
                 onProgress(index, sourceKeys.size, name, completedBytes + currentItemBytes, totalBytes)
             }
             onProgress(index, sourceKeys.size, name, completedBytes, totalBytes)
+            if (!onItemStarted(index)) {
+                control.fail()
+                failures.addAll(sourceKeys.drop(index))
+                checkpointPersistenceFailed = true
+                break
+            }
             val itemResult = try { transferOne(context, source, destination, move, policy, control, warnings, byteCallback) }
                 catch (_: Exception) { ItemResult.FAILED }
             when (itemResult) {
@@ -64,8 +74,23 @@ class StorageTransferRepository {
                 ItemResult.SKIPPED -> skipped++
                 ItemResult.FAILED -> failures += key
             }
+            val durableStatus = when (itemResult) {
+                ItemResult.COMPLETED -> ItemStatus.COMPLETED
+                ItemResult.SKIPPED -> ItemStatus.SKIPPED
+                ItemResult.FAILED -> ItemStatus.FAILED
+            }
+            // Persist each terminal item result before advancing to the next source.
+            // If persistence fails, stop: the durable operation remains RUNNING and will
+            // be recovered as NEEDS_REVIEW after process death.
+            if (!onItemResult(index, durableStatus, currentItemBytes)) {
+                control.fail()
+                failures.addAll(sourceKeys.drop(index + 1))
+                checkpointPersistenceFailed = true
+                break
+            }
             onProgress(index + 1, sourceKeys.size, name, completedBytes, totalBytes)
         }
+        if (checkpointPersistenceFailed) error("Transfer checkpoint could not be saved; inspect the destination before retrying")
         if (control.state != FileOps.TransferState.CANCELLED) {
             if (failures.isEmpty()) control.complete() else control.fail()
         }
