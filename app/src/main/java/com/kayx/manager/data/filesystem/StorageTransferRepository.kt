@@ -44,7 +44,7 @@ class StorageTransferRepository {
             val source = location(key)
             val itemBytes = itemSizes[index]
             val name = when (source) { is StorageLocation.Local -> source.directory.name; is StorageLocation.Saf -> source.relativePath.substringAfterLast('/') }
-            if (control.isStopped()) {
+            if (control.state == FileOps.TransferState.CANCELLED || control.state == FileOps.TransferState.FAILED) {
                 failures.addAll(sourceKeys.drop(index))
                 break
             }
