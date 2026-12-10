@@ -17,11 +17,11 @@ val kayxVersionName = "0.4.$kayxCommitCount"
 
 android {
     namespace = "com.kayx.manager"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.kayx.manager"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = kayxVersionCode
         versionName = kayxVersionName
