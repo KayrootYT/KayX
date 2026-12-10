@@ -69,8 +69,13 @@ internal class TransferOperationStore(private val directory: File) {
         val current = read()
         var changed = false
         val recovered = current.map { operation ->
-            if (operation.state != OperationState.RUNNING &&
-                operation.items.none { it.state == ItemState.RUNNING }) return@map operation
+            // PAUSED and CANCEL_REQUESTED are also in-flight states. If the process died,
+            // the in-memory control/worker no longer exists, so neither state can safely
+            // remain actionable or be replayed. Require manual inspection just like RUNNING.
+            val interruptedState = operation.state == OperationState.RUNNING ||
+                operation.state == OperationState.PAUSED ||
+                operation.state == OperationState.CANCEL_REQUESTED
+            if (!interruptedState && operation.items.none { it.state == ItemState.RUNNING }) return@map operation
             changed = true
             operation.copy(
                 state = OperationState.NEEDS_REVIEW,
