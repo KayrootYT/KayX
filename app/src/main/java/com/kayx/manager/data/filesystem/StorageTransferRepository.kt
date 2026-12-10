@@ -124,8 +124,15 @@ class StorageTransferRepository {
             val sourceParent = source.relativePath.substringBeforeLast('/', "")
             if (move && source.treeUri == destination.treeUri && sourceParent == destination.relativePath) return ItemResult.SKIPPED
             val doc = resolveDocument(ctx, source) ?: return ItemResult.FAILED
-            val copied = if (move) SafRepository.moveDocumentToTree(ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name, control, onBytesCopied)
-                else SafRepository.copyDocumentToTree(ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name, control, onBytesCopied)
+            var cleanupFailed = false
+            val copied = if (move) SafRepository.moveDocumentToTree(
+                ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name,
+                control, onBytesCopied, onSourceCleanupFailure = { cleanupFailed = true }
+            ) else SafRepository.copyDocumentToTree(
+                ctx, doc.uri, Uri.parse(destination.treeUri), destination.relativePath, doc.name,
+                control, onBytesCopied
+            )
+            if (cleanupFailed) warnings += (doc.name ?: source.relativePath.substringAfterLast('/'))
             return if (copied != null) ItemResult.COMPLETED else ItemResult.FAILED
         }
         if (source is StorageLocation.Saf && destination is StorageLocation.Local) {
