@@ -1004,6 +1004,13 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                             completed, total, name, cut, completedBytes, totalBytes, speed, eta
                         ))
                     },
+                    onItemStarted = { index ->
+                        val updatedItems = durableOperation.items.toMutableList().also { items ->
+                            items[index] = items[index].copy(state = TransferOperationStore.ItemState.RUNNING)
+                        }
+                        durableOperation = durableOperation.copy(items = updatedItems)
+                        operationStore.update(durableOperation)
+                    },
                     onItemResult = { index, itemStatus, bytesCopied ->
                         val itemState = when (itemStatus) {
                             com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.COMPLETED -> TransferOperationStore.ItemState.COMPLETED
