@@ -63,11 +63,15 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                 TransferOperationStore.OperationState.PAUSED,
                 TransferOperationStore.OperationState.CANCEL_REQUESTED
             )
+            var interruptedWorkerFound = false
             val progress = listed.filter { it.state in activeStates }.mapNotNull { operation ->
                 runCatching {
                     val info = WorkManager.getInstance(context).getWorkInfosForUniqueWork(
                         StorageTransferWorker.UNIQUE_PREFIX + operation.id
                     ).get().firstOrNull() ?: return@runCatching null
+                    if (info.state in setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED)) {
+                        interruptedWorkerFound = true
+                    }
                     operation.id to TransferWorkProgress(
                         completed = info.progress.getInt(StorageTransferWorker.KEY_COMPLETED, 0),
                         total = info.progress.getInt(StorageTransferWorker.KEY_TOTAL, operation.items.size),
@@ -77,7 +81,8 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                     )
                 }.getOrNull()
             }.toMap()
-            listed to progress
+            if (interruptedWorkerFound) operations.recoverInterrupted()
+            operations.list().sortedByDescending { it.createdAtMillis } to progress
         }
         records = snapshot.first
         workProgress = snapshot.second
