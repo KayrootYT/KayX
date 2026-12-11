@@ -159,6 +159,22 @@ class FileSearchEngineTest {
     }
 
     @Test
+    fun contentSearchNeverReadsFilesAboveTheHardTwoMegabyteLimit() = runBlocking {
+        val root = createTempDir(prefix = "kayx-search-content-limit-")
+        try {
+            val oversized = File(root, "large.txt")
+            oversized.writeText("needle".padEnd(2_000_001, 'x'))
+            val result = FileSearchEngine().searchContents(
+                FileSearchRequest(root, "needle"),
+                maxBytesPerFile = Long.MAX_VALUE
+            )
+            assertTrue("Caller-supplied limits must not bypass the memory safety cap", result.items.isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun invalidationRebuildsIndexAfterFilesystemChanges() = runBlocking {
         val root = createTempDir(prefix = "kayx-search-invalidate-")
         try {
