@@ -67,7 +67,6 @@ data class BrowserState(
     val conflicts: List<String> = emptyList(),
     val transferProgress: TransferProgress? = null,
     val transferControl: FileOps.TransferControl? = null,
-    val transferOperationId: String? = null,
     /** false = both panes side by side (MT-style split); true = full-screen panes you swipe between. */
     val tabMode: Boolean = false,
     /** Per-pane folder history (index 0 = left/first tab, 1 = right/second tab). */
@@ -82,7 +81,8 @@ data class BrowserState(
     /** Independent browser tabs; panes are two presentation windows over these tab records. */
     val tabs: List<BrowserTab> = listOf(BrowserTab(), BrowserTab()),
     val activeTab: Int = 0,
-    val undoAvailable: Boolean = false
+    val undoAvailable: Boolean = false,
+    val transferOperationId: String? = null
 ) {
     /** Selection belongs to the active pane; the two panes never share selection state. */
     val selected: Set<String> get() = if (dualPane && activePane == 1) secondarySelected else primarySelected
