@@ -17,8 +17,17 @@ object FileOps {
 
     data class TransferControl(
         @Volatile var state: TransferState = TransferState.RUNNING,
-        @Volatile var retryCount: Int = 0
+        @Volatile var retryCount: Int = 0,
+        private val externalCommand: (() -> String?)? = null
     ) {
+        private fun refreshExternalCommand() {
+            val command = runCatching { externalCommand?.invoke() }.getOrNull() ?: return
+            when (command) {
+                "RUN" -> resume()
+                "PAUSE" -> pause()
+                "CANCEL" -> cancel()
+            }
+        }
         fun pause() { if (state == TransferState.RUNNING) state = TransferState.PAUSED }
         fun resume() { if (state == TransferState.PAUSED) state = TransferState.RUNNING }
         fun cancel() {
@@ -41,7 +50,11 @@ object FileOps {
          * fall through as if the transfer were active; pause remains responsive to cancel.
          */
         fun awaitActive() {
-            while (state == TransferState.PAUSED) Thread.sleep(50)
+            refreshExternalCommand()
+            while (state == TransferState.PAUSED) {
+                Thread.sleep(50)
+                refreshExternalCommand()
+            }
             check(state == TransferState.RUNNING) {
                 when (state) {
                     TransferState.CANCELLED -> "Transfer cancelled"
