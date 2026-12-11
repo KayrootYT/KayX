@@ -44,9 +44,9 @@ import java.io.File
 /** Real preview for images, videos, APKs, PDFs and audio covers; a colored type badge for everything else. */
 object Thumbs {
     private const val PX = 160
-    private const val MAX_CACHE_BYTES = 48 * 1024 * 1024
+    private const val MAX_CACHE_BYTES = 32 * 1024 * 1024
     @Volatile private var bitmapCache: LruCache<String, Bitmap>? = null
-    private val gate = Semaphore(3)
+    private val gate = Semaphore(2)
 
     private fun cache(ctx: Context): LruCache<String, Bitmap> {
         bitmapCache?.let { return it }
@@ -95,25 +95,36 @@ object Thumbs {
         return bmp
     }
 
+    /** Downscale decoded previews before they enter the shared cache; never upscale. */
+    private fun fitPreview(source: Bitmap): Bitmap {
+        val longest = maxOf(source.width, source.height).coerceAtLeast(1)
+        if (longest <= PX) return source
+        val scale = PX.toFloat() / longest
+        val width = (source.width * scale).toInt().coerceAtLeast(1)
+        val height = (source.height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(source, width, height, true).also {
+            if (it !== source && !source.isRecycled) source.recycle()
+        }
+    }
+
     private fun make(ctx: Context, path: String, ext: String): Bitmap? = when {
         ext in IMG -> {
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, o)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
-                inSampleSize = sampledSize(o.outWidth, o.outHeight)
-            })
+                inSampleSize = sampledSize(bounds.outWidth, bounds.outHeight)
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })?.let(::fitPreview)
         }
         ext in VID -> MediaMetadataRetriever().run {
             try {
                 setDataSource(path)
-                getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
-                    val scale = minOf(1f, PX.toFloat() / maxOf(frame.width, frame.height).coerceAtLeast(1))
-                    val width = (frame.width * scale).toInt().coerceAtLeast(1)
-                    val height = (frame.height * scale).toInt().coerceAtLeast(1)
-                    Bitmap.createScaledBitmap(frame, width, height, true).also {
-                        if (it !== frame) frame.recycle()
-                    }
+                val frame = if (android.os.Build.VERSION.SDK_INT >= 27) {
+                    getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, PX, PX)
+                } else {
+                    getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 }
+                frame?.let(::fitPreview)
             } finally { release() }
         }
         ext in AUD -> MediaMetadataRetriever().run {
@@ -122,9 +133,10 @@ object Thumbs {
                 embeddedPicture?.let { bytes ->
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                    if (bytes.size > 8 * 1024 * 1024) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
                         inSampleSize = sampledSize(bounds.outWidth, bounds.outHeight)
-                    })
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    })?.let(::fitPreview)
                 }
             } finally { release() }
         }
