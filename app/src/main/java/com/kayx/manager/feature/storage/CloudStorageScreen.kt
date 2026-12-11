@@ -400,9 +400,20 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                         Button(enabled = dropboxKey.isNotBlank() && code.isNotBlank() && !busy, onClick = {
                             vault.put("dropbox_app_key", dropboxKey.trim())
                             run {
-                                val d = withContext(Dispatchers.IO) { Dropbox.exchange(code, verifier, dropboxKey.trim()) }
-                                busy = false
-                                connected(Dropbox(d, dropboxKey.trim()), "dropbox", d)
+                                val appKey = dropboxKey.trim()
+                                val refreshToken = withContext(Dispatchers.IO) {
+                                    Dropbox.exchange(code, verifier, appKey)
+                                }
+                                val account = Dropbox(refreshToken, appKey)
+                                val (remoteItems, quota) = withContext(Dispatchers.IO) {
+                                    account.list(account.root) to account.quota()
+                                }
+                                vault.put("dropbox", refreshToken)
+                                version++
+                                cloud = account
+                                path = listOf(account.root)
+                                items = remoteItems.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+                                info = quota?.let { "Used ${gb(it.first)}" + (it.second?.let { total -> " / ${gb(total)}" } ?: "") } ?: ""
                                 code = ""
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Connect Dropbox") }
