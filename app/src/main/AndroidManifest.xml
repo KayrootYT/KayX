@@ -20,6 +20,7 @@
     <application
         android:name=".KayXApp"
         android:label="KayX"
+        android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
