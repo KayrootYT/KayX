@@ -17,7 +17,7 @@ Audited the repository source tree and cross-checked the main navigation routes,
 | Home | File categories (images, video, audio, documents, APKs, archives), tags and private space | Home category tiles | Present |
 | Home | Bookmarks, quick-access folders, recent files | Home sections; bookmark long-press removes a bookmark | Present |
 | Home | QR/barcode scanning and copy-to-clipboard | Home QR scanner action | Present |
-| Home | Device storage snapshot and root-directory navigation | Home storage card and Storage/services section | Present |
+| Home | Device storage snapshot, root-directory navigation and saved Home folder | Home storage card and Storage/services section; Set as Home now changes the Home folder shortcut | Home-folder behavior repaired in this phase |
 | Home | FTP/network storage, recycle bin | Home Storage/services rows | Present |
 | Home | Durable background transfer status | Home → Transfer history | Added in this phase |
 | Files | Browse folders, open files, MIME/open-with routing, breadcrumbs | Files tab and file rows | Present |
@@ -41,6 +41,7 @@ Audited the repository source tree and cross-checked the main navigation routes,
 | Settings | Hidden files, dual-pane defaults, swipe-tab mode, delete confirmation, Recycle Bin policy, operation sounds, default sort | Settings → File manager | Recycle Bin and folder-icon controls were missing and are now exposed |
 | Settings | Filename matching and modified-age filter | Settings → File search | Present |
 | Settings | Bookmark order and settings export/import | Settings → Bookmarks / Settings backup | Present |
+| Settings | Saved Home folder | Settings → Home folder; reset to shared-storage default; set from Files folder menu | Added in this phase |
 | Settings | Per-extension Open with defaults | Settings → Default file actions; remove saved defaults, create/change via Files → Open with… | Management UI added in this phase |
 | Settings | Editor font, syntax highlighting, backup, soft-wrap, completion, smooth mode | Settings → Text editor | Soft-wrap, completion and smooth-mode controls were missing and are now exposed |
 | Settings | Hex bytes per row and image maximum zoom | Settings → Hex editor / Image viewer | Present |
