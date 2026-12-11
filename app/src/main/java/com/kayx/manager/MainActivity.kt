@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             Tool.TRANSFERS -> com.kayx.manager.feature.storage.TransferHistoryScreen(close)
                             Tool.ARSC -> ArscViewerScreen(t.first, close)
                             Tool.FTP -> NetworkStorageScreen(close)
+                            Tool.CLOUD -> com.kayx.manager.feature.storage.CloudStorageScreen(close)
                             Tool.ROOT -> RootExplorerScreen(close)
                         }
                     } else if (safTree != null) {
