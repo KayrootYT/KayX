@@ -82,4 +82,23 @@ class BoundedFileTreeWalkerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun neverExceedsRequestedWorkerConcurrency() {
+        val root = Files.createTempDirectory("kayx-walk-concurrency").toFile()
+        try {
+            repeat(24) { index ->
+                File(root, "folder-$index").apply { mkdirs() }
+                    .let { File(it, "item.txt").writeText("x") }
+            }
+            val active = java.util.concurrent.atomic.AtomicInteger()
+            val maximum = java.util.concurrent.atomic.AtomicInteger()
+            walkFilesBounded(root, maxDepth = 1, parallelism = 3, onFileFound = {
+                val now = active.incrementAndGet()
+                maximum.updateAndGet { previous -> maxOf(previous, now) }
+                try { Thread.sleep(4) } finally { active.decrementAndGet() }
+            })
+            assertTrue("Worker concurrency must stay within the requested limit", maximum.get() <= 3)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

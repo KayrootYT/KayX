@@ -28,7 +28,7 @@ internal fun walkFilesBounded(
 
     data class DirectoryTask(val directory: File, val depth: Int)
 
-    val files = ConcurrentLinkedQueue<File>()
+    val depthLimit = maxDepth.coerceAtLeast(1) // preserve the previous zero-depth behavior\n    val files = ConcurrentLinkedQueue<File>()
     val queue = ConcurrentLinkedQueue<DirectoryTask>()
     val pending = AtomicInteger(0)
 
@@ -77,7 +77,7 @@ internal fun walkFilesBounded(
                             child.isDirectory -> {
                                 // Match walkFileTree's maxDepth: depth 1 visits the starting
                                 // directory and its files, but does not descend into child dirs.
-                                if (task.depth + 1 < maxDepth) addDirectory(child, task.depth + 1)
+                                if (task.depth + 1 < depthLimit) addDirectory(child, task.depth + 1)
                                 else if (includeDirectory(child)) Unit
                             }
                         }
