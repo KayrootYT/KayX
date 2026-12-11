@@ -298,7 +298,17 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Cloud storage", style = MaterialTheme.typography.titleSmall)
-                        Text("Google Drive and connected providers", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        Text("Google Drive · Dropbox · WebDAV", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
+                }
+                HorizontalDivider(color = Fg.copy(.08f))
+                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.WIFI_SHARE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Wifi, Color(0xFF38A8F2), size = 52.dp, contentDescription = "Wi-Fi Share")
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Wi-Fi Share", style = MaterialTheme.typography.titleSmall)
+                        Text("Send or receive files with a QR code", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                 }
