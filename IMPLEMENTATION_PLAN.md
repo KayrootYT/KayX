@@ -209,3 +209,17 @@ This is a consolidated UI implementation pass. Device-only behavior cannot be ce
 - [ ] Complete full-screen runtime navigation audit and verify every displayed control against its actual action.
 
 See docs/PHASE8_FEATURE_UI_AUDIT.md for the feature-to-screen matrix and remaining gaps.
+
+## Phase 8 — Repository-wide Feature-to-UI audit (expanded)
+
+- [x] Map implemented Home, Files, Storage, Tools and Settings capabilities to their actual UI entry points.
+- [x] Expose persisted folder-artwork, Recycle Bin, editor soft-wrap/completion/smooth-mode and HTML tap-action settings in Settings.
+- [x] Add app-wide transfer history entry points from Home, Storage and Tools.
+- [x] Bind transfer history to the existing durable operation/command stores and WorkManager progress.
+- [x] Provide safe Pause/Resume/Cancel and terminal-history removal actions; interrupted/uncertain work is shown as Needs review and is never blindly replayed.
+- [ ] Complete branch CI, instrumentation, release APK and security verification.
+- [ ] Run Android 16 physical-device regression checks for every new UI route and action.
+- [ ] Verify all network protocols against test servers and document unsupported resumable-upload workflows.
+- [ ] Finish TalkBack, font-scale, reduced-motion, touch-target and performance checks on the target handset.
+
+See `docs/PHASE8_FEATURE_UI_AUDIT.md` for the feature matrix, safety rules and remaining gates.
