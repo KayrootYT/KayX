@@ -126,7 +126,7 @@ fun StorageInventoryScreen(onBack: () -> Unit) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { startScan(resume = false) }, enabled = !scanning) {
-                        Icon(Icons.Default.FolderSearch, contentDescription = null)
+                        Icon(Icons.Default.Search, contentDescription = null)
                         Text(" Scan")
                     }
                     OutlinedButton(onClick = { startScan(resume = true) }, enabled = !scanning) {
@@ -153,7 +153,7 @@ fun StorageInventoryScreen(onBack: () -> Unit) {
             GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("${inventory.entries.size} entries · ${formatBytes(inventory.totalBytes)}", style = MaterialTheme.typography.titleMedium)
-                    Text("${inventory.largeFiles.size} large · ${inventory.oldFiles.size} old · ${inventory.duplicateCandidates.size} duplicate candidates", style = MaterialTheme.typography.bodySmall)
+                    Text("${inventory.largeFiles.size} large · ${inventory.oldFiles.size} old · ${inventory.duplicateCandidates.size} duplicate candidates · ${inventory.duplicateGroups.size} duplicate groups", style = MaterialTheme.typography.bodySmall)
                     Text("${inventory.scannedRoots} roots scanned · ${inventory.inaccessibleRoots} inaccessible", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (inventory.truncated) Text("Partial inventory — resume scan to continue.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
