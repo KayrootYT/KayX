@@ -168,34 +168,54 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
-        appContext = context.applicationContext
-        operationJournal = FileOperationJournal(context.applicationContext.filesDir)
-        transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
-        transferOperationStore = TransferOperationStore(context.applicationContext.filesDir)
-        transferCommandStore = TransferCommandStore(context.applicationContext.filesDir)
-        val recoveredOperations = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
-            runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
-        } else emptyList()
-        // A recovered operation is never replayed; discard its old pause/cancel command.
-        recoveredOperations.filter { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW ||
-            it.state in setOf(TransferOperationStore.OperationState.COMPLETED, TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
-        }.forEach { transferCommandStore?.clear(it.id) }
-        // Re-attaching a context during a live ViewModel transfer (for example after a
-        // configuration change) must not relabel that active operation as interrupted.
-        val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
-            transferRecoveryStore?.markInterrupted()
-        } else null
-        _s.update {
-            it.copy(
-                undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = if (recoveredOperations.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW }) {
-                    "A previous queued transfer needs review. Inspect source and destination before starting it again; no automatic retry was performed."
-                } else interrupted?.let {
-                    "An earlier file transfer was interrupted. Say transfer status to inspect its saved plan; it will not be retried automatically."
-                } ?: it.message
-            )
+        val app = context.applicationContext
+        appContext = app
+        operationJournal = FileOperationJournal(app.filesDir)
+        transferRecoveryStore = OfflineTransferRecoveryStore(app.filesDir)
+        transferOperationStore = TransferOperationStore(app.filesDir)
+        transferCommandStore = TransferCommandStore(app.filesDir)
+        _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+        repo.attachSearchContext(app)
+
+        // WorkManager is the source of truth for whether a RUNNING durable record is still
+        // executing. Do not run recoverInterrupted() while any unique transfer work is alive.
+        viewModelScope.launch(Dispatchers.IO) {
+            val store = transferOperationStore ?: return@launch
+            val manager = androidx.work.WorkManager.getInstance(app)
+            val queued = store.list()
+            val activeWork = queued.associate { operation ->
+                val infos = runCatching {
+                    manager.getWorkInfosForUniqueWork(
+                        com.kayx.manager.data.filesystem.StorageTransferWorker.UNIQUE_PREFIX + operation.id
+                    ).get()
+                }.getOrDefault(emptyList())
+                operation.id to infos.any { !it.state.isFinished }
+            }
+            // A QUEUED record without a WorkManager request means the app stopped between
+            // committing its plan and scheduling it. It is safe to schedule because no item
+            // checkpoint could have started.
+            queued.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
+                activeWork[it.id] != true
+            }.forEach {
+                com.kayx.manager.data.filesystem.StorageTransferWorker.enqueue(app, it.id)
+            }
+            val anyActive = activeWork.values.any { it }
+            if (!anyActive) {
+                val recovered = runCatching { store.recoverInterrupted() }.getOrDefault(emptyList())
+                recovered.filter { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW ||
+                    it.state in setOf(TransferOperationStore.OperationState.COMPLETED,
+                        TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
+                }.forEach { transferCommandStore?.clear(it.id) }
+                val interrupted = transferRecoveryStore?.markInterrupted()
+                if (recovered.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW } || interrupted != null) {
+                    withContext(Dispatchers.Main) {
+                        _s.update { state -> state.copy(message =
+                            "A previous transfer was interrupted and needs review. Inspect source and destination; no uncertain transfer was replayed."
+                        ) }
+                    }
+                }
+            }
         }
-        repo.attachSearchContext(context)
     }
 
     /** Start a browsing session at [path] (this becomes the root). */
