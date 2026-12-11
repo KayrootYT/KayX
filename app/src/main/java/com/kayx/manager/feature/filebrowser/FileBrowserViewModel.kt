@@ -66,6 +66,7 @@ data class BrowserState(
     val conflicts: List<String> = emptyList(),
     val transferProgress: TransferProgress? = null,
     val transferControl: FileOps.TransferControl? = null,
+    val transferOperationId: String? = null,
     /** false = both panes side by side (MT-style split); true = full-screen panes you swipe between. */
     val tabMode: Boolean = false,
     /** Per-pane folder history (index 0 = left/first tab, 1 = right/second tab). */
@@ -162,6 +163,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     private var operationJournal: FileOperationJournal? = null
     private var transferRecoveryStore: OfflineTransferRecoveryStore? = null
     private var transferOperationStore: TransferOperationStore? = null
+    private var transferCommandStore: TransferCommandStore? = null
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
@@ -169,9 +171,14 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         operationJournal = FileOperationJournal(context.applicationContext.filesDir)
         transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
         transferOperationStore = TransferOperationStore(context.applicationContext.filesDir)
+        transferCommandStore = TransferCommandStore(context.applicationContext.filesDir)
         val recoveredOperations = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
             runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
         } else emptyList()
+        // A recovered operation is never replayed; discard its old pause/cancel command.
+        recoveredOperations.filter { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW ||
+            it.state in setOf(TransferOperationStore.OperationState.COMPLETED, TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
+        }.forEach { transferCommandStore?.clear(it.id) }
         // Re-attaching a context during a live ViewModel transfer (for example after a
         // configuration change) must not relabel that active operation as interrupted.
         val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
@@ -973,7 +980,8 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
         }
-        _s.update { it.copy(conflicts = emptyList(), pending = null, recent = emptySet(), transferControl = control, retryTransfer = null) }
+        _s.update { it.copy(conflicts = emptyList(), pending = null, recent = emptySet(), transferControl = control,
+            transferOperationId = queuedOperation.id, retryTransfer = null) }
         viewModelScope.launch {
             _s.update { it.copy(transferProgress = TransferProgress(0, keys.size, "Preparing", cut)) }
             val transferStartedAt = System.currentTimeMillis()
@@ -1086,10 +1094,12 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 }
             }
             if (result.isSuccess && !fromClipboard) clearPaneSelection(sourcePane ?: _s.value.activeIdx)
+            transferCommandStore?.clear(queuedOperation.id)
             _s.update { current ->
                 current.copy(
                     transferProgress = null,
                     transferControl = null,
+                    transferOperationId = null,
                     retryTransfer = if (failed.isNotEmpty()) RetryTransfer(
                         keys.filter { it in failed },
                         destinationKey, cut, sourcePane, fromClipboard, effectivePolicy
@@ -1138,9 +1148,36 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         transferRecoveryStore?.clear()
         notify("Saved transfer recovery record acknowledged and cleared. No files were changed.")
     }
-    fun pauseTransfer() { _s.value.transferControl?.pause() }
-    fun resumeTransfer() { _s.value.transferControl?.resume() }
-    fun cancelTransfer() { _s.value.transferControl?.cancel() }
+    fun pauseTransfer() {
+        val state = _s.value
+        val id = state.transferOperationId ?: return
+        val control = state.transferControl ?: return
+        if (transferCommandStore?.set(id, TransferCommandStore.Command.PAUSE) != true) {
+            notify("Could not persist the pause request; transfer is still running")
+            return
+        }
+        control.pause()
+    }
+    fun resumeTransfer() {
+        val state = _s.value
+        val id = state.transferOperationId ?: return
+        val control = state.transferControl ?: return
+        if (transferCommandStore?.set(id, TransferCommandStore.Command.RUN) != true) {
+            notify("Could not persist the resume request; transfer remains paused")
+            return
+        }
+        control.resume()
+    }
+    fun cancelTransfer() {
+        val state = _s.value
+        val id = state.transferOperationId ?: return
+        val control = state.transferControl ?: return
+        if (transferCommandStore?.set(id, TransferCommandStore.Command.CANCEL) != true) {
+            notify("Could not persist the cancel request; transfer was not cancelled")
+            return
+        }
+        control.cancel()
+    }
     fun retryTransfer() {
         val r = _s.value.retryTransfer ?: return
         // Explicit user action may replace a stale recovery marker, never a running transfer.
