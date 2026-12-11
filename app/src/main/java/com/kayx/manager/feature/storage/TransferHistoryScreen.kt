@@ -1,0 +1,220 @@
+package com.kayx.manager.feature.storage
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.kayx.manager.data.filesystem.StorageTransferWorker
+import com.kayx.manager.data.filesystem.TransferCommandStore
+import com.kayx.manager.data.filesystem.TransferOperationStore
+import com.kayx.manager.data.storage.formatBytes
+import com.kayx.manager.feature.tools.ToolScaffold
+import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.theme.Accent
+import com.kayx.manager.ui.theme.TextMuted
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun TransferHistoryScreen(onBack: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val snack = remember { SnackbarHostState() }
+    val operations = remember(context) { TransferOperationStore(context.filesDir) }
+    val commands = remember(context) { TransferCommandStore(context.filesDir) }
+    var records by remember { mutableStateOf(emptyList<TransferOperationStore.Operation>()) }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        records = withContext(Dispatchers.IO) { operations.list().sortedByDescending { it.createdAtMillis } }
+    }
+    LaunchedEffect(operations) {
+        while (true) {
+            refresh()
+            delay(1_000)
+        }
+    }
+    fun nameOf(key: String): String {
+        val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(key)
+                as? com.kayx.manager.data.filesystem.StorageLocation.Saf
+        return saf?.relativePath?.substringAfterLast('/')?.ifBlank { "Storage folder" }
+            ?: File(key).name.ifBlank { key }
+    }
+    fun stateLabel(state: TransferOperationStore.OperationState) = when (state) {
+        TransferOperationStore.OperationState.QUEUED -> "Queued"
+        TransferOperationStore.OperationState.RUNNING -> "Running"
+        TransferOperationStore.OperationState.PAUSED -> "Paused"
+        TransferOperationStore.OperationState.CANCEL_REQUESTED -> "Cancelling"
+        TransferOperationStore.OperationState.CANCELLED -> "Cancelled"
+        TransferOperationStore.OperationState.FAILED -> "Failed"
+        TransferOperationStore.OperationState.NEEDS_REVIEW -> "Needs review"
+        TransferOperationStore.OperationState.COMPLETED -> "Completed"
+    }
+    val terminal = setOf(
+        TransferOperationStore.OperationState.COMPLETED,
+        TransferOperationStore.OperationState.CANCELLED,
+        TransferOperationStore.OperationState.FAILED
+    )
+
+    ToolScaffold("Transfer history", onBack) { padding ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            snackbarHost = { SnackbarHost(snack) }
+        ) { inner ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(inner),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Background file transfers", style = MaterialTheme.typography.titleMedium)
+                            Text("Live status refreshes automatically. Interrupted transfers are never replayed automatically.",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        }
+                        OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy) { Text("Refresh") }
+                    }
+                }
+                if (records.isEmpty()) {
+                    item {
+                        GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("No transfer history yet", Modifier.padding(18.dp), color = TextMuted)
+                        }
+                    }
+                }
+                items(records, key = { it.id }) { operation ->
+                    val completed = operation.items.count { it.state == TransferOperationStore.ItemState.COMPLETED }
+                    val failed = operation.items.count { it.state == TransferOperationStore.ItemState.FAILED ||
+                        it.state == TransferOperationStore.ItemState.NEEDS_REVIEW }
+                    val copiedBytes = operation.items.sumOf { it.bytesCopied }
+                    GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(if (operation.moving) "Move" else "Copy", style = MaterialTheme.typography.titleMedium)
+                                Text(stateLabel(operation.state), color = if (operation.state == TransferOperationStore.OperationState.FAILED ||
+                                    operation.state == TransferOperationStore.OperationState.NEEDS_REVIEW) MaterialTheme.colorScheme.error else Accent)
+                            }
+                            Text("Destination: ${nameOf(operation.destinationKey)}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${completed}/${operation.items.size} items completed · ${failed} failed / review",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                            if (copiedBytes > 0L) Text("${formatBytes(copiedBytes)} recorded as copied", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                            Text("Started: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(operation.createdAtMillis))}",
+                                style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            if (operation.state == TransferOperationStore.OperationState.NEEDS_REVIEW) {
+                                Text("Check both source and destination before starting another copy or move. KayX will not automatically retry uncertain work.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                operation.items.filter { it.state == TransferOperationStore.ItemState.NEEDS_REVIEW ||
+                                    it.state == TransferOperationStore.ItemState.FAILED }.take(5).forEach { item ->
+                                    Text("• ${nameOf(item.sourceKey)} — ${item.state.name.lowercase().replace('_', ' ')}",
+                                        style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (operation.state == TransferOperationStore.OperationState.RUNNING) {
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val ok = withContext(Dispatchers.IO) { commands.set(operation.id, TransferCommandStore.Command.PAUSE) }
+                                            snack.showSnackbar(if (ok) "Pause requested" else "Could not save pause request")
+                                            busy = false
+                                            refresh()
+                                        }
+                                    }) { Text("Pause") }
+                                }
+                                if (operation.state == TransferOperationStore.OperationState.PAUSED) {
+                                    Button(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val active = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    WorkManager.getInstance(context).getWorkInfosForUniqueWork(
+                                                        StorageTransferWorker.UNIQUE_PREFIX + operation.id
+                                                    ).get().any { it.state == WorkInfo.State.RUNNING }
+                                                }.getOrDefault(false)
+                                            }
+                                            if (active) {
+                                                val ok = withContext(Dispatchers.IO) { commands.set(operation.id, TransferCommandStore.Command.RUN) }
+                                                snack.showSnackbar(if (ok) "Resume requested" else "Could not save resume request")
+                                            } else {
+                                                withContext(Dispatchers.IO) { operations.recoverInterrupted() }
+                                                snack.showSnackbar("Worker is no longer active. Transfer marked for manual review; inspect files before retrying.")
+                                            }
+                                            busy = false
+                                            refresh()
+                                        }
+                                    }) { Text("Resume") }
+                                }
+                                if (operation.state == TransferOperationStore.OperationState.RUNNING ||
+                                    operation.state == TransferOperationStore.OperationState.PAUSED) {
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val active = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    WorkManager.getInstance(context).getWorkInfosForUniqueWork(
+                                                        StorageTransferWorker.UNIQUE_PREFIX + operation.id
+                                                    ).get().any { it.state == WorkInfo.State.RUNNING }
+                                                }.getOrDefault(false)
+                                            }
+                                            if (active) {
+                                                val ok = withContext(Dispatchers.IO) { commands.set(operation.id, TransferCommandStore.Command.CANCEL) }
+                                                snack.showSnackbar(if (ok) "Cancel requested" else "Could not save cancel request")
+                                            } else {
+                                                withContext(Dispatchers.IO) { operations.recoverInterrupted() }
+                                                snack.showSnackbar("Worker is no longer active. Transfer marked for manual review.")
+                                            }
+                                            busy = false
+                                            refresh()
+                                        }
+                                    }) { Text("Cancel") }
+                                }
+                                if (operation.state in terminal) {
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val removed = withContext(Dispatchers.IO) { operations.remove(operation.id) }
+                                            snack.showSnackbar(if (removed) "History entry removed" else "Could not remove history entry")
+                                            busy = false
+                                            refresh()
+                                        }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.width(1.dp).padding(bottom = 18.dp)) }
+            }
+        }
+    }
+}
