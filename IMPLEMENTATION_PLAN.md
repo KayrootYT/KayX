@@ -196,3 +196,16 @@ This phase is presentation-only: storage paths, StatFs measurements, and destina
 - [ ] Run physical-device checks for all tabs, font scaling, touch targets, reduced motion, theme persistence, storage values and file operations.
 
 This is a consolidated UI implementation pass. Device-only behavior cannot be certified by CI; retain physical-device validation as a release gate.
+
+
+## Phase 8 — Feature-to-UI integration audit
+
+- [x] Audit implemented capabilities against Files, Storage, Tools and Settings entry points; record automatic backend-only features separately from user actions.
+- [x] Add a discoverable Storage → Storage inventory entry with bounded local/SAF scan, progress, cancellation, checkpoint resume, partial-result warnings and largest-file results.
+- [x] Add optional duplicate-group calculation (off by default) to the inventory UI.
+- [x] Make the Tools → Network storage description enumerate FTP, explicit FTPS, SFTP, SMB3 and WebDAV.
+- [ ] Verify new inventory UI on CI and on Android 16: TalkBack, font scaling, cancellation/resume and persisted SAF grants.
+- [ ] Add app-wide transfer history and durable queue controls; current pause/resume/cancel is surfaced in the active browser transfer panel.
+- [ ] Complete full-screen runtime navigation audit and verify every displayed control against its actual action.
+
+See docs/PHASE8_FEATURE_UI_AUDIT.md for the feature-to-screen matrix and remaining gaps.

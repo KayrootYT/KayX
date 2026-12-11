@@ -288,6 +288,8 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
                 }
             }
         }
+        SectionTitle("Inventory")
+        ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch) { onPush("", Tool.INVENTORY) }
         SectionTitle("Clean up")
         ToolRow(
             "Space cleanup",
@@ -332,7 +334,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         }
         SectionTitle("NETWORK & MEDIA")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Network storage", "FTP · SFTP · SMB3", Icons.Default.Dns) { onPush("", Tool.FTP) } }
+            Box(Modifier.weight(1f)) { ToolTile("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) } }
             Box(Modifier.weight(1f)) { ToolTile("Streaming player", "Play from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) } }
         }
         SectionTitle("FILE TOOLS")
