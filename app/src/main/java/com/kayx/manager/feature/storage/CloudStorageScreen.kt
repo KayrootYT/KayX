@@ -27,6 +27,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val CLOUD_PREFS = "kayx_cloud_storage"
+private const val CLOUD_TREES = "connected_tree_uris"
+
+private fun cloudTreeUris(context: Context): Set<String> = context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE)
+    .getStringSet(CLOUD_TREES, emptySet()).orEmpty()
+
+private fun saveCloudTreeUris(context: Context, uris: Set<String>) {
+    context.getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE).edit().putStringSet(CLOUD_TREES, uris).apply()
+}
+
 private data class CloudLocation(val uri: Uri, val name: String, val provider: String, val writable: Boolean)
 
 private fun cloudProviderLabel(context: Context, uri: Uri): String {
@@ -50,7 +60,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     suspend fun refresh() {
         loading = true
         locations = withContext(Dispatchers.IO) {
-            SafRepository.persistedTrees(context).mapNotNull { uri ->
+            cloudTreeUris(context).mapNotNull { rawUri ->\n                val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return@mapNotNull null\n                if (!SafRepository.persistedTrees(context).contains(uri)) return@mapNotNull null
                 runCatching {
                     val root = SafRepository.tree(context, uri) ?: return@runCatching null
                     CloudLocation(uri, root.name?.takeIf { it.isNotBlank() } ?: "Connected storage",
