@@ -989,7 +989,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch {
             val manager = androidx.work.WorkManager.getInstance(context)
             val uniqueName = com.kayx.manager.data.filesystem.StorageTransferWorker.UNIQUE_PREFIX + operationId
+            var finalHandled = false
             manager.getWorkInfosForUniqueWorkFlow(uniqueName).collect { infos ->
+                if (finalHandled) return@collect
                 val info = infos.firstOrNull() ?: return@collect
                 val completed = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_COMPLETED, 0)
                 val total = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_TOTAL, keys.size)
@@ -1004,6 +1006,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     }
                     return@collect
                 }
+                finalHandled = true
                 val finalOperation = withContext(Dispatchers.IO) {
                     operationStore.list().firstOrNull { it.id == operationId }
                 }
