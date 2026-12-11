@@ -60,3 +60,11 @@ Source inspection found two duplicate cleanup entry points inside the same Space
 The destructive cleanup action previously ran in a coroutine without an in-progress state. It now shows an indeterminate progress bar and `Deleting selected files…`, disables repeat confirmation/cancel while deletion is active, reports errors through the snackbar, and restores controls in a `finally` block. No fake percentage or unsupported cancellation action is exposed.
 
 These changes preserve the single underlying duplicate-cleanup workflow and existing app-manager route; they remove only redundant presentation, not functionality.
+
+## Cloud storage integration (initial provider bridge)
+
+- Added a native Cloud Storage screen reachable from Tools and Settings.
+- Uses Android's Storage Access Framework document-tree picker; supported installed document providers can expose Google Drive, Dropbox, OneDrive, Nextcloud, and other accounts without KayX collecting provider passwords.
+- Persisted tree permissions are listed with provider label and read/write status; opening a location reuses the SAF browser, and disconnect revokes only KayX's persisted grant (it does not delete cloud files).
+- Provider availability and write capabilities depend on the installed provider app and Android document-provider implementation. Direct provider-specific OAuth APIs, continuous background sync, and provider-independent guarantees are not claimed.
+- Required device verification: connect/revoke/reconnect, offline provider, read-only provider, upload/download/rename/move/delete, large-file interruption, and process recreation on Android 16.
