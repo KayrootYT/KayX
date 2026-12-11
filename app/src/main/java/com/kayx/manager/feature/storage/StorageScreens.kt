@@ -451,7 +451,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     val reclaim = a?.let { (it.duplicates + it.oldVideos + it.whatsappJunk + it.temporaryFiles).distinctBy { f -> f.path } }.orEmpty()
     val unusedBytes = unused.sumOf { it.size }
 
-    fun ask(title: String, files: List<ScanFile>) { if (files.isEmpty()) scope.launch { snack.showSnackbar("Nothing to clean up") } else confirm = title to files }
+    fun ask(title: String, files: List<ScanFile>) { if (deleting) return; if (files.isEmpty()) scope.launch { snack.showSnackbar("Nothing to clean up") } else confirm = title to files }
 
     ToolScaffold("Space cleanup", onBack, snack) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -509,7 +509,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (name, icon, id) ->
                             val bytes = a?.let { an -> when (id) {
-                                "LARGE" -> an.large.sumOf { it.size }; "DUPES" -> an.duplicateBytes
+                                "LARGE" -> an.large.sumOf { it.size }
                                 else -> an.of(Category.valueOf(id)).sumOf { it.size } } }
                             GlassCard(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), onClick = { onOpenTool(id, Tool.CATEGORY) }) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -526,7 +526,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     }
 
     confirm?.let { (title, files) ->
-        AlertDialog({ confirm = null }, title = { Text(title) },
+        AlertDialog(onDismissRequest = { if (!deleting) confirm = null }, title = { Text(title) },
             text = { Text("Permanently delete ${files.size} file(s) (${formatBytes(files.sumOf { it.size })})? This cannot be undone." +
                 if (title.startsWith("Duplicate") || title == "Clean up all") "\nOne original copy of each duplicate is kept." else if (title == "Old temporary files") "\nOnly temporary/partial files older than 30 days and larger than 1 MB are included." else "") },
             confirmButton = { TextButton(onClick = {
