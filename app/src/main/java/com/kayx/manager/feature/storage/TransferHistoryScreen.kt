@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -40,6 +41,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class TransferWorkProgress(val completed: Int, val total: Int, val currentName: String, val bytes: Long, val totalBytes: Long)
+
 @Composable
 fun TransferHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -51,7 +54,32 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
-        records = withContext(Dispatchers.IO) { operations.list().sortedByDescending { it.createdAtMillis } }
+        val snapshot = withContext(Dispatchers.IO) {
+            val listed = operations.list().sortedByDescending { it.createdAtMillis }
+            val activeStates = setOf(
+                TransferOperationStore.OperationState.QUEUED,
+                TransferOperationStore.OperationState.RUNNING,
+                TransferOperationStore.OperationState.PAUSED,
+                TransferOperationStore.OperationState.CANCEL_REQUESTED
+            )
+            val progress = listed.filter { it.state in activeStates }.mapNotNull { operation ->
+                runCatching {
+                    val info = WorkManager.getInstance(context).getWorkInfosForUniqueWork(
+                        StorageTransferWorker.UNIQUE_PREFIX + operation.id
+                    ).get().firstOrNull() ?: return@runCatching null
+                    operation.id to TransferWorkProgress(
+                        completed = info.progress.getInt(StorageTransferWorker.KEY_COMPLETED, 0),
+                        total = info.progress.getInt(StorageTransferWorker.KEY_TOTAL, operation.items.size),
+                        currentName = info.progress.getString(StorageTransferWorker.KEY_CURRENT_NAME).orEmpty(),
+                        bytes = info.progress.getLong(StorageTransferWorker.KEY_BYTES, 0L),
+                        totalBytes = info.progress.getLong(StorageTransferWorker.KEY_TOTAL_BYTES, 0L)
+                    )
+                }.getOrNull()
+            }.toMap()
+            listed to progress
+        }
+        records = snapshot.first
+        workProgress = snapshot.second
     }
     LaunchedEffect(operations) {
         while (true) {
@@ -117,9 +145,25 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                                 operation.state == TransferOperationStore.OperationState.NEEDS_REVIEW) MaterialTheme.colorScheme.error else Accent)
                         }
                         Text("Destination: ${nameOf(operation.destinationKey)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("${completed}/${operation.items.size} items completed · ${failed} failed / review",
+                        val live = workProgress[operation.id]
+                        val progressTotal = live?.total?.takeIf { it > 0 } ?: operation.items.size
+                        val progressDone = live?.completed?.coerceIn(0, progressTotal) ?: completed
+                        val byteTotal = live?.totalBytes ?: 0L
+                        val byteDone = live?.bytes ?: copiedBytes
+                        Text("${progressDone}/${progressTotal} items · ${failed} failed / review",
                             style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                        if (copiedBytes > 0L) Text("${formatBytes(copiedBytes)} recorded as copied", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        if (operation.state in setOf(TransferOperationStore.OperationState.RUNNING, TransferOperationStore.OperationState.QUEUED,
+                                TransferOperationStore.OperationState.PAUSED, TransferOperationStore.OperationState.CANCEL_REQUESTED)) {
+                            LinearProgressIndicator(
+                                progress = { if (byteTotal > 0L) (byteDone.toFloat() / byteTotal.toFloat()).coerceIn(0f, 1f)
+                                    else progressDone.toFloat() / progressTotal.toFloat() },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (live?.currentName?.isNotBlank() == true) Text("Current: ${live.currentName}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        if (byteTotal > 0L) Text("${formatBytes(byteDone.coerceAtMost(byteTotal))} / ${formatBytes(byteTotal)}",
+                            style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        else if (copiedBytes > 0L) Text("${formatBytes(copiedBytes)} recorded as copied", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                         Text("Started: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(operation.createdAtMillis))}",
                             style = MaterialTheme.typography.labelSmall, color = TextMuted)
                         if (operation.state == TransferOperationStore.OperationState.NEEDS_REVIEW) {
