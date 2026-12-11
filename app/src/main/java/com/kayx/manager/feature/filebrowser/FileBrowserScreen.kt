@@ -637,6 +637,9 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         }
         is Dlg.Tools -> {
             val one = if (s.selected.size == 1) s.selected.first() else null
+            val wifiShareFiles = s.selected.filter {
+                StorageLocation.fromStableKey(it) !is StorageLocation.Saf && File(it).isFile && File(it).canRead()
+            }
             ToolsDialog(buildList {
                 add("Invert selection" to { vm.invertSelection() })
                 add("Select by pattern…" to { dlg = Dlg.Pattern })
@@ -645,6 +648,9 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 add("Move to Private space" to { vm.moveToPrivate(ctx) })
                 add("Duplicate" to { vm.duplicateSelected() })
                 add("Copy path" to { ExternalOps.copyText(ctx, s.selected.joinToString("\n")); vm.notify("Path copied") })
+                if (wifiShareFiles.isNotEmpty()) add("Share selected over Wi-Fi…" to {
+                    onOpenFile(wifiShareFiles.joinToString("\u001f"), Tool.WIFI_SHARE)
+                })
                 if (one != null) add("Create symlink here…" to { dlg = Dlg.Symlink(one) })
                 if (one != null && MultiExtract.canExtract(one)) add("Extract here" to { vm.extractHere(one); vm.clearSelection() })
             }, { dlg = null })
@@ -791,6 +797,12 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 if (StorageLocation.fromStableKey(f.path) is StorageLocation.Saf) vm.notify("Sharing SAF items is not available from this menu yet")
                 else ExternalOps.share(ctx, listOf(File(f.path)))
             })
+            if (!f.isDir && StorageLocation.fromStableKey(f.path) !is StorageLocation.Saf &&
+                File(f.path).isFile && File(f.path).canRead()) {
+                add(MenuEntry("Share over Wi-Fi", Icons.Default.Wifi) {
+                    onOpenFile(f.path, Tool.WIFI_SHARE)
+                })
+            }
             add(MenuEntry("Copy path", Icons.Default.ContentPaste) { ExternalOps.copyText(ctx, f.path); vm.notify("Path copied") })
             if (f.isDir) add(MenuEntry("Add bookmark", Icons.Default.Bookmark) { vm.notify(if (SettingsStore.addBookmark(f.path)) "Bookmark added" else "Already bookmarked") })
             add(MenuEntry("Properties", Icons.Default.Info) { infoFor = f })
