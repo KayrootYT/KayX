@@ -1,3 +1,5 @@
+> Status note (2026-12-11): This plan contains historical phase checklists that were not rewritten after later merged work. Do not treat old unchecked items or the earlier 'current delivery boundary' text as authoritative current status. Phase 8's source-level feature/UI mapping is in `docs/PHASE8_FEATURE_UI_AUDIT.md`; the current end-to-end regression baseline and remaining gates are in `docs/PHASE9_END_TO_END_AUDIT.md`.
+
 # KayX — iOS Glass / Complete Edition
 
 ## Product rules

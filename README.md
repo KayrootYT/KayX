@@ -60,3 +60,8 @@ Open **Tools → Network storage** to connect directly to FTP, explicit FTPS, SF
 - Remembered passwords are optional and stored using an Android Keystore AES-GCM key. Network storage is optional; local file management remains offline-first.
 - Interrupted downloads can resume for FTP/FTPS, SFTP, SMB3, and WebDAV when the server provides the required size/identity checks; unsafe or changed partials are rejected rather than blindly appended. Resumable uploads are not yet supported.
 - Plain FTP is unencrypted and should only be used on trusted networks.
+
+
+## Current end-to-end validation
+
+See [Phase 9 — End-to-End Functional & Regression Audit](docs/PHASE9_END_TO_END_AUDIT.md) for the current repository baseline, verified CI evidence, regression matrix, and remaining device/server validation gates.
