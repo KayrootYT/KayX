@@ -290,6 +290,7 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
         }
         SectionTitle("Inventory")
         ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch) { onPush("", Tool.INVENTORY) }
+        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
         SectionTitle("Clean up")
         ToolRow(
             "Space cleanup",
@@ -326,6 +327,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Installed apps", "Manage apps", Icons.Default.Apps) { onPush("", Tool.APPS) } }
             Box(Modifier.weight(1f)) { ToolTile("Signing keys", "APK certificates", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) } }
         }
+        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
         ToolRow("Smali reference", "Instruction look-up", Icons.Default.Code) { onPush("", Tool.SMALI) }
         SectionTitle("SYSTEM")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
