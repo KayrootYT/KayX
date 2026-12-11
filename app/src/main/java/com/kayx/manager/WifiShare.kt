@@ -160,7 +160,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
         val connection = openShareConnection("$link/$i")
         try {
             var done = 0L
-            var shown = -1L
+            var shown = -1
             connection.inputStream.use { input ->
                 part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
