@@ -55,6 +55,20 @@ class BoundedFileTreeWalkerTest {
             root.deleteRecursively()
         }
     }
+
+    @Test fun zeroDepthIncludesOnlyFilesDirectlyInsideRoot() {
+        val root = Files.createTempDirectory("kayx-zero-depth").toFile()
+        try {
+            val direct = File(root, "direct.txt").apply { writeText("root") }
+            val nested = File(root, "folder/nested.txt").apply { parentFile?.mkdirs(); writeText("nested") }
+            val result = walkFilesBounded(root, maxDepth = 0, parallelism = 3).toSet()
+            assertTrue(direct in result)
+            assertFalse(nested in result)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun handlesManyTopLevelDirectoriesWithFixedWorkerPool() {
         val root = Files.createTempDirectory("kayx-many-folders").toFile()
         try {
@@ -97,6 +111,7 @@ class BoundedFileTreeWalkerTest {
                 try { Thread.sleep(4) } finally { active.decrementAndGet() }
             })
             assertTrue("Worker concurrency must stay within the requested limit", maximum.get() <= 3)
+            assertTrue("Wide roots should use more than one worker", maximum.get() > 1)
         } finally {
             root.deleteRecursively()
         }
