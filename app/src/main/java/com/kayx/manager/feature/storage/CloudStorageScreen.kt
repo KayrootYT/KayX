@@ -134,7 +134,7 @@ class GoogleDrive(private val context: Context) : Cloud {
     }
 }
 
-private data class OneDriveTokens(val access: String, val refresh: String, val expiresIn: Long)
+data class OneDriveTokens(val access: String, val refresh: String, val expiresIn: Long)
 
 /** Microsoft Graph OAuth 2.0 authorization-code + PKCE public-client flow; no client secret is embedded. */
 class OneDrive(private val clientId: String, private val refreshToken: String, private val onRefresh: (String) -> Unit = {}) : Cloud {
