@@ -11,9 +11,9 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Walks a directory without following symbolic links.
  *
- * A fixed number of worker loops consume a shared directory queue. This is deliberately not
- * one Future per top-level directory: a storage root with thousands of folders must not create
- * thousands of queued tasks. Interrupting the caller cancels the workers and stops traversal.
+ * The root itself is the first queue item, so a very wide storage root is processed by the same
+ * bounded worker pool as every other directory. No duplicate top-level File list or Future per
+ * folder is allocated. Interrupting the caller cancels the workers and stops traversal.
  */
 internal fun walkFilesBounded(
     root: File,
@@ -28,10 +28,13 @@ internal fun walkFilesBounded(
 
     data class DirectoryTask(val directory: File, val depth: Int)
 
-    val depthLimit = maxDepth.coerceAtLeast(1) // preserve the previous zero-depth behavior
+    val depthLimit = maxDepth.coerceAtLeast(1)
     val files = ConcurrentLinkedQueue<File>()
     val queue = ConcurrentLinkedQueue<DirectoryTask>()
-    val pending = AtomicInteger(0)
+    val pending = AtomicInteger(1)
+    // Depth -1 makes the root's immediate child directories depth 0, preserving the
+    // established maxDepth behavior (including maxDepth == 0: root files only).
+    queue.add(DirectoryTask(root, -1))
 
     fun addDirectory(directory: File, depth: Int) {
         if (Files.isSymbolicLink(directory.toPath()) || !directory.isDirectory || !includeDirectory(directory)) return
@@ -39,22 +42,7 @@ internal fun walkFilesBounded(
         queue.add(DirectoryTask(directory, depth))
     }
 
-    val rootChildren = root.listFiles()?.toList().orEmpty()
-    for (child in rootChildren) {
-        if (Thread.currentThread().isInterrupted) throw InterruptedException("File walk cancelled")
-        if (Files.isSymbolicLink(child.toPath())) continue
-        when {
-            child.isFile -> {
-                files.add(child)
-                onFileFound(child)
-            }
-            child.isDirectory -> addDirectory(child, 0)
-        }
-    }
-    if (pending.get() == 0) return files.toList()
-    if (maxDepth == 0) return files.toList()
-
-    val workerCount = parallelism.coerceAtMost(4).coerceAtMost(pending.get()).coerceAtLeast(1)
+    val workerCount = parallelism.coerceAtMost(4).coerceAtLeast(1)
     val pool = Executors.newFixedThreadPool(workerCount)
     val workers = (0 until workerCount).map {
         pool.submit(Callable {
@@ -76,10 +64,11 @@ internal fun walkFilesBounded(
                                 onFileFound(child)
                             }
                             child.isDirectory -> {
-                                // Match walkFileTree's maxDepth: depth 1 visits the starting
-                                // directory and its files, but does not descend into child dirs.
-                                if (task.depth + 1 < depthLimit) addDirectory(child, task.depth + 1)
-                                else if (includeDirectory(child)) Unit
+                                // A zero depth still includes files directly inside root, but
+                                // does not descend into any child directory.
+                                if (maxDepth > 0 && task.depth + 1 < depthLimit) {
+                                    addDirectory(child, task.depth + 1)
+                                }
                             }
                         }
                     }
