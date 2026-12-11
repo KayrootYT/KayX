@@ -339,6 +339,10 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) } }
             Box(Modifier.weight(1f)) { ToolTile("Streaming player", "Play from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) } }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { ToolTile("Cloud storage", "Drive · Dropbox · OneDrive", Icons.Default.Cloud) { onPush("", Tool.CLOUD) } }
+            Spacer(Modifier.weight(1f))
+        }
         SectionTitle("FILE TOOLS")
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
