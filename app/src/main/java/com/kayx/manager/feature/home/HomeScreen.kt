@@ -277,6 +277,16 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                 }
                 HorizontalDivider(color = Fg.copy(.08f))
+                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.TRANSFERS) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF6C9CF8), size = 52.dp, contentDescription = "Transfer history")
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Transfer history", style = MaterialTheme.typography.titleSmall)
+                        Text("Background copy and move status", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
+                }
+                HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.RECYCLE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     com.kayx.manager.ui.Icon3D(Icons.Default.DeleteOutline, Color(0xFFFF735F), size = 52.dp, contentDescription = "Recently deleted")
                     Spacer(Modifier.width(14.dp))
