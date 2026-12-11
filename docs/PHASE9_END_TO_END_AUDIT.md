@@ -50,3 +50,13 @@ The current main CI evidence at this baseline:
 ## Definition of done
 
 Phase 9 is complete only when all automated checks pass, the relevant regression tests are added, every user-facing control is proven functional, no existing route regresses, and the Android 16 device checklist is recorded. Until device results are attached, physical-device validation remains OPEN.
+
+## Duplicate-option cleanup completed in this phase
+
+Source inspection found two duplicate cleanup entry points inside the same Space cleanup screen:
+- `Duplicate files` appeared in both the Recommended to clean up list and the File cleanup tile grid. The duplicate tile was removed; the single recommended action remains, retaining SHA-256 review and explicit Recycle Bin confirmation behavior.
+- The Apps section title and its `App cleanup` row repeated the same label. The section is now `Apps` and the unique navigation action is named `Manage installed apps`.
+
+The destructive cleanup action previously ran in a coroutine without an in-progress state. It now shows an indeterminate progress bar and `Deleting selected files…`, disables repeat confirmation/cancel while deletion is active, reports errors through the snackbar, and restores controls in a `finally` block. No fake percentage or unsupported cancellation action is exposed.
+
+These changes preserve the single underlying duplicate-cleanup workflow and existing app-manager route; they remove only redundant presentation, not functionality.
