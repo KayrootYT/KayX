@@ -92,6 +92,7 @@ object OfflineStorageInventory {
             var processedDirectories = 0
             while (pending.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
+                if (processedDirectories >= maxEntries) { truncated = true; break }
                 val current = pending.removeLast()
                 val directory = File(current.path)
                 val depth = current.depth
@@ -114,6 +115,10 @@ object OfflineStorageInventory {
                     if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
                     if (child.isDirectory) {
                         if (depth < maxDepth && child.name !in setOf(".Trash", ".trashed") && !(safeDirectory.name == "Android" && child.name in setOf("data", "obb"))) {
+                            if (!inventoryCanQueueDirectory(processedDirectories + 1, pending.size, maxEntries)) {
+                                truncated = true
+                                break
+                            }
                             pending.add(OfflineStorageScanCheckpoint.PendingDirectory(child.absolutePath, depth + 1))
                         }
                     } else if (child.isFile && child.canRead()) {
@@ -154,6 +159,7 @@ object OfflineStorageInventory {
                 currentCoroutineContext().ensureActive()
                 val (directory, relative, depth) = pending.removeLast()
                 if (!visited.add(directory.uri.toString())) continue
+                if (visited.size > maxEntries) { truncated = true; break }
                 val children = try { directory.listFiles() } catch (_: Exception) {
                     inaccessibleRoots++
                     continue
@@ -165,6 +171,10 @@ object OfflineStorageInventory {
                     val childPath = if (relative.isEmpty()) name else relative + "/" + name
                     if (child.isDirectory) {
                         if (depth < maxDepth && name !in setOf(".Trash", ".trashed") && !(directory.name == "Android" && name in setOf("data", "obb"))) {
+                            if (!inventoryCanQueueDirectory(visited.size, pending.size, maxEntries)) {
+                                truncated = true
+                                break
+                            }
                             pending.add(Triple(child, childPath, depth + 1))
                         }
                     } else if (child.isFile) {
@@ -261,3 +271,7 @@ object OfflineStorageInventory {
         }
     }
 }
+
+/** Bounds scheduled directory work as well as file-result storage. [scheduled] includes the current/visited directory. */
+internal fun inventoryCanQueueDirectory(scheduled: Int, pending: Int, limit: Int): Boolean =
+    scheduled.toLong() + pending.toLong() < limit.toLong()
