@@ -1,3 +1,5 @@
+> Historical snapshot only (2026-11-24). Its remaining-gap list predates Phases 6–8 and is not current status. Use [docs/PHASE9_END_TO_END_AUDIT.md](docs/PHASE9_END_TO_END_AUDIT.md) for the current baseline and open validation gates.
+
 # KayX full-source audit — 2026-11-24
 
 ## Scope and method
