@@ -442,6 +442,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     var freed by remember { mutableStateOf<Long?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, List<ScanFile>>?>(null) }
     var showUnused by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     var usageOk by remember { mutableStateOf(hasUsageAccess(ctx)) }
     val analysis by produceState<CleanupAnalysis?>(StorageScanner.cachedAnalysis(), refresh) { value = withContext(Dispatchers.IO) { StorageScanner.analyze() } }
     val unused by produceState(emptyList<UnusedApp>(), usageOk, refresh) { value = if (usageOk) withContext(Dispatchers.IO) { unusedApps(ctx) } else emptyList() }
@@ -465,7 +466,13 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                 }
             }
             Text("Can be freed up", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-            Button({ ask("Clean up all", reclaim) }, Modifier.fillMaxWidth(.7f), enabled = a != null) { Text("Clean up all") }
+            Button({ ask("Clean up all", reclaim) }, Modifier.fillMaxWidth(.7f), enabled = a != null && !deleting) { Text("Clean up all") }
+            if (deleting) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                    Text("Deleting selected files…", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                }
+            }
 
             GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -488,15 +495,15 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                         runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }.onFailure { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } })
             }
 
-            Section("App cleanup") {
+            Section("Apps") {
                 CleanRow(Icons.AutoMirrored.Filled.Chat, "WhatsApp cleanup", a?.whatsappBytes, onClean = { ask("WhatsApp cache & status files", a?.whatsappJunk.orEmpty()) })
-                CleanRow(Icons.Default.Layers, "App cleanup", null, "Open", onClean = { onOpenTool("", Tool.APPS) })
+                CleanRow(Icons.Default.Layers, "Manage installed apps", null, "Open", onClean = { onOpenTool("", Tool.APPS) })
             }
 
             Section("File cleanup") {
                 val tiles = listOf(
                     Triple("Image cleanup", Icons.Default.Image, "IMAGES"), Triple("Video cleanup", Icons.Default.Movie, "VIDEOS"), Triple("Audio cleanup", Icons.Default.MusicNote, "AUDIO"),
-                    Triple("APKs", Icons.Default.Android, "APKS"), Triple("Large files", Icons.Default.Folder, "LARGE"), Triple("Duplicate files", Icons.Default.FileCopy, "DUPES")
+                    Triple("APKs", Icons.Default.Android, "APKS"), Triple("Large files", Icons.Default.Folder, "LARGE")
                 )
                 tiles.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -522,15 +529,27 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
         AlertDialog({ confirm = null }, title = { Text(title) },
             text = { Text("Permanently delete ${files.size} file(s) (${formatBytes(files.sumOf { it.size })})? This cannot be undone." +
                 if (title.startsWith("Duplicate") || title == "Clean up all") "\nOne original copy of each duplicate is kept." else if (title == "Old temporary files") "\nOnly temporary/partial files older than 30 days and larger than 1 MB are included." else "") },
-            confirmButton = { TextButton({
-                confirm = null
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { StorageScanner.delete(ctx, files) }
-                    freed = r.second; refresh++
-                    snack.showSnackbar("Deleted ${r.first} file(s)")
+            confirmButton = { TextButton(onClick = {
+                if (!deleting) {
+                    deleting = true
+                    scope.launch {
+                        try {
+                            val r = withContext(Dispatchers.IO) { StorageScanner.delete(ctx, files) }
+                            freed = r.second
+                            refresh++
+                            snack.showSnackbar("Deleted ${r.first} file(s)")
+                        } catch (error: Exception) {
+                            snack.showSnackbar("Cleanup failed: ${error.message ?: "Unknown error"}")
+                        } finally {
+                            deleting = false
+                        }
+                    }
                 }
-            }) { Text("Delete", color = DANGER) } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } })
+            }, enabled = !deleting) {
+                if (deleting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text("Delete", color = DANGER)
+            } },
+            dismissButton = { TextButton(onClick = { if (!deleting) confirm = null }, enabled = !deleting) { Text("Cancel") } })
     }
     if (showUnused) AlertDialog({ showUnused = false }, title = { Text("Unused apps (30+ days)") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
