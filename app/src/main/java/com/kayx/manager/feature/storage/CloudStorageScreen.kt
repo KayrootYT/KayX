@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
@@ -136,7 +137,7 @@ class GoogleDrive(private val context: Context) : Cloud {
 private data class OneDriveTokens(val access: String, val refresh: String, val expiresIn: Long)
 
 /** Microsoft Graph OAuth 2.0 authorization-code + PKCE public-client flow; no client secret is embedded. */
-class OneDrive(private val clientId: String, private val refreshToken: String) : Cloud {
+class OneDrive(private val clientId: String, private val refreshToken: String, private val onRefresh: (String) -> Unit = {}) : Cloud {
     override val root = "root"
     private var accessToken = ""
     private var expiresAt = 0L
@@ -153,6 +154,7 @@ class OneDrive(private val clientId: String, private val refreshToken: String) :
         val json = JSONObject(Request.Builder().url("https://login.microsoftonline.com/common/oauth2/v2.0/token")
             .post(form).build().readText())
         accessToken = json.getString("access_token")
+        json.optString("refresh_token").takeIf { it.isNotBlank() }?.let(onRefresh)
         expiresAt = System.currentTimeMillis() + (json.optLong("expires_in", 3600) - 60) * 1000
         return accessToken
     }
@@ -262,6 +264,19 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
         info = quota?.let { "Storage used ${gb(it.first)}" + (it.second?.let { total -> " / ${gb(total)}" } ?: "") }.orEmpty()
     }
+    val googleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            runCloud {
+                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
+                val provider = GoogleDrive(context.applicationContext)
+                val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
+                vault.put("google_connected", "1"); version++
+                cloud = provider; path = listOf("root"); items = found.sortedBy { it.name.lowercase() }
+                info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
+            }
+        } else info = "Google permission was not granted."
+    }
+
     fun connectGoogle() {
         val auth = Identity.getAuthorizationClient(context)
         auth.authorize(driveAuth()).addOnSuccessListener { result ->
@@ -275,18 +290,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
             }
         }.addOnFailureListener { info = "Google sign-in failed: ${it.message}" }
-    }
-    val googleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            runCloud {
-                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
-                val provider = GoogleDrive(context.applicationContext)
-                val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-                vault.put("google_connected", "1"); version++
-                cloud = provider; path = listOf("root"); items = found.sortedBy { it.name.lowercase() }
-                info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
-            }
-        } else info = "Google permission was not granted."
     }
 
     BackHandler {
@@ -349,8 +352,12 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                                 onClick = {
                                     runCloud {
                                         val id = oneDriveClientId.trim()
-                                        val tokens = withContext(Dispatchers.IO) { OneDrive.exchange(id, oneDriveCode, verifier) }
-                                        val provider = OneDrive(id, tokens.refresh)
+                                        val redirect = Uri.parse(oneDriveCode.trim())
+                                        val returnedState = redirect.getQueryParameter("state")
+                                        check(returnedState == state) { "Microsoft sign-in state mismatch. Copy the complete redirect URL from the same sign-in attempt." }
+                                        val authCode = redirect.getQueryParameter("code") ?: error("The redirect URL does not contain an authorization code.")
+                                        val tokens = withContext(Dispatchers.IO) { OneDrive.exchange(id, authCode, verifier) }
+                                        val provider = OneDrive(id, tokens.refresh) { refreshed -> vault.put("onedrive_refresh", refreshed) }
                                         val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
                                         vault.put("onedrive_refresh", tokens.refresh)
                                         vault.put("onedrive_client_id", id)
@@ -360,7 +367,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                                         oneDriveCode = ""
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Verify code & connect OneDrive") }
-                            if (vault.get("onedrive_refresh") != null) TextButton(onClick = {
+                            if (vault.get("onedrive_refresh") != null) {\n                                Button(onClick = {\n                                    val refresh = vault.get("onedrive_refresh")\n                                    if (refresh != null) {\n                                        val provider = OneDrive(oneDriveClientId.trim(), refresh) { updated -> vault.put("onedrive_refresh", updated) }\n                                        openCloud(provider)\n                                    }\n                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Open connected OneDrive") }\n                                TextButton(onClick = {
                                 vault.remove("onedrive_refresh"); version++; info = "OneDrive disconnected from KayX"
                             }) { Text("Disconnect OneDrive") }
                         }
