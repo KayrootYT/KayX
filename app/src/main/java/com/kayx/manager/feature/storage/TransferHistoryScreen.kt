@@ -45,6 +45,12 @@ private data class TransferWorkProgress(val completed: Int, val total: Int, val 
 
 private fun markTransferNeedsReview(store: TransferOperationStore, operationId: String) {
     val operation = store.list().firstOrNull { it.id == operationId } ?: return
+    if (operation.state == TransferOperationStore.OperationState.QUEUED) {
+        // A queued request that WorkManager has already stopped never entered the worker's
+        // RUNNING phase, so it is safe to surface as a normal failed enqueue.
+        store.update(operation.copy(state = TransferOperationStore.OperationState.FAILED))
+        return
+    }
     if (operation.state !in setOf(
             TransferOperationStore.OperationState.RUNNING,
             TransferOperationStore.OperationState.PAUSED,
