@@ -113,8 +113,25 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
                     candidates else emptyList()
             } else emptyList()
 
-            val control = FileOps.TransferControl(externalCommand = { commands.command(operationId).name })
+            val control = FileOps.TransferControl(externalCommand = {
+                val command = commands.command(operationId)
+                val requestedState = when (command) {
+                    TransferCommandStore.Command.RUN -> TransferOperationStore.OperationState.RUNNING
+                    TransferCommandStore.Command.PAUSE -> TransferOperationStore.OperationState.PAUSED
+                    TransferCommandStore.Command.CANCEL -> TransferOperationStore.OperationState.CANCEL_REQUESTED
+                }
+                if (durable.state != requestedState &&
+                    durable.state !in setOf(TransferOperationStore.OperationState.COMPLETED,
+                        TransferOperationStore.OperationState.CANCELLED, TransferOperationStore.OperationState.FAILED,
+                        TransferOperationStore.OperationState.NEEDS_REVIEW)) {
+                    durable = durable.copy(state = requestedState)
+                    operations.update(durable)
+                }
+                command.name
+            })
             var lastCompleted = 0
+            var lastReportedIndex = -1
+            var lastProgressWriteAt = 0L
             val transfer = StorageTransferRepository().transfer(
                 app,
                 durable.items.map { it.sourceKey },
@@ -123,11 +140,16 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
                 durable.conflictPolicy,
                 control,
                 onProgress = { completed, total, name, bytes, totalBytes ->
-                    setProgressAsync(workDataOf(
-                        KEY_COMPLETED to completed, KEY_TOTAL to total,
-                        KEY_CURRENT_NAME to name, KEY_BYTES to bytes, KEY_TOTAL_BYTES to totalBytes
-                    ))
-                    setForegroundAsync(createForegroundInfo(completed, total, name))
+                    val now = System.currentTimeMillis()
+                    if (completed != lastReportedIndex || now - lastProgressWriteAt >= 500L) {
+                        setProgressAsync(workDataOf(
+                            KEY_COMPLETED to completed, KEY_TOTAL to total,
+                            KEY_CURRENT_NAME to name, KEY_BYTES to bytes, KEY_TOTAL_BYTES to totalBytes
+                        ))
+                        setForegroundAsync(createForegroundInfo(completed, total, name))
+                        lastReportedIndex = completed
+                        lastProgressWriteAt = now
+                    }
                     if (completed != lastCompleted) {
                         recovery.updateProgress(completed)
                         lastCompleted = completed

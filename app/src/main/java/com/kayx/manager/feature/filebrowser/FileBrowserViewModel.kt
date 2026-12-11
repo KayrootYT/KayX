@@ -2,7 +2,6 @@ package com.kayx.manager.feature.filebrowser
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.getWorkInfosForUniqueWorkFlow
 import com.kayx.manager.data.archive.ArchiveRepository
 import android.content.Context
 import android.net.Uri
@@ -36,7 +35,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -989,10 +987,14 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch {
             val manager = androidx.work.WorkManager.getInstance(context)
             val uniqueName = com.kayx.manager.data.filesystem.StorageTransferWorker.UNIQUE_PREFIX + operationId
-            var finalHandled = false
-            manager.getWorkInfosForUniqueWorkFlow(uniqueName).collect { infos ->
-                if (finalHandled) return@collect
-                val info = infos.firstOrNull() ?: return@collect
+            while (isActive) {
+                val info = withContext(Dispatchers.IO) {
+                    manager.getWorkInfosForUniqueWork(uniqueName).get().firstOrNull()
+                }
+                if (info == null) {
+                    delay(300)
+                    continue
+                }
                 val completed = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_COMPLETED, 0)
                 val total = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_TOTAL, keys.size)
                 val currentName = info.progress.getString(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_CURRENT_NAME) ?: "Transferring"
@@ -1004,9 +1006,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                             transferProgress = TransferProgress(completed, total, currentName, cut, completedBytes, totalBytes)
                         )
                     }
-                    return@collect
+                    delay(300)
+                    continue
                 }
-                finalHandled = true
                 val finalOperation = withContext(Dispatchers.IO) {
                     operationStore.list().firstOrNull { it.id == operationId }
                 }
@@ -1040,7 +1042,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     FileOperationSounds.play(appContext, if (cut) FileActionSound.MOVE else FileActionSound.COPY)
                 }
                 reload()
-                return@collect
+                break
             }
         }
     }

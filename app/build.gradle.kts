@@ -58,6 +58,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // WorkManager async APIs expose Guava ListenableFuture in their public signatures.
+    implementation("com.google.guava:listenablefuture:1.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
     // Bounded, local PDF text extraction (Apache PDFBox Android port).
