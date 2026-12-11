@@ -178,6 +178,28 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSegmentedRow("Add new bookmarks at", listOf("Bottom", "Top"), if (SettingsStore.bookmarksOnTop) 1 else 0) { SettingsStore.updateBookmarksOnTop(it == 1) }
             }
 
+            // ---------------- Per-extension open defaults ----------------
+            IosSection("Default file actions", "Set a default from the Files tab's Open with… dialog. Review or remove saved defaults here.") {
+                val defaults = SettingsStore.openDefaults.toSortedMap()
+                if (defaults.isEmpty()) {
+                    Text("No custom file-opening defaults are set.", color = p.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                } else {
+                    defaults.forEach { (extension, target) ->
+                        IosRow(
+                            title = ".$extension",
+                            subtitle = if (target.startsWith("b:")) "Built-in · ${target.removePrefix("b:")}" else "App · ${target.removePrefix("a:").substringBefore('/')}",
+                            icon = Icons.Default.InsertDriveFile,
+                            iconBg = Blue,
+                            trailing = {
+                                IconButton(onClick = { SettingsStore.setDefaultOpen(extension, null) }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Remove .$extension default")
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
             // ---------------- Settings backup ----------------
             IosSection("Settings backup", "Export and restore appearance and tool preferences. File paths, SAF grants, credentials and private data are never included.") {
                 IosRow("Export settings", icon = Icons.Default.FileUpload, iconBg = Blue, chevron = true,
