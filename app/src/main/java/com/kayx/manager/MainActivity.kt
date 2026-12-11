@@ -72,6 +72,12 @@ class MainActivity : ComponentActivity() {
             .apply { isDaemon = true; start() }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Release cached previews when Android signals background or memory pressure.
+        com.kayx.manager.ui.Thumbs.trimMemory(level)
+    }
+
     override fun onStop() {
         if (privateSessionActive.value && PrivateSpace.isUnlocked()) {
             // Require a fresh PIN immediately; vault persistence and plaintext cleanup run off the main thread.

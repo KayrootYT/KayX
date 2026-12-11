@@ -13,6 +13,13 @@ import org.junit.rules.TemporaryFolder
 class OfflineStorageInventorySnapshotStoreTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
 
+    @Test fun directoryQueueIsBoundedByTheSameBudgetAsInventoryEntries() {
+        assertTrue(inventoryCanQueueDirectory(scheduled = 1, pending = 0, limit = 2))
+        assertFalse(inventoryCanQueueDirectory(scheduled = 1, pending = 0, limit = 1))
+        assertTrue(inventoryCanQueueDirectory(scheduled = 1, pending = 1, limit = 3))
+        assertFalse(inventoryCanQueueDirectory(scheduled = 1, pending = 1, limit = 2))
+    }
+
     @Test fun savesAndRestoresBoundedMetadataSnapshot() {
         val root = temporaryFolder.newFolder("storage")
         val file = File(root, "photo.jpg").apply { writeText("image-data") }

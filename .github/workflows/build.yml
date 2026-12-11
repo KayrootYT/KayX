@@ -86,6 +86,14 @@ jobs:
             export KAYX_KEY_PASSWORD=changeit
           fi
           ./gradlew assembleRelease --no-daemon
+      - name: Audit release dependency graph and license notices
+        run: |
+          mkdir -p app/build/reports/phase7
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/phase7/release-runtime-dependencies.txt
+          test -s app/build/reports/phase7/release-runtime-dependencies.txt
+          test -s THIRD_PARTY_NOTICES.md
+          grep -qi "junrar" app/build/reports/phase7/release-runtime-dependencies.txt
+          echo "Release runtime dependency graph captured; third-party notices present."
       - name: Verify APK artifact + native libs
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
@@ -102,6 +110,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
+          unzip -Z1 "$RELEASE_APK" | grep -E '^META-INF/(LICENSE|NOTICE)' >/dev/null
           "$AAPT" dump badging "$RELEASE_APK" | grep -q "targetSdkVersion:'36'"
           ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort | tail -n 1)"
           test -x "$ZIPALIGN"
@@ -132,6 +141,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/androidTest/debug/*.apk
+            app/build/reports/phase7/release-runtime-dependencies.txt
           if-no-files-found: error
 
   notify-telegram:

@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Unified, cancellable on-device search engine.
@@ -57,6 +59,8 @@ class FileSearchEngine(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Index>?): Boolean = size > 2
     }
     private val lock = Any()
+    // Prevent concurrent query edits from building duplicate 50k-entry indexes at once.
+    private val indexBuildMutex = Mutex()
 
     fun invalidate() = synchronized(lock) { indexes.clear() }
 
@@ -85,10 +89,14 @@ class FileSearchEngine(
         val rootPath = runCatching { root.canonicalPath }.getOrElse { root.absolutePath }
         val cacheKey = "$rootPath|hidden=${request.showHidden}|depth=${request.maxDepth.coerceIn(1, 128)}"
         val now = System.currentTimeMillis()
-        val index = synchronized(lock) { indexes[cacheKey]?.takeIf { now - it.createdAt <= indexTtlMs } }
-            ?: buildIndex(root, request.showHidden, request.maxDepth.coerceIn(1, 128), rootPath).also {
-                synchronized(lock) { indexes[cacheKey] = it }
-            }
+        val cached = synchronized(lock) { indexes[cacheKey]?.takeIf { now - it.createdAt <= indexTtlMs } }
+        val index = cached ?: indexBuildMutex.withLock {
+            currentCoroutineContext().ensureActive()
+            synchronized(lock) { indexes[cacheKey]?.takeIf { System.currentTimeMillis() - it.createdAt <= indexTtlMs } }
+                ?: buildIndex(root, request.showHidden, request.maxDepth.coerceIn(1, 128), rootPath).also {
+                    synchronized(lock) { indexes[cacheKey] = it }
+                }
+        }
 
         val extensions = request.allowedExtensions.map { it.removePrefix(".").lowercase() }.filter { it.isNotBlank() }.toSet()
         val cap = request.maxResults.coerceIn(1, 100_000)
@@ -136,13 +144,15 @@ class FileSearchEngine(
         isActive: () -> Boolean = { true }
     ): FileSearchResult = withContext(Dispatchers.IO) {
         if (request.query.isBlank()) return@withContext FileSearchResult(emptyList(), 0, false)
+        // Content reads stay capped even if a caller supplies a larger value.
+        val safeBytesPerFile = maxBytesPerFile.coerceIn(1L, 2_000_000L)
         val candidates = search(request.copy(query = "*", mode = SearchMode.CONTAINS, includeDirectories = false, maxResults = 100_000))
         val matches = ArrayList<FileItem>()
         val needle = request.query
         for (item in candidates.items) {
             currentCoroutineContext().ensureActive()
             if (!isActive()) break
-            if (item.isDir || item.size > maxBytesPerFile) continue
+            if (item.isDir || item.size > safeBytesPerFile) continue
             val file = File(item.path)
             val found = runCatching {
                 val binary = file.inputStream().use { input ->

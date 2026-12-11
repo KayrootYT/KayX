@@ -171,6 +171,7 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
 
         val refreshed = LinkedHashMap<String, OfflineStorageInventory.Entry>()
         var visitedFiles = 0
+        var visitedDirectories = 0
         var truncated = false
         for ((root, recursive) in roots.values) {
             when (root) {
@@ -185,10 +186,17 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                         val canonical = runCatching { directory.canonicalFile }.getOrNull() ?: continue
                         if (canonical.path != directory.absolutePath || !visited.add(canonical.path) ||
                             java.nio.file.Files.isSymbolicLink(directory.toPath())) continue
+                        if (++visitedDirectories > MAX_REFRESH_DIRECTORIES) { truncated = true; break }
                         for (child in directory.listFiles() ?: emptyArray()) {
                             if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
                             if (child.isDirectory) {
-                                if (recursive && depth < 24 && !(directory.name == "Android" && child.name in setOf("data", "obb"))) queue.add(child to depth + 1)
+                                if (recursive && depth < 24 && !(directory.name == "Android" && child.name in setOf("data", "obb"))) {
+                                    if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
+                                        truncated = true
+                                        break
+                                    }
+                                    queue.add(child to depth + 1)
+                                }
                             } else if (child.isFile && child.canRead()) {
                                 if (++visitedFiles > 5_000) { truncated = true; break }
                                 val path = runCatching { child.canonicalPath }.getOrNull() ?: continue
@@ -210,12 +218,19 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                     while (queue.isNotEmpty()) {
                         val (directory, relative, depth) = queue.removeFirst()
                         if (!visited.add(directory.uri.toString())) continue
+                        if (++visitedDirectories > MAX_REFRESH_DIRECTORIES) { truncated = true; break }
                         for (child in runCatching { directory.listFiles().toList() }.getOrDefault(emptyList())) {
                             val name = child.name ?: continue
                             if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
                             val childPath = if (relative.isBlank()) name else "$relative/$name"
                             if (child.isDirectory) {
-                                if (recursive && depth < 24 && !(directory.name == "Android" && name in setOf("data", "obb"))) queue.add(Triple(child, childPath, depth + 1))
+                                if (recursive && depth < 24 && !(directory.name == "Android" && name in setOf("data", "obb"))) {
+                                    if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
+                                        truncated = true
+                                        break
+                                    }
+                                    queue.add(Triple(child, childPath, depth + 1))
+                                }
                             } else if (child.isFile) {
                                 if (++visitedFiles > 5_000) { truncated = true; break }
                                 val key = StorageLocation.Saf(root.treeUri, childPath).stableKey()
@@ -262,6 +277,7 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
         const val MAGIC = 0x4B584953 // KXIS
         const val VERSION = 1
         const val MAX_ENTRIES = 50_000
+        const val MAX_REFRESH_DIRECTORIES = 5_000
         const val MAX_BYTES = 16 * 1024 * 1024
         const val DEFAULT_LARGE_BYTES = 100L * 1024 * 1024
         const val DEFAULT_OLD_AGE_DAYS = 180L
