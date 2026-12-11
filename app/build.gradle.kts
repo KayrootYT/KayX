@@ -88,6 +88,9 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     // Offline QR / barcode scanner (Apache 2.0, no Google Play services, no network)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Direct Google Drive OAuth and provider API transport.
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     // Android's local-unit-test org.json stubs throw "Method ... not mocked".
     // Use the real JSON implementation for MCP JSON-RPC protocol tests.

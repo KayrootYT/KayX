@@ -46,6 +46,8 @@ The following direct dependencies are also declared in `app/build.gradle.kts`. T
 | SMBJ | 0.13.0 | Apache-2.0 | https://github.com/hierynomus/smbj |
 | Shizuku API and provider | 13.1.5 | Apache-2.0 | https://github.com/RikkaApps/Shizuku-API |
 | ZXing Android Embedded | 4.3.0 | Apache-2.0 | https://github.com/journeyapps/zxing-android-embedded |
+| Google Play Services Auth | 21.2.0 | Apache-2.0 | https://developers.google.com/android/guides/overview |
+| OkHttp | 4.12.0 | Apache-2.0 | https://square.github.io/okhttp/ |
 | JUnit | 4.13.2 (test only) | EPL-1.0 | https://github.com/junit-team/junit4 |
 | kotlinx.coroutines | 1.8.1 (test only) | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines |
 | SLF4J API | transitive runtime dependency of Junrar | MIT | https://www.slf4j.org/license.html |

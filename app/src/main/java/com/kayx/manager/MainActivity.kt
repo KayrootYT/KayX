@@ -191,6 +191,10 @@ class MainActivity : ComponentActivity() {
                             Tool.ARSC -> ArscViewerScreen(t.first, close)
                             Tool.FTP -> NetworkStorageScreen(close)
                             Tool.CLOUD -> com.kayx.manager.feature.storage.CloudStorageScreen(close)
+                            Tool.WIFI_SHARE -> {
+                                if (t.first.isBlank()) WifiShareScreen(emptyList(), close)
+                                else WifiShareScreen(t.first.split('\u001f').filter { it.isNotBlank() }.map { java.io.File(it) }, close)
+                            }
                             Tool.ROOT -> RootExplorerScreen(close)
                         }
                     } else if (safTree != null) {
