@@ -43,6 +43,22 @@ import kotlinx.coroutines.withContext
 
 private data class TransferWorkProgress(val completed: Int, val total: Int, val currentName: String, val bytes: Long, val totalBytes: Long)
 
+private fun markTransferNeedsReview(store: TransferOperationStore, operationId: String) {
+    val operation = store.list().firstOrNull { it.id == operationId } ?: return
+    if (operation.state !in setOf(
+            TransferOperationStore.OperationState.RUNNING,
+            TransferOperationStore.OperationState.PAUSED,
+            TransferOperationStore.OperationState.CANCEL_REQUESTED
+        )) return
+    store.update(operation.copy(
+        state = TransferOperationStore.OperationState.NEEDS_REVIEW,
+        items = operation.items.map { item ->
+            if (item.state == TransferOperationStore.ItemState.RUNNING)
+                item.copy(state = TransferOperationStore.ItemState.NEEDS_REVIEW) else item
+        }
+    ))
+}
+
 @Composable
 fun TransferHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -63,14 +79,14 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                 TransferOperationStore.OperationState.PAUSED,
                 TransferOperationStore.OperationState.CANCEL_REQUESTED
             )
-            var interruptedWorkerFound = false
+            val stoppedOperationIds = mutableSetOf<String>()
             val progress = listed.filter { it.state in activeStates }.mapNotNull { operation ->
                 runCatching {
                     val info = WorkManager.getInstance(context).getWorkInfosForUniqueWork(
                         StorageTransferWorker.UNIQUE_PREFIX + operation.id
                     ).get().firstOrNull() ?: return@runCatching null
                     if (info.state in setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED)) {
-                        interruptedWorkerFound = true
+                        stoppedOperationIds += operation.id
                     }
                     operation.id to TransferWorkProgress(
                         completed = info.progress.getInt(StorageTransferWorker.KEY_COMPLETED, 0),
@@ -81,7 +97,7 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                     )
                 }.getOrNull()
             }.toMap()
-            if (interruptedWorkerFound) operations.recoverInterrupted()
+            stoppedOperationIds.forEach { markTransferNeedsReview(operations, it) }
             operations.list().sortedByDescending { it.createdAtMillis } to progress
         }
         records = snapshot.first
@@ -208,7 +224,7 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                                             val ok = withContext(Dispatchers.IO) { commands.set(operation.id, TransferCommandStore.Command.RUN) }
                                             snack.showSnackbar(if (ok) "Resume requested" else "Could not save resume request")
                                         } else {
-                                            withContext(Dispatchers.IO) { operations.recoverInterrupted() }
+                                            withContext(Dispatchers.IO) { markTransferNeedsReview(operations, operation.id) }
                                             snack.showSnackbar("Worker is no longer active. Transfer marked for manual review; inspect files before retrying.")
                                         }
                                         busy = false
@@ -232,7 +248,7 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
                                             val ok = withContext(Dispatchers.IO) { commands.set(operation.id, TransferCommandStore.Command.CANCEL) }
                                             snack.showSnackbar(if (ok) "Cancel requested" else "Could not save cancel request")
                                         } else {
-                                            withContext(Dispatchers.IO) { operations.recoverInterrupted() }
+                                            withContext(Dispatchers.IO) { markTransferNeedsReview(operations, operation.id) }
                                             snack.showSnackbar("Worker is no longer active. Transfer marked for manual review.")
                                         }
                                         busy = false
