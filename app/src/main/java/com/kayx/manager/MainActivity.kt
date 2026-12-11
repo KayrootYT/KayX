@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Tool.CLEANUP -> com.kayx.manager.feature.storage.CleanupScreen(close) { f, k -> push(f, k) }
                             Tool.INVENTORY -> com.kayx.manager.feature.storage.StorageInventoryScreen(close)
+                            Tool.TRANSFERS -> com.kayx.manager.feature.storage.TransferHistoryScreen(close)
                             Tool.ARSC -> ArscViewerScreen(t.first, close)
                             Tool.FTP -> NetworkStorageScreen(close)
                             Tool.ROOT -> RootExplorerScreen(close)

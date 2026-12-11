@@ -131,7 +131,10 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 )
                 IosDivider()
                 IosSwitchRow("3D icons", SettingsStore.icons3d, SettingsStore::updateIcons3d,
-                    icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection. Folders always keep the folder shape.")
+                    icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection.")
+                IosDivider()
+                IosSwitchRow("Folder icons reflect contents", SettingsStore.folderIcons, SettingsStore::updateFolderIcons,
+                    icon = Icons.Default.Folder, iconBg = Orange, subtitle = "Use image, video, music or document artwork for folders when available.")
             }
 
             // ---------------- File manager ----------------
@@ -143,6 +146,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSwitchRow("Dual pane: swipe tabs (full screen)", SettingsStore.dualTabs, SettingsStore::updateDualTabs, Icons.Default.ViewColumn, Blue)
                 IosDivider(58.dp)
                 IosSwitchRow("Confirm before delete", SettingsStore.confirmDelete, SettingsStore::updateConfirmDelete, Icons.Default.Delete, Red)
+                IosDivider(58.dp)
+                IosSwitchRow("Use Recycle Bin", SettingsStore.useRecycleBin, SettingsStore::updateUseRecycleBin,
+                    Icons.Default.DeleteSweep, Red, subtitle = "On: move deletions to Recycle Bin. Off: delete permanently after confirmation.")
                 IosDivider(58.dp)
                 IosSwitchRow("File operation sounds", SettingsStore.operationSounds, SettingsStore::updateOperationSounds,
                     Icons.Default.VolumeUp, Purple, subtitle = "Different subtle sounds for copy, move, delete, rename and extract.")
@@ -172,6 +178,44 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSegmentedRow("Add new bookmarks at", listOf("Bottom", "Top"), if (SettingsStore.bookmarksOnTop) 1 else 0) { SettingsStore.updateBookmarksOnTop(it == 1) }
             }
 
+            // ---------------- Home folder ----------------
+            IosSection("Home folder", "Use Set as Home from the Files tab's folder menu. The Home screen opens this location; clear it to return to shared storage.") {
+                val savedHome = SettingsStore.homePath
+                IosRow(
+                    title = "Current Home folder",
+                    subtitle = savedHome.ifBlank { "Default · shared storage" },
+                    icon = Icons.Default.Home,
+                    iconBg = Blue,
+                    trailing = {
+                        if (savedHome.isNotBlank()) IconButton(onClick = { SettingsStore.updateHomePath("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Reset Home folder")
+                        }
+                    }
+                )
+            }
+
+            // ---------------- Per-extension open defaults ----------------
+            IosSection("Default file actions", "Set a default from the Files tab's Open with… dialog. Review or remove saved defaults here.") {
+                val defaults = SettingsStore.openDefaults.toSortedMap()
+                if (defaults.isEmpty()) {
+                    Text("No custom file-opening defaults are set.", color = p.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                } else {
+                    defaults.forEach { (extension, target) ->
+                        IosRow(
+                            title = ".$extension",
+                            subtitle = if (target.startsWith("b:")) "Built-in · ${target.removePrefix("b:")}" else "App · ${target.removePrefix("a:").substringBefore('/')}",
+                            icon = Icons.Default.Description,
+                            iconBg = Blue,
+                            trailing = {
+                                IconButton(onClick = { SettingsStore.setDefaultOpen(extension, null) }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Remove .$extension default")
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
             // ---------------- Settings backup ----------------
             IosSection("Settings backup", "Export and restore appearance and tool preferences. File paths, SAF grants, credentials and private data are never included.") {
                 IosRow("Export settings", icon = Icons.Default.FileUpload, iconBg = Blue, chevron = true,
@@ -190,6 +234,14 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSwitchRow("Syntax highlighting", SettingsStore.syntaxHighlight, SettingsStore::updateSyntaxHighlight, Icons.Default.Code, Blue, subtitle = "XML, HTML, JSON, Smali, code (files up to 200 KB)")
                 IosDivider(58.dp)
                 IosSwitchRow("Create .bak on save", SettingsStore.editorBackup, SettingsStore::updateEditorBackup, Icons.Default.Save, Green)
+                IosDivider(58.dp)
+                IosSwitchRow("Soft wrap", SettingsStore.editorSoftWrap, SettingsStore::updateEditorSoftWrap, Icons.Default.Description, Blue)
+                IosDivider(58.dp)
+                IosSwitchRow("Code completion", SettingsStore.editorCompletion, SettingsStore::updateEditorCompletion, Icons.Default.Code, Purple,
+                    subtitle = "Auto-close pairs and auto-indent.")
+                IosDivider(58.dp)
+                IosSwitchRow("Smooth editor mode", SettingsStore.editorSmooth, SettingsStore::updateEditorSmooth, Icons.Default.Timeline, Teal,
+                    subtitle = "Disable syntax highlighting for smoother editing.")
             }
 
             // ---------------- Hex viewer ----------------
@@ -211,6 +263,10 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             // ---------------- HTML preview ----------------
             IosSection("HTML preview", "Opens .html files in a built-in viewer. Local files only; no network access is added.") {
                 IosSwitchRow("Enable JavaScript", SettingsStore.htmlJavaScript, SettingsStore::updateHtmlJavaScript, Icons.Default.Language, Teal)
+                IosDivider()
+                IosSegmentedRow("When tapping an HTML file", listOf("Ask", "Edit", "Preview"), SettingsStore.htmlTapAction) {
+                    SettingsStore.updateHtmlTapAction(it)
+                }
             }
 
             // ---------------- Storage ----------------

@@ -265,6 +265,22 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Text("Storage and services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val savedHome = SettingsStore.homePath
+                val homeLocationValid = remember(savedHome, ctx) {
+                    savedHome.isNotBlank() && (
+                        File(savedHome).isDirectory ||
+                            runCatching {
+                                val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
+                                    as? com.kayx.manager.data.filesystem.StorageLocation.Saf
+                                saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
+                                    .contains(android.net.Uri.parse(saf.treeUri))
+                            }.getOrDefault(false)
+                    )
+                }
+                val homeTarget = if (homeLocationValid) savedHome else root.absolutePath
+                val homeStatsPath = if (homeTarget.startsWith("/")) homeTarget else root.absolutePath
+                StorageRow("Home folder", Icons.Default.Home, Color(0xFF55A8FF), homeStatsPath) { onOpen(homeTarget) }
+                HorizontalDivider(color = Fg.copy(.08f))
                 StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -273,6 +289,16 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Column(Modifier.weight(1f)) {
                         Text("Cross-device services", style = MaterialTheme.typography.titleSmall)
                         Text("FTP and network file transfer", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
+                }
+                HorizontalDivider(color = Fg.copy(.08f))
+                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.TRANSFERS) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF6C9CF8), size = 52.dp, contentDescription = "Transfer history")
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Transfer history", style = MaterialTheme.typography.titleSmall)
+                        Text("Background copy and move status", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                 }
