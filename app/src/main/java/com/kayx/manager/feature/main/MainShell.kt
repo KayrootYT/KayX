@@ -340,8 +340,8 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Streaming player", "Play from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) } }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Cloud storage", "Drive · Dropbox · OneDrive", Icons.Default.Cloud) { onPush("", Tool.CLOUD) } }
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { ToolTile("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud) { onPush("", Tool.CLOUD) } }
+            Box(Modifier.weight(1f)) { ToolTile("Wi-Fi Share", "Send and receive by QR", Icons.Default.Wifi) { onPush("", Tool.WIFI_SHARE) } }
         }
         SectionTitle("FILE TOOLS")
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
