@@ -60,15 +60,18 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     suspend fun refresh() {
         loading = true
         locations = withContext(Dispatchers.IO) {
-            cloudTreeUris(context).mapNotNull { rawUri ->
+            val granted = SafRepository.persistedTrees(context).map { it.toString() }.toSet()
+            val connected = cloudTreeUris(context).filter { it in granted }
+            val resolved = connected.mapNotNull { rawUri ->
                 val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return@mapNotNull null
-                if (!SafRepository.persistedTrees(context).contains(uri)) return@mapNotNull null
                 runCatching {
                     val root = SafRepository.tree(context, uri) ?: return@runCatching null
                     CloudLocation(uri, root.name?.takeIf { it.isNotBlank() } ?: "Connected storage",
                         cloudProviderLabel(context, uri), SafRepository.hasWriteAccess(context, uri))
                 }.getOrNull()
             }
+            saveCloudTreeUris(context, resolved.map { it.uri.toString() }.toSet())
+            resolved
         }
         loading = false
     }
