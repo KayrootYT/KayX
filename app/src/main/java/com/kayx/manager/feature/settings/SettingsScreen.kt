@@ -188,7 +188,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                         IosRow(
                             title = ".$extension",
                             subtitle = if (target.startsWith("b:")) "Built-in · ${target.removePrefix("b:")}" else "App · ${target.removePrefix("a:").substringBefore('/')}",
-                            icon = Icons.Default.InsertDriveFile,
+                            icon = Icons.Default.Description,
                             iconBg = Blue,
                             trailing = {
                                 IconButton(onClick = { SettingsStore.setDefaultOpen(extension, null) }) {
