@@ -41,6 +41,7 @@ Audited the repository source tree and cross-checked the main navigation routes,
 | Settings | Hidden files, dual-pane defaults, swipe-tab mode, delete confirmation, Recycle Bin policy, operation sounds, default sort | Settings → File manager | Recycle Bin and folder-icon controls were missing and are now exposed |
 | Settings | Filename matching and modified-age filter | Settings → File search | Present |
 | Settings | Bookmark order and settings export/import | Settings → Bookmarks / Settings backup | Present |
+| Settings | Per-extension Open with defaults | Settings → Default file actions; remove saved defaults, create/change via Files → Open with… | Management UI added in this phase |
 | Settings | Editor font, syntax highlighting, backup, soft-wrap, completion, smooth mode | Settings → Text editor | Soft-wrap, completion and smooth-mode controls were missing and are now exposed |
 | Settings | Hex bytes per row and image maximum zoom | Settings → Hex editor / Image viewer | Present |
 | Settings | JavaScript and HTML tap behavior (Ask/Edit/Preview) | Settings → HTML preview | HTML tap behavior was missing and is now exposed |
