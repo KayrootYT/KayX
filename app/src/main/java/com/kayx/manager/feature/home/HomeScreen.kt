@@ -293,6 +293,16 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                     Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                 }
                 HorizontalDivider(color = Fg.copy(.08f))
+                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.CLOUD) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Cloud, Color(0xFF4C9BEE), size = 52.dp, contentDescription = "Cloud storage")
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Cloud storage", style = MaterialTheme.typography.titleSmall)
+                        Text("Google Drive and connected providers", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
+                }
+                HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.TRANSFERS) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF6C9CF8), size = 52.dp, contentDescription = "Transfer history")
                     Spacer(Modifier.width(14.dp))
