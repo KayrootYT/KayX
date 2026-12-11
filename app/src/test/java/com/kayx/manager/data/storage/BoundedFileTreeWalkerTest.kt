@@ -55,4 +55,31 @@ class BoundedFileTreeWalkerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun handlesManyTopLevelDirectoriesWithFixedWorkerPool() {
+        val root = Files.createTempDirectory("kayx-many-folders").toFile()
+        try {
+            val expected = (0 until 300).map { index ->
+                File(root, "folder-$index").apply { mkdirs() }
+                    .let { File(it, "item.txt").apply { writeText("x") } }
+            }.toSet()
+            val result = walkFilesBounded(root, maxDepth = 2, parallelism = 3).toSet()
+            assertEquals(expected, result)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun propagatesWorkerCallbackFailure() {
+        val root = Files.createTempDirectory("kayx-walk-failure").toFile()
+        try {
+            File(root, "folder").apply { mkdirs() }
+                .let { File(it, "item.txt").writeText("x") }
+            val failure = runCatching {
+                walkFilesBounded(root, parallelism = 1, onFileFound = { error("callback failed") })
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
