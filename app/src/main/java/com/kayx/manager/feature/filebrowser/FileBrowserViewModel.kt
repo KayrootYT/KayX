@@ -168,34 +168,49 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
-        appContext = context.applicationContext
-        operationJournal = FileOperationJournal(context.applicationContext.filesDir)
-        transferRecoveryStore = OfflineTransferRecoveryStore(context.applicationContext.filesDir)
-        transferOperationStore = TransferOperationStore(context.applicationContext.filesDir)
-        transferCommandStore = TransferCommandStore(context.applicationContext.filesDir)
-        val recoveredOperations = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
-            runCatching { transferOperationStore?.recoverInterrupted().orEmpty() }.getOrDefault(emptyList())
-        } else emptyList()
-        // A recovered operation is never replayed; discard its old pause/cancel command.
-        recoveredOperations.filter { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW ||
-            it.state in setOf(TransferOperationStore.OperationState.COMPLETED, TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
-        }.forEach { transferCommandStore?.clear(it.id) }
-        // Re-attaching a context during a live ViewModel transfer (for example after a
-        // configuration change) must not relabel that active operation as interrupted.
-        val interrupted = if (_s.value.transferControl == null && _s.value.transferProgress == null) {
-            transferRecoveryStore?.markInterrupted()
-        } else null
-        _s.update {
-            it.copy(
-                undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
-                message = if (recoveredOperations.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW }) {
-                    "A previous queued transfer needs review. Inspect source and destination before starting it again; no automatic retry was performed."
-                } else interrupted?.let {
-                    "An earlier file transfer was interrupted. Say transfer status to inspect its saved plan; it will not be retried automatically."
-                } ?: it.message
-            )
+        val app = context.applicationContext
+        appContext = app
+        operationJournal = FileOperationJournal(app.filesDir)
+        transferRecoveryStore = OfflineTransferRecoveryStore(app.filesDir)
+        transferOperationStore = TransferOperationStore(app.filesDir)
+        transferCommandStore = TransferCommandStore(app.filesDir)
+        _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+        repo.attachSearchContext(app)
+
+        // Never mark a live WorkManager transfer interrupted during Activity/ViewModel recreation.
+        viewModelScope.launch(Dispatchers.IO) {
+            val store = transferOperationStore ?: return@launch
+            val manager = androidx.work.WorkManager.getInstance(app)
+            val operations = store.list()
+            val activeWork = operations.associate { operation ->
+                val infos = runCatching {
+                    manager.getWorkInfosForUniqueWork(
+                        com.kayx.manager.data.filesystem.StorageTransferWorker.UNIQUE_PREFIX + operation.id
+                    ).get()
+                }.getOrDefault(emptyList())
+                operation.id to infos.any { !it.state.isFinished }
+            }
+            operations.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
+                activeWork[it.id] != true
+            }.forEach {
+                com.kayx.manager.data.filesystem.StorageTransferWorker.enqueue(app, it.id)
+            }
+            if (activeWork.values.none { it }) {
+                val recovered = runCatching { store.recoverInterrupted() }.getOrDefault(emptyList())
+                recovered.filter { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW ||
+                    it.state in setOf(TransferOperationStore.OperationState.COMPLETED,
+                        TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
+                }.forEach { transferCommandStore?.clear(it.id) }
+                val interrupted = transferRecoveryStore?.markInterrupted()
+                if (recovered.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW } || interrupted != null) {
+                    withContext(Dispatchers.Main) {
+                        _s.update { state -> state.copy(message =
+                            "A previous transfer was interrupted and needs review. Inspect source and destination; no uncertain transfer was replayed."
+                        ) }
+                    }
+                }
+            }
         }
-        repo.attachSearchContext(context)
     }
 
     /** Start a browsing session at [path] (this becomes the root). */
@@ -903,39 +918,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
         }
         val effectivePolicy = policy ?: Conflict.KEEP_BOTH
-        // Resolve the exact local target before transfer mutates the destination directory.
-        val plannedSafUndoMoves = if (cut && effectivePolicy != Conflict.REPLACE &&
-            destinationLocation is StorageLocation.Saf && keys.all { locationOf(it) is StorageLocation.Saf }) {
-            val candidates = keys.map { key ->
-                val source = locationOf(key) as StorageLocation.Saf
-                val name = source.relativePath.substringAfterLast('/')
-                source to StorageLocation.Saf(destinationLocation.treeUri,
-                    listOf(destinationLocation.relativePath, name).filter { it.isNotBlank() }.joinToString("/"))
-            }
-            val contextForPlan = appContext
-            if (contextForPlan != null && candidates.map { it.second.relativePath }.distinct().size == candidates.size &&
-                candidates.all { (_, target) ->
-                    val parent = SafRepository.findByRelativePath(contextForPlan, Uri.parse(destinationLocation.treeUri), destinationLocation.relativePath)
-                    parent?.findFile(target.relativePath.substringAfterLast('/')) == null
-                }) candidates else emptyList()
-        } else emptyList()
-        val plannedUndoTargets = if (destinationLocation is StorageLocation.Local &&
-            keys.all { locationOf(it) is StorageLocation.Local } && effectivePolicy != Conflict.REPLACE) {
-            run {
-                val reserved = linkedSetOf<String>()
-                keys.map { key ->
-                    val source = (locationOf(key) as StorageLocation.Local).directory
-                    val target = if (effectivePolicy == Conflict.KEEP_BOTH)
-                        FileOps.uniqueName(destinationLocation.directory, source.name, reserved)
-                    else File(destinationLocation.directory, source.name)
-                    reserved += target.absolutePath
-                    target
-                }
-            }
-        } else emptyList()
-        val control = FileOps.TransferControl()
         val recoveryStore = transferRecoveryStore ?: run {
             notify("Transfer recovery is unavailable. Reopen the file browser and try again.")
+            return
+        }
+        val operationStore = transferOperationStore ?: run {
+            notify("Durable transfer queue is unavailable. Transfer was not started.")
+            return
+        }
+        if (_s.value.transferOperationId != null) {
+            notify("Another file transfer is already active.")
             return
         }
         val pendingRecovery = recoveryStore.load()
@@ -943,12 +935,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             notify("A previous transfer needs review. Inspect source and destination before retrying or acknowledging recovery.")
             return
         }
-        val operationStore = transferOperationStore ?: run {
-            notify("Durable transfer queue is unavailable. Transfer was not started.")
-            return
-        }
+        val operationId = java.util.UUID.randomUUID().toString()
         val queuedOperation = TransferOperationStore.Operation(
-            id = java.util.UUID.randomUUID().toString(),
+            id = operationId,
             destinationKey = destinationKey,
             moving = cut,
             conflictPolicy = effectivePolicy,
@@ -960,166 +949,101 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             notify("Could not save this transfer in the durable queue. Transfer was not started.")
             return
         }
-        var durableOperation = queuedOperation.copy(state = TransferOperationStore.OperationState.RUNNING)
-        if (!operationStore.update(durableOperation)) {
-            operationStore.remove(queuedOperation.id)
-            notify("Could not mark the transfer as running. Transfer was not started.")
-            return
-        }
         val recoveryRecord = OfflineTransferRecoveryStore.Record(
-            sources = keys,
-            destination = destinationKey,
-            moving = cut,
-            conflictPolicy = effectivePolicy,
-            state = OfflineTransferRecoveryStore.State.RUNNING,
-            startedAtMillis = System.currentTimeMillis()
+            sources = keys, destination = destinationKey, moving = cut,
+            conflictPolicy = effectivePolicy, state = OfflineTransferRecoveryStore.State.RUNNING,
+            startedAtMillis = queuedOperation.createdAtMillis
         )
         val recoverySaved = if (explicitRetry) recoveryStore.replaceAfterExplicitRetry(recoveryRecord)
             else recoveryStore.begin(recoveryRecord)
         if (!recoverySaved) {
-            operationStore.update(durableOperation.copy(state = TransferOperationStore.OperationState.FAILED))
+            operationStore.update(queuedOperation.copy(state = TransferOperationStore.OperationState.FAILED))
             notify("Could not safely save transfer recovery metadata. Transfer was not started.")
             return
         }
-        _s.update { it.copy(conflicts = emptyList(), pending = null, recent = emptySet(), transferControl = control,
-            transferOperationId = queuedOperation.id, retryTransfer = null) }
+        val commandStore = transferCommandStore ?: run {
+            operationStore.update(queuedOperation.copy(state = TransferOperationStore.OperationState.FAILED))
+            recoveryStore.markNeedsReview()
+            notify("Transfer controls are unavailable. Transfer was not started.")
+            return
+        }
+        commandStore.clear(operationId)
+        val control = FileOps.TransferControl(externalCommand = { commandStore.command(operationId).name })
+        _s.update { it.copy(
+            conflicts = emptyList(), pending = null, recent = emptySet(),
+            transferControl = control, transferOperationId = operationId,
+            transferProgress = TransferProgress(0, keys.size, "Queued", cut), retryTransfer = null
+        ) }
+        try {
+            com.kayx.manager.data.filesystem.StorageTransferWorker.enqueue(context, operationId)
+        } catch (failure: Throwable) {
+            operationStore.update(queuedOperation.copy(state = TransferOperationStore.OperationState.FAILED))
+            recoveryStore.markNeedsReview()
+            commandStore.clear(operationId)
+            _s.update { it.copy(transferControl = null, transferOperationId = null, transferProgress = null,
+                message = "Could not schedule background transfer: ${failure.message ?: "WorkManager error"}") }
+            return
+        }
         viewModelScope.launch {
-            _s.update { it.copy(transferProgress = TransferProgress(0, keys.size, "Preparing", cut)) }
-            val transferStartedAt = System.currentTimeMillis()
-            val hasDirectorySource = withContext(Dispatchers.IO) {
-                keys.any { key ->
-                    when (val source = locationOf(key)) {
-                        is StorageLocation.Local -> source.directory.isDirectory
-                        is StorageLocation.Saf -> appContext?.let { context ->
-                            SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)?.isDirectory == true
-                        } == true
-                    }
+            val manager = androidx.work.WorkManager.getInstance(context)
+            val uniqueName = com.kayx.manager.data.filesystem.StorageTransferWorker.UNIQUE_PREFIX + operationId
+            while (isActive) {
+                val info = withContext(Dispatchers.IO) {
+                    manager.getWorkInfosForUniqueWork(uniqueName).get().firstOrNull()
                 }
-            }
-            val result = withContext(Dispatchers.IO) {
-                var lastPersistedCompleted = -1
-                storageTransfers.transfer(
-                    context, keys, destinationKey, cut, effectivePolicy, control,
-                    onProgress = { completed, total, name, completedBytes, totalBytes ->
-                    val elapsedMs = (System.currentTimeMillis() - transferStartedAt).coerceAtLeast(1L)
-                    val speed = if (completedBytes > 0L) completedBytes * 1000L / elapsedMs else 0L
-                    val eta = if (speed > 0L && totalBytes > completedBytes) (totalBytes - completedBytes) / speed else null
-                    if (completed != lastPersistedCompleted) {
-                        recoveryStore.updateProgress(completed)
-                        lastPersistedCompleted = completed
-                    }
-                    _s.update {
-                        it.copy(transferProgress = TransferProgress(
-                            completed, total, name, cut, completedBytes, totalBytes, speed, eta
-                        ))
-                    }
-                    },
-                    onItemStarted = { index ->
-                        val updatedItems = durableOperation.items.toMutableList().also { items ->
-                            items[index] = items[index].copy(state = TransferOperationStore.ItemState.RUNNING)
-                        }
-                        durableOperation = durableOperation.copy(items = updatedItems)
-                        operationStore.update(durableOperation)
-                    },
-                    onItemResult = { index, itemStatus, bytesCopied ->
-                        val itemState = when (itemStatus) {
-                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.COMPLETED -> TransferOperationStore.ItemState.COMPLETED
-                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.SKIPPED -> TransferOperationStore.ItemState.SKIPPED
-                            com.kayx.manager.data.filesystem.StorageTransferRepository.ItemStatus.FAILED -> TransferOperationStore.ItemState.FAILED
-                        }
-                        val updatedItems = durableOperation.items.toMutableList().also { items ->
-                            items[index] = items[index].copy(state = itemState, bytesCopied = bytesCopied)
-                        }
-                        durableOperation = durableOperation.copy(items = updatedItems)
-                        operationStore.update(durableOperation)
-                    }
-                )
-            }
-            repo.invalidateSearchCache()
-            val outcome = result.getOrNull()
-            val failed = outcome?.failed.orEmpty()
-            if (outcome != null && outcome.completed > 0) syncAssistantInventory(keys.filterNot { it in failed }, destinationKey, cut, recursiveDestination = hasDirectorySource)
-            val transferFullyResolved = result.isSuccess && outcome != null &&
-                failed.isEmpty() && outcome.cleanupWarnings.isEmpty() &&
-                outcome.completed + outcome.skipped == keys.size
-            if (transferFullyResolved) recoveryStore.clear() else recoveryStore.markNeedsReview()
-            val finalQueueState = when {
-                control.state == FileOps.TransferState.CANCELLED -> TransferOperationStore.OperationState.CANCELLED
-                result.isFailure || failed.isNotEmpty() -> TransferOperationStore.OperationState.FAILED
-                transferFullyResolved -> TransferOperationStore.OperationState.COMPLETED
-                else -> TransferOperationStore.OperationState.NEEDS_REVIEW
-            }
-            // A failed final write deliberately leaves RUNNING on disk; startup recovery
-            // will conservatively convert it to NEEDS_REVIEW.
-            operationStore.update(durableOperation.copy(state = finalQueueState))
-            // Only journal fully completed local transfers with an unambiguous destination.
-            // REPLACE is intentionally excluded because undo must not discard overwritten data.
-            var undoJournalWarning = false
-            if (result.isSuccess && outcome != null && outcome.completed == keys.size && outcome.skipped == 0 &&
-                failed.isEmpty() && effectivePolicy != Conflict.REPLACE &&
-                destinationLocation is StorageLocation.Local && keys.all { locationOf(it) is StorageLocation.Local }) {
-                val journalResult = withContext(Dispatchers.IO) {
-                    runCatching {
-                        if (cut) {
-                            // Commit the whole move batch atomically; never expose a partial undo batch.
-                            val journal = requireNotNull(operationJournal) { "Undo journal is unavailable" }
-                            val moves = keys.zip(plannedUndoTargets).map { (key, target) ->
-                                (locationOf(key) as StorageLocation.Local).directory to target
-                            }
-                            journal.recordMoves(moves)
-                        } else {
-                            keys.zip(plannedUndoTargets).forEach { (_, target) ->
-                                requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordCopy(target)
-                            }
-                        }
-                    }
+                if (info == null) {
+                    delay(300)
+                    continue
                 }
-                undoJournalWarning = journalResult.isFailure
-                _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
-            }
-            if (result.isSuccess && outcome != null && outcome.completed == keys.size && outcome.skipped == 0 &&
-                failed.isEmpty() && cut && plannedSafUndoMoves.isNotEmpty() && appContext != null) {
-                val targetsMatch = plannedSafUndoMoves.all { (source, target) ->
-                    SafRepository.findByRelativePath(appContext!!, Uri.parse(source.treeUri), source.relativePath) == null &&
-                        SafRepository.findByRelativePath(appContext!!, Uri.parse(target.treeUri), target.relativePath) != null
-                }
-                if (targetsMatch) {
-                    val journalResult = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val journal = requireNotNull(operationJournal) { "Undo journal is unavailable" }
-                            journal.recordSafMoves(plannedSafUndoMoves)
-                        }
+                val completed = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_COMPLETED, 0)
+                val total = info.progress.getInt(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_TOTAL, keys.size)
+                val currentName = info.progress.getString(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_CURRENT_NAME) ?: "Transferring"
+                val completedBytes = info.progress.getLong(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_BYTES, 0L)
+                val totalBytes = info.progress.getLong(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_TOTAL_BYTES, 0L)
+                if (!info.state.isFinished) {
+                    _s.update { current ->
+                        if (current.transferOperationId != operationId) current else current.copy(
+                            transferProgress = TransferProgress(completed, total, currentName, cut, completedBytes, totalBytes)
+                        )
                     }
-                    if (journalResult.isFailure) undoJournalWarning = true
-                    _s.update { it.copy(undoAvailable = operationJournal?.entries()?.isNotEmpty() == true) }
+                    delay(300)
+                    continue
                 }
-            }
-            if (result.isSuccess && !fromClipboard) clearPaneSelection(sourcePane ?: _s.value.activeIdx)
-            transferCommandStore?.clear(queuedOperation.id)
-            _s.update { current ->
-                current.copy(
-                    transferProgress = null,
-                    transferControl = null,
-                    transferOperationId = null,
-                    retryTransfer = if (failed.isNotEmpty()) RetryTransfer(
-                        keys.filter { it in failed },
-                        destinationKey, cut, sourcePane, fromClipboard, effectivePolicy
-                    ) else null,
-                    message = result.exceptionOrNull()?.message ?: buildString {
-                        val cleanupIssue = outcome?.cleanupWarnings?.isNotEmpty() == true
-                        append(if (cut && !cleanupIssue) "Moved " else if (cleanupIssue) "Copied (source cleanup incomplete) " else "Copied ")
-                        append(outcome?.completed ?: 0)
-                        append(" item(s)")
-                        outcome?.let { if (it.skipped > 0) append("; ${it.skipped} skipped") }
-                        if (failed.isNotEmpty()) append("; " + failed.size + " failed")
-                        if (outcome?.cleanupWarnings?.isNotEmpty() == true) append("; source cleanup warning: " + outcome.cleanupWarnings.joinToString())
-                        if (undoJournalWarning) append("; transfer completed but undo history could not be saved")
+                val finalOperation = withContext(Dispatchers.IO) {
+                    operationStore.list().firstOrNull { it.id == operationId }
+                }
+                val failedKeys = finalOperation?.items.orEmpty()
+                    .filter { it.state == TransferOperationStore.ItemState.FAILED ||
+                        it.state == TransferOperationStore.ItemState.NEEDS_REVIEW }
+                    .map { it.sourceKey }
+                val finalMessage = info.outputData.getString(com.kayx.manager.data.filesystem.StorageTransferWorker.KEY_MESSAGE)
+                    ?: when (finalOperation?.state) {
+                        TransferOperationStore.OperationState.COMPLETED -> "Transfer completed"
+                        TransferOperationStore.OperationState.CANCELLED -> "Transfer cancelled"
+                        TransferOperationStore.OperationState.NEEDS_REVIEW -> "Transfer needs review. Inspect source and destination before retrying."
+                        else -> "Transfer failed or was interrupted. Inspect source and destination before retrying."
                     }
-                )
+                commandStore.clear(operationId)
+                repo.invalidateSearchCache()
+                _s.update { current ->
+                    if (current.transferOperationId != operationId) current else current.copy(
+                        transferProgress = null, transferControl = null, transferOperationId = null,
+                        retryTransfer = if (failedKeys.isNotEmpty()) RetryTransfer(
+                            failedKeys, destinationKey, cut, sourcePane, fromClipboard, effectivePolicy
+                        ) else null,
+                        undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
+                        message = finalMessage
+                    )
+                }
+                if (info.state == androidx.work.WorkInfo.State.SUCCEEDED &&
+                    finalOperation?.state == TransferOperationStore.OperationState.COMPLETED) {
+                    if (!fromClipboard) clearPaneSelection(sourcePane ?: _s.value.activeIdx)
+                    if (cut && fromClipboard) clearClipboard()
+                    FileOperationSounds.play(appContext, if (cut) FileActionSound.MOVE else FileActionSound.COPY)
+                }
+                reload()
+                break
             }
-            if (result.isSuccess && failed.isEmpty() && (outcome?.completed ?: 0) > 0) FileOperationSounds.play(appContext, if (cut) FileActionSound.MOVE else FileActionSound.COPY)
-            if (fromClipboard && cut && result.isSuccess && failed.isEmpty()) clearClipboard()
-            reload()
         }
     }
 
