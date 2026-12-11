@@ -265,6 +265,22 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         Text("Storage and services", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val savedHome = SettingsStore.homePath
+                val homeLocationValid = remember(savedHome, ctx) {
+                    savedHome.isNotBlank() && (
+                        File(savedHome).isDirectory ||
+                            runCatching {
+                                val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
+                                    as? com.kayx.manager.data.filesystem.StorageLocation.Saf
+                                saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
+                                    .contains(android.net.Uri.parse(saf.treeUri))
+                            }.getOrDefault(false)
+                    )
+                }
+                val homeTarget = if (homeLocationValid) savedHome else root.absolutePath
+                val homeStatsPath = if (homeTarget.startsWith("/")) homeTarget else root.absolutePath
+                StorageRow("Home folder", Icons.Default.Home, Color(0xFF55A8FF), homeStatsPath) { onOpen(homeTarget) }
+                HorizontalDivider(color = Fg.copy(.08f))
                 StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
                 Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
