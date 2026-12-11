@@ -36,6 +36,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.mergeDescendants
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
@@ -868,6 +874,11 @@ private fun FileRow(f: FileItem, selected: Boolean, query: String, onClick: () -
                 color = Accent.copy(alpha = .34f + .36f * selectionGlow),
                 shape = RoundedCornerShape(18.dp)
             ) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${f.name}, ${if (folder) "folder" else "file"}"
+                stateDescription = if (selected) "Selected" else "Not selected"
+                role = Role.Button
+            }
             .swipeToSelect(true) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSwipe() },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
         tint = if (selected) Accent else Fg,
