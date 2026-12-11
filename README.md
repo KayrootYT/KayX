@@ -62,6 +62,10 @@ Open **Tools → Network storage** to connect directly to FTP, explicit FTPS, SF
 - Plain FTP is unencrypted and should only be used on trusted networks.
 
 
+## Cloud storage
+
+Open **Tools → Cloud storage** or **Settings → Cloud storage accounts** to connect folders exposed by Android's Storage Access Framework. The Android document picker can surface Google Drive and other installed providers (for example Dropbox, OneDrive, or Nextcloud when their apps expose a compatible folder provider). KayX stores only the persisted document-tree permission; sign-in remains with the provider app. Browsing, provider-supported file operations, and read-only permission handling reuse the SAF browser. Provider availability and write support vary. Direct provider-specific OAuth APIs and continuous background synchronization are not part of this initial integration.
+
 ## Current end-to-end validation
 
 See [Phase 9 — End-to-End Functional & Regression Audit](docs/PHASE9_END_TO_END_AUDIT.md) for the current repository baseline, verified CI evidence, regression matrix, and remaining device/server validation gates.
