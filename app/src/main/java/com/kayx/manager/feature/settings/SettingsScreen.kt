@@ -131,7 +131,10 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 )
                 IosDivider()
                 IosSwitchRow("3D icons", SettingsStore.icons3d, SettingsStore::updateIcons3d,
-                    icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection. Folders always keep the folder shape.")
+                    icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection.")
+                IosDivider()
+                IosSwitchRow("Folder icons reflect contents", SettingsStore.folderIcons, SettingsStore::updateFolderIcons,
+                    icon = Icons.Default.Folder, iconBg = Orange, subtitle = "Use image, video, music or document artwork for folders when available.")
             }
 
             // ---------------- File manager ----------------
@@ -143,6 +146,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSwitchRow("Dual pane: swipe tabs (full screen)", SettingsStore.dualTabs, SettingsStore::updateDualTabs, Icons.Default.ViewColumn, Blue)
                 IosDivider(58.dp)
                 IosSwitchRow("Confirm before delete", SettingsStore.confirmDelete, SettingsStore::updateConfirmDelete, Icons.Default.Delete, Red)
+                IosDivider(58.dp)
+                IosSwitchRow("Use Recycle Bin", SettingsStore.useRecycleBin, SettingsStore::updateUseRecycleBin,
+                    Icons.Default.DeleteSweep, Red, subtitle = "On: move deletions to Recycle Bin. Off: delete permanently after confirmation.")
                 IosDivider(58.dp)
                 IosSwitchRow("File operation sounds", SettingsStore.operationSounds, SettingsStore::updateOperationSounds,
                     Icons.Default.VolumeUp, Purple, subtitle = "Different subtle sounds for copy, move, delete, rename and extract.")
@@ -190,6 +196,14 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSwitchRow("Syntax highlighting", SettingsStore.syntaxHighlight, SettingsStore::updateSyntaxHighlight, Icons.Default.Code, Blue, subtitle = "XML, HTML, JSON, Smali, code (files up to 200 KB)")
                 IosDivider(58.dp)
                 IosSwitchRow("Create .bak on save", SettingsStore.editorBackup, SettingsStore::updateEditorBackup, Icons.Default.Save, Green)
+                IosDivider(58.dp)
+                IosSwitchRow("Soft wrap", SettingsStore.editorSoftWrap, SettingsStore::updateEditorSoftWrap, Icons.Default.WrapText, Blue)
+                IosDivider(58.dp)
+                IosSwitchRow("Code completion", SettingsStore.editorCompletion, SettingsStore::updateEditorCompletion, Icons.Default.AutoFixHigh, Purple,
+                    subtitle = "Auto-close pairs and auto-indent.")
+                IosDivider(58.dp)
+                IosSwitchRow("Smooth editor mode", SettingsStore.editorSmooth, SettingsStore::updateEditorSmooth, Icons.Default.Timeline, Teal,
+                    subtitle = "Disable syntax highlighting for smoother editing.")
             }
 
             // ---------------- Hex viewer ----------------
@@ -211,6 +225,10 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             // ---------------- HTML preview ----------------
             IosSection("HTML preview", "Opens .html files in a built-in viewer. Local files only; no network access is added.") {
                 IosSwitchRow("Enable JavaScript", SettingsStore.htmlJavaScript, SettingsStore::updateHtmlJavaScript, Icons.Default.Language, Teal)
+                IosDivider()
+                IosSegmentedRow("When tapping an HTML file", listOf("Ask", "Edit", "Preview"), SettingsStore.htmlTapAction) {
+                    SettingsStore.updateHtmlTapAction(it)
+                }
             }
 
             // ---------------- Storage ----------------
