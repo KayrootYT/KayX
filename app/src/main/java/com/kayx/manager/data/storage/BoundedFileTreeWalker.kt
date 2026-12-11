@@ -28,7 +28,8 @@ internal fun walkFilesBounded(
 
     data class DirectoryTask(val directory: File, val depth: Int)
 
-    val depthLimit = maxDepth.coerceAtLeast(1) // preserve the previous zero-depth behavior\n    val files = ConcurrentLinkedQueue<File>()
+    val depthLimit = maxDepth.coerceAtLeast(1) // preserve the previous zero-depth behavior
+    val files = ConcurrentLinkedQueue<File>()
     val queue = ConcurrentLinkedQueue<DirectoryTask>()
     val pending = AtomicInteger(0)
 
