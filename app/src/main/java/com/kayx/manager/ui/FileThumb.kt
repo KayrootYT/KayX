@@ -113,7 +113,6 @@ object Thumbs {
             BitmapFactory.decodeFile(path, bounds)
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
                 inSampleSize = sampledSize(bounds.outWidth, bounds.outHeight)
-                inPreferredConfig = Bitmap.Config.RGB_565
             })?.let(::fitPreview)
         }
         ext in VID -> MediaMetadataRetriever().run {
@@ -135,7 +134,6 @@ object Thumbs {
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     if (bytes.size > 8 * 1024 * 1024) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
                         inSampleSize = sampledSize(bounds.outWidth, bounds.outHeight)
-                        inPreferredConfig = Bitmap.Config.RGB_565
                     })?.let(::fitPreview)
                 }
             } finally { release() }
