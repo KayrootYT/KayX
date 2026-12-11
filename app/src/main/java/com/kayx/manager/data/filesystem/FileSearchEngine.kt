@@ -49,12 +49,12 @@ data class FileSearchResult(
 
 class FileSearchEngine(
     private val indexTtlMs: Long = 12_000L,
-    private val maxIndexedEntries: Int = 100_000
+    private val maxIndexedEntries: Int = 50_000
 ) {
     private data class Index(val createdAt: Long, val entries: List<FileItem>, val scanned: Int, val truncated: Boolean)
 
-    private val indexes = object : LinkedHashMap<String, Index>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Index>?): Boolean = size > 3
+    private val indexes = object : LinkedHashMap<String, Index>(3, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Index>?): Boolean = size > 2
     }
     private val lock = Any()
 
@@ -163,6 +163,9 @@ class FileSearchEngine(
     }
 
     private suspend fun buildIndex(root: File, showHidden: Boolean, maxDepth: Int, rootPath: String): Index {
+        // Keep the metadata cache bounded for low-memory phones. A truncated flag is
+        // returned to callers so the UI never presents a partial index as exhaustive.
+        val entryLimit = maxIndexedEntries.coerceIn(1, 50_000)
         val entries = ArrayList<FileItem>(2048)
         val queue = ArrayDeque<Pair<File, Int>>()
         val visited = HashSet<String>()
@@ -188,7 +191,7 @@ class FileSearchEngine(
                     val canonical = runCatching { child.canonicalPath }.getOrNull()
                     if (canonical == null || !visited.add(canonical)) continue
                 }
-                if (entries.size >= maxIndexedEntries) {
+                if (entries.size >= entryLimit) {
                     truncated = true
                     break
                 }
@@ -202,7 +205,7 @@ class FileSearchEngine(
                 )
                 if (isDirectory && !symbolic) queue.add(child to depth + 1)
             }
-            if (truncated && entries.size >= maxIndexedEntries) break
+            if (truncated && entries.size >= entryLimit) break
         }
         return Index(System.currentTimeMillis(), entries, scanned, truncated)
     }

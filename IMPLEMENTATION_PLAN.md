@@ -77,6 +77,10 @@ A source module is not proof that every workflow is complete or works on every A
 - [ ] Verify the new clients and unified UI with the full Android build, security scan, and physical-device testing before marking Phase 6 complete.
 
 ### Phase 7 — Performance, accessibility and release
+
+- [x] Bound the on-device search metadata cache to 50,000 entries per root and two cached roots, preventing repeated searches across several large directories from retaining an unbounded amount of metadata on low-memory devices.
+- [x] Surface index-cap truncation through the existing search result flag; capped results are explicitly marked partial rather than silently presented as exhaustive.
+- [x] Add regression tests for index-cap reporting and cache invalidation after filesystem changes.
 - [ ] Profile large directories, search, storage scans, and thumbnails on low-memory devices.
 - [ ] Add cancellation and bounded concurrency to all recursive/background work.
 - [ ] Add crash-free smoke tests, accessibility checks, and release/minified build verification.

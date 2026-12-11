@@ -141,4 +141,37 @@ class FileSearchEngineTest {
         assertEquals(null, mediaStoreLikePattern("[a-z]", SearchMode.REGEX))
     }
 
+
+    @Test
+    fun boundsMetadataIndexAndReportsPartialResults() = runBlocking {
+        val root = createTempDir(prefix = "kayx-search-bounded-")
+        try {
+            repeat(25) { index -> File(root, "entry-$index.txt").writeText("data") }
+            val result = FileSearchEngine(maxIndexedEntries = 7).search(
+                FileSearchRequest(root, "entry-", maxResults = 100)
+            )
+            assertEquals(7, result.items.size)
+            assertTrue("A capped index must be reported as truncated", result.truncated)
+            assertTrue(result.scannedEntries >= 7)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun invalidationRebuildsIndexAfterFilesystemChanges() = runBlocking {
+        val root = createTempDir(prefix = "kayx-search-invalidate-")
+        try {
+            val engine = FileSearchEngine()
+            File(root, "first.txt").writeText("first")
+            assertEquals(listOf("first.txt"), engine.search(FileSearchRequest(root, ".txt")).items.map { it.name })
+            File(root, "second.txt").writeText("second")
+            engine.invalidate()
+            assertEquals(setOf("first.txt", "second.txt"),
+                engine.search(FileSearchRequest(root, ".txt")).items.map { it.name }.toSet())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
