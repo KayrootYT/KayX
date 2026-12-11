@@ -203,7 +203,8 @@ class MainActivity : ComponentActivity() {
                             onManageStorage = ::requestAccess,
                             onBack = { showSettings = false },
                             onOpenSaf = { selectedSafTree.value = it.toString() },
-                            onOpenGlassStudio = { showGlassStudio = true }
+                            onOpenGlassStudio = { showGlassStudio = true },
+                            onOpenCloudStorage = { showSettings = false; push("", Tool.CLOUD) }
                         )
                     } else if (p != null) {
                         FileBrowserScreen(p, onExit = {
