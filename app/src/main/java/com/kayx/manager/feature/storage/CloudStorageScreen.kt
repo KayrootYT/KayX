@@ -170,7 +170,7 @@ class GoogleDrive(private val context: Context) : Cloud {
                 out += CloudItem(it.getString("name"), it.getString("id"),
                     it.getString("mimeType") == "application/vnd.google-apps.folder", it.optLong("size", -1))
             }
-            page = json.optString("nextPageToken").ifEmpty { null }
+            page = json.optString("nextPageToken").takeIf { it.isNotEmpty() }
         } while (page != null)
         return out
     }
