@@ -51,6 +51,7 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
     val operations = remember(context) { TransferOperationStore(context.filesDir) }
     val commands = remember(context) { TransferCommandStore(context.filesDir) }
     var records by remember { mutableStateOf(emptyList<TransferOperationStore.Operation>()) }
+    var workProgress by remember { mutableStateOf<Map<String, TransferWorkProgress>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
