@@ -278,4 +278,50 @@ class FileTransferControlTest {
         }
     }
 
+    @Test
+    fun durablePauseCommandPausesAndDurableResumeCommandReleasesGate() {
+        val command = java.util.concurrent.atomic.AtomicReference("PAUSE")
+        val control = FileOps.TransferControl(externalCommand = { command.get() })
+        val finished = CountDownLatch(1)
+        val worker = Thread {
+            control.awaitActive()
+            finished.countDown()
+        }
+        worker.start()
+        try {
+            Thread.sleep(150)
+            assertEquals(FileOps.TransferState.PAUSED, control.state)
+            assertFalse(finished.await(100, TimeUnit.MILLISECONDS))
+            command.set("RUN")
+            assertTrue(finished.await(2, TimeUnit.SECONDS))
+            assertEquals(FileOps.TransferState.RUNNING, control.state)
+        } finally {
+            worker.join(2_000)
+        }
+    }
+
+    @Test
+    fun durableCancelCommandUnblocksPausedTransferGate() {
+        val command = java.util.concurrent.atomic.AtomicReference("PAUSE")
+        val control = FileOps.TransferControl(externalCommand = { command.get() })
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finished = CountDownLatch(1)
+        val worker = Thread {
+            try { control.awaitActive() } catch (_: IllegalStateException) { failed.set(true) }
+            finally { finished.countDown() }
+        }
+        worker.start()
+        try {
+            Thread.sleep(150)
+            assertEquals(FileOps.TransferState.PAUSED, control.state)
+            command.set("CANCEL")
+            assertTrue(finished.await(2, TimeUnit.SECONDS))
+            assertTrue(failed.get())
+            assertEquals(FileOps.TransferState.CANCELLED, control.state)
+        } finally {
+            worker.join(2_000)
+        }
+    }
+
+
 }
