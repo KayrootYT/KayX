@@ -367,9 +367,18 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                                         oneDriveCode = ""
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Verify code & connect OneDrive") }
-                            if (vault.get("onedrive_refresh") != null) {\n                                Button(onClick = {\n                                    val refresh = vault.get("onedrive_refresh")\n                                    if (refresh != null) {\n                                        val provider = OneDrive(oneDriveClientId.trim(), refresh) { updated -> vault.put("onedrive_refresh", updated) }\n                                        openCloud(provider)\n                                    }\n                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Open connected OneDrive") }\n                                TextButton(onClick = {
-                                vault.remove("onedrive_refresh"); version++; info = "OneDrive disconnected from KayX"
-                            }) { Text("Disconnect OneDrive") }
+                            if (vault.get("onedrive_refresh") != null) {
+                                Button(onClick = {
+                                    val refresh = vault.get("onedrive_refresh")
+                                    if (refresh != null) {
+                                        val provider = OneDrive(oneDriveClientId.trim(), refresh) { updated -> vault.put("onedrive_refresh", updated) }
+                                        openCloud(provider)
+                                    }
+                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Open connected OneDrive") }
+                                TextButton(onClick = {
+                                    vault.remove("onedrive_refresh"); version++; info = "OneDrive disconnected from KayX"
+                                }) { Text("Disconnect OneDrive") }
+                            }
                         }
                     }
                 }
