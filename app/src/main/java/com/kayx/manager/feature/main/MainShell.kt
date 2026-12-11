@@ -125,7 +125,8 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         storageGranted, onManageStorage,
                         onBack = { tab = 0 },
                         showBack = false,
-                        onOpenGlassStudio = { showGlassStudio = true }
+                        onOpenGlassStudio = { showGlassStudio = true },
+                        onOpenCloudStorage = { onPush("", Tool.CLOUD) }
                     )
                 }
             }
