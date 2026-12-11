@@ -82,7 +82,8 @@ A source module is not proof that every workflow is complete or works on every A
 - [x] Surface index-cap truncation through the existing search result flag; capped results are explicitly marked partial rather than silently presented as exhaustive.
 - [x] Add regression tests for index-cap reporting and cache invalidation after filesystem changes.
 - [ ] Profile large directories, search, storage scans, and thumbnails on low-memory devices.
-- [ ] Add cancellation and bounded concurrency to all recursive/background work.
+- [x] Replace one-Future-per-top-level-folder traversal with a fixed worker pool consuming a shared directory queue; cap active workers at four, preserve symlink exclusion/depth limits, and propagate cancellation/failures.
+- [ ] Audit remaining recursive/background work and profile scans on low-memory devices.
 - [ ] Add crash-free smoke tests, accessibility checks, and release/minified build verification.
 - [ ] Verify APK permissions and third-party license notices before release.
 
