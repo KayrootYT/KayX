@@ -53,7 +53,7 @@ private val Purple = Color(0xFFAF52DE)
 private val Teal = Color(0xFF30B0C7)
 
 @Composable
-fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenGlassStudio: () -> Unit = {}) {
+fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenGlassStudio: () -> Unit = {}, onOpenCloudStorage: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -271,6 +271,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
 
             // ---------------- Storage ----------------
             IosSection("Storage access") {
+                IosRow("Cloud storage accounts", icon = Icons.Default.Cloud, iconBg = Blue, chevron = true,
+                    subtitle = "Connect and manage Google Drive, Dropbox and available document providers", onClick = onOpenCloudStorage)
+                IosDivider(58.dp)
                 IosRow(
                     "All files access", icon = Icons.Default.Storage, iconBg = Blue, chevron = true, onClick = onManageStorage,
                     subtitle = if (storageGranted) "Granted" else "Not granted — tap to allow"
