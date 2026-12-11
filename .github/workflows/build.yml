@@ -110,7 +110,8 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
-          unzip -Z1 "$RELEASE_APK" | grep -Eq '^META-INF/(LICENSE|NOTICE)([._-].*)?
+          unzip -Z1 "$RELEASE_APK" | grep -E '^META-INF/(LICENSE|NOTICE)' >/dev/null
+          "$AAPT" dump badging "$RELEASE_APK" | grep -q "targetSdkVersion:'36'"
           ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort | tail -n 1)"
           test -x "$ZIPALIGN"
           "$ZIPALIGN" -c -P 16 4 "$RELEASE_APK"
