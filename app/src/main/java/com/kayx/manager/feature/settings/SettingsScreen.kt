@@ -197,9 +197,9 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosDivider(58.dp)
                 IosSwitchRow("Create .bak on save", SettingsStore.editorBackup, SettingsStore::updateEditorBackup, Icons.Default.Save, Green)
                 IosDivider(58.dp)
-                IosSwitchRow("Soft wrap", SettingsStore.editorSoftWrap, SettingsStore::updateEditorSoftWrap, Icons.Default.WrapText, Blue)
+                IosSwitchRow("Soft wrap", SettingsStore.editorSoftWrap, SettingsStore::updateEditorSoftWrap, Icons.Default.Description, Blue)
                 IosDivider(58.dp)
-                IosSwitchRow("Code completion", SettingsStore.editorCompletion, SettingsStore::updateEditorCompletion, Icons.Default.AutoFixHigh, Purple,
+                IosSwitchRow("Code completion", SettingsStore.editorCompletion, SettingsStore::updateEditorCompletion, Icons.Default.Code, Purple,
                     subtitle = "Auto-close pairs and auto-indent.")
                 IosDivider(58.dp)
                 IosSwitchRow("Smooth editor mode", SettingsStore.editorSmooth, SettingsStore::updateEditorSmooth, Icons.Default.Timeline, Teal,
