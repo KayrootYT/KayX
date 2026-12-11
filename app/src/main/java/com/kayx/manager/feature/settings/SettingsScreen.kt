@@ -178,6 +178,22 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSegmentedRow("Add new bookmarks at", listOf("Bottom", "Top"), if (SettingsStore.bookmarksOnTop) 1 else 0) { SettingsStore.updateBookmarksOnTop(it == 1) }
             }
 
+            // ---------------- Home folder ----------------
+            IosSection("Home folder", "Use Set as Home from the Files tab's folder menu. The Home screen opens this location; clear it to return to shared storage.") {
+                val savedHome = SettingsStore.homePath
+                IosRow(
+                    title = "Current Home folder",
+                    subtitle = savedHome.ifBlank { "Default · shared storage" },
+                    icon = Icons.Default.Home,
+                    iconBg = Blue,
+                    trailing = {
+                        if (savedHome.isNotBlank()) IconButton(onClick = { SettingsStore.updateHomePath("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Reset Home folder")
+                        }
+                    }
+                )
+            }
+
             // ---------------- Per-extension open defaults ----------------
             IosSection("Default file actions", "Set a default from the Files tab's Open with… dialog. Review or remove saved defaults here.") {
                 val defaults = SettingsStore.openDefaults.toSortedMap()
