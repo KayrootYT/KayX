@@ -4,6 +4,9 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 internal data class WifiShareHistoryEntry(
@@ -17,9 +20,13 @@ internal data class WifiShareHistoryEntry(
     val name: String get() = File(path).name
 }
 
-internal class WifiShareHistoryStore(context: Context) {
-    private val file = File(context.filesDir, "wifi-share-history.json")
-    @Synchronized fun list(): List<WifiShareHistoryEntry> = runCatching {
+internal class WifiShareHistoryStore private constructor(private val file: File) {
+    constructor(context: Context) : this(File(context.filesDir, "wifi-share-history.json"))
+    internal constructor(directory: File, useDirectory: Boolean = true) :
+        this(File(directory, "wifi-share-history.json"))
+
+    @Synchronized
+    fun list(): List<WifiShareHistoryEntry> = runCatching {
         val array = JSONArray(file.takeIf { it.isFile }?.readText() ?: "[]")
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
@@ -36,48 +43,72 @@ internal class WifiShareHistoryStore(context: Context) {
         }.sortedByDescending { it.timestamp }
     }.getOrDefault(emptyList())
 
-    @Synchronized fun add(path: File, direction: String, success: Boolean = true) {
+    @Synchronized
+    fun add(path: File, direction: String, success: Boolean = true) {
+        require(direction == "sent" || direction == "received") { "Unknown transfer direction" }
         val current = list().toMutableList()
-        current.add(0, WifiShareHistoryEntry(
-            id = UUID.randomUUID().toString(), path = path.absolutePath, direction = direction,
-            timestamp = System.currentTimeMillis(), size = path.length(), success = success
-        ))
-        val array = JSONArray()
-        current.take(500).forEach { entry ->
-            array.put(JSONObject().put("id", entry.id).put("path", entry.path)
-                .put("direction", entry.direction).put("timestamp", entry.timestamp)
-                .put("size", entry.size).put("success", entry.success))
-        }
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(array.toString())
-        if (file.exists()) check(file.delete()) { "Could not replace transfer history" }
-        check(temp.renameTo(file)) { "Could not save transfer history" }
+        current.add(
+            0,
+            WifiShareHistoryEntry(
+                id = UUID.randomUUID().toString(),
+                path = path.absolutePath,
+                direction = direction,
+                timestamp = System.currentTimeMillis(),
+                size = path.length(),
+                success = success
+            )
+        )
+        write(current.take(MAX_ENTRIES))
     }
 
-    @Synchronized fun updatePath(id: String, newFile: File) {
-        val array = JSONArray()
-        list().forEach { entry ->
-            val updated = if (entry.id == id) entry.copy(path = newFile.absolutePath, size = newFile.length()) else entry
-            array.put(JSONObject().put("id", updated.id).put("path", updated.path)
-                .put("direction", updated.direction).put("timestamp", updated.timestamp)
-                .put("size", updated.size).put("success", updated.success))
-        }
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(array.toString())
-        if (file.exists()) check(file.delete())
-        check(temp.renameTo(file))
+    @Synchronized
+    fun updatePath(id: String, newFile: File) {
+        val current = list()
+        if (current.none { it.id == id }) return
+        write(current.map { entry ->
+            if (entry.id == id) entry.copy(path = newFile.absolutePath, size = newFile.length())
+            else entry
+        })
     }
 
-    @Synchronized fun remove(id: String) {
+    @Synchronized
+    fun remove(id: String) {
+        write(list().filterNot { it.id == id })
+    }
+
+    private fun write(entries: List<WifiShareHistoryEntry>) {
+        file.parentFile?.let { check(it.isDirectory || it.mkdirs()) { "Could not create transfer history folder" } }
         val array = JSONArray()
-        list().filterNot { it.id == id }.forEach { entry ->
-            array.put(JSONObject().put("id", entry.id).put("path", entry.path)
-                .put("direction", entry.direction).put("timestamp", entry.timestamp)
-                .put("size", entry.size).put("success", entry.success))
+        entries.take(MAX_ENTRIES).forEach { entry ->
+            array.put(
+                JSONObject()
+                    .put("id", entry.id)
+                    .put("path", entry.path)
+                    .put("direction", entry.direction)
+                    .put("timestamp", entry.timestamp)
+                    .put("size", entry.size)
+                    .put("success", entry.success)
+            )
         }
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(array.toString())
-        if (file.exists()) check(file.delete())
-        check(temp.renameTo(file))
+        try {
+            try {
+                Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
+    private companion object {
+        const val MAX_ENTRIES = 500
     }
 }
