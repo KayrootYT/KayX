@@ -30,4 +30,4 @@
 
 ## Phase 10 acceptance
 
-Launcher resource compiles and is packaged; Build and Test plus Security Scan pass; no manifest/package identity change; remaining device-only checks stay explicitly open until recorded on the target Android 16 handset.
+Launcher resource compiles and is packaged on the final PR head; Build and Test plus Security Scan pass; no manifest/package identity change; remaining device-only checks stay explicitly open until recorded on the target Android 16 handset.
