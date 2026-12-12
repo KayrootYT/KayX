@@ -1,12 +1,21 @@
 package com.kayx.manager
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,12 +23,23 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
@@ -190,14 +210,50 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
 
 @Composable
 fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
-    val files = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
-    var retry by remember { mutableIntStateOf(0) }
-    val server = remember(files, retry) { files.takeIf { it.isNotEmpty() }?.let(::KayXShareServer) }
-    DisposableEffect(server) { onDispose { server?.stop() } }
-
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
+    val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
+    val shareFiles = selectedFiles.toList()
+    var retry by remember { mutableIntStateOf(0) }
+    val server = remember(shareFiles, retry) { shareFiles.takeIf { it.isNotEmpty() }?.let(::KayXShareServer) }
+    DisposableEffect(server) { onDispose { server?.stop() } }
+    var mode by remember { mutableStateOf(if (shareFiles.isNotEmpty()) "send" else "receive") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            busy = true
+            status = "Preparing \${uris.size} file(s)…"
+            scope.launch {
+                try {
+                    val copiedFiles = withContext(Dispatchers.IO) {
+                        val dir = File(context.cacheDir, "wifi-share-outgoing").apply { mkdirs() }
+                        uris.map { uri ->
+                            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                                ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared-file"
+                            val safe = File(name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "shared-file" }
+                            val target = File.createTempFile("out-", "-$safe", dir)
+                            try {
+                                context.contentResolver.openInputStream(uri)?.use { input ->
+                                    target.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                                } ?: error("Cannot read $name")
+                                target
+                            } catch (error: Exception) { target.delete(); throw error }
+                        }
+                    }
+                    selectedFiles.addAll(copiedFiles)
+                    status = "\${copiedFiles.size} file(s) ready to share"
+                } catch (error: Exception) {
+                    status = error.message ?: "Could not prepare selected files"
+                } finally { busy = false }
+            }
+        }
+    }
+
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val link = result.contents ?: return@rememberLauncherForActivityResult
         if (busy) return@rememberLauncherForActivityResult
@@ -210,99 +266,188 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Receive failed"
-            } finally {
-                busy = false
-            }
+            } finally { busy = false }
         }
     }
 
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF101A2A), Color(0xFF080D18), Color(0xFF101D2B)))
+        ).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Column(Modifier.weight(1f)) {
-                Text("Wi-Fi Share", style = MaterialTheme.typography.headlineSmall)
-                Text("Transfer files between phones", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("KayX Share", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Fast • Local • No internet required", style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF9EB7D2))
+            }
+            Box(Modifier.size(42.dp).background(Color(0xFF1A4260), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(22.dp))
             }
         }
 
-        if (files.isNotEmpty()) {
-            val shareUrl = server?.url
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.QrCode2, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp))
-                    Text("Send files", style = MaterialTheme.typography.titleLarge)
-                    Text("${files.size} selected file(s)", style = MaterialTheme.typography.bodyMedium)
-                    when {
-                        shareUrl == null -> {
-                            Text("Wi-Fi या hotspot चालू करें और दोबारा कोशिश करें.",
-                                color = MaterialTheme.colorScheme.error)
-                            OutlinedButton(onClick = { retry++ }) {
-                                Icon(Icons.Default.Refresh, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Retry")
-                            }
-                        }
-                        else -> {
-                            val qrBitmap = remember(shareUrl) { makeShareQr(shareUrl).asImageBitmap() }
-                            Image(qrBitmap, "Wi-Fi Share QR code", Modifier.size(236.dp))
-                            SelectionContainer { Text(shareUrl, style = MaterialTheme.typography.bodySmall) }
-                            Text("दूसरे phone पर KayX → Wi-Fi Share → Receive दबाकर QR scan करें.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("भेजते समय यह screen खुली रखें.", style = MaterialTheme.typography.labelSmall)
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+            Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("send" to "Send", "receive" to "Receive").forEach { (key, label) ->
+                    val active = mode == key
+                    Box(
+                        Modifier.weight(1f).background(
+                            if (active) Brush.horizontalGradient(listOf(Color(0xFF1A9CEB), Color(0xFF4765F5)))
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
+                            RoundedCornerShape(18.dp)
+                        ).clickable { mode = key }.padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(if (key == "send") Icons.Default.Send else Icons.Default.Download, null,
+                                tint = if (active) Color.White else Color(0xFFB6C5D8))
+                            Text(label, color = if (active) Color.White else Color(0xFFB6C5D8),
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         }
                     }
                 }
             }
-        } else {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-                    Text("Receive files", style = MaterialTheme.typography.titleLarge)
-                    Text("कोई file select करना जरूरी नहीं है। Sender के phone पर दिख रहा KayX QR scan करें.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        AnimatedVisibility(mode == "send") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(64.dp).background(
+                            Brush.linearGradient(listOf(Color(0xFF27C7E8), Color(0xFF4265F5))), RoundedCornerShape(22.dp)
+                        ), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        Text("Send files instantly", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Select multiple files, then scan this QR from the receiving phone.",
+                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
+                        if (shareFiles.isEmpty()) {
+                            OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Choose files")
+                            }
+                        } else {
+                            val shareUrl = server?.url
+                            if (shareUrl == null) {
+                                Text("Wi-Fi / hotspot not detected. Connect both phones to the same network.",
+                                    color = Color(0xFFFFB5A9), style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = { retry++ }) { Text("Retry connection") }
+                            } else {
+                                val qrBitmap = remember(shareUrl) { makeShareQr(shareUrl).asImageBitmap() }
+                                Box(Modifier.size(252.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(8.dp),
+                                    contentAlignment = Alignment.Center) {
+                                    Image(qrBitmap, "KayX Share pairing QR code", Modifier.fillMaxSize())
+                                }
+                                Text("Ready to receive · \${shareFiles.size} file(s)",
+                                    color = Color(0xFF76E3B6), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("KayX Share link", shareUrl))
+                                        copied = true
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Icon(if (copied) Icons.Default.CheckCircle else Icons.Default.ContentCopy, null)
+                                        Spacer(Modifier.width(6.dp)); Text(if (copied) "Copied" else "Copy link")
+                                    }
+                                    OutlinedButton(onClick = {
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, "Receive files with KayX Share: $shareUrl")
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share KayX link"))
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Share link")
+                                    }
+                                }
+                                Text("Keep this screen open while files are being received.",
+                                    color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Files to send", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text("\${shareFiles.size} selected", color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                        }
+                        shareFiles.forEachIndexed { index, file ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Box(Modifier.size(38.dp).background(Color(0xFF24466B), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.FolderOpen, null, tint = Color(0xFF8EDBFF))
+                                }
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(file.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                    Text(android.text.format.Formatter.formatShortFileSize(context, file.length()),
+                                        color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = { selectedFiles.remove(file) }) { Text("Remove") }
+                            }
+                            if (index != shareFiles.lastIndex) HorizontalDivider(color = Color.White.copy(alpha = .10f))
+                        }
+                        OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add more files")
+                        }
+                    }
                 }
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Receive from another phone", style = MaterialTheme.typography.titleMedium)
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Sender का KayX QR scan करें").setBeepEnabled(false))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (busy) "Receiving…" else "Receive · Scan QR")
+        AnimatedVisibility(mode == "receive") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(76.dp).background(
+                            Brush.linearGradient(listOf(Color(0xFF16BFA4), Color(0xFF2879D9))), RoundedCornerShape(26.dp)
+                        ), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Download, null, tint = Color.White, modifier = Modifier.size(36.dp))
+                        }
+                        Text("Receive files", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Scan the sender's KayX QR code to pair both phones on your local Wi-Fi.",
+                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = !busy, onClick = {
+                            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setPrompt("Scan the sender's KayX Share QR").setBeepEnabled(false))
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
+                            Text(if (busy) "Receiving files…" else "Scan QR & Receive")
+                        }
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Transfer status", style = MaterialTheme.typography.titleMedium)
+                        Text(status.ifBlank { "Waiting for a sender. Received files are saved in Download/KayX." },
+                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Network requirement", style = MaterialTheme.typography.titleSmall)
-                Text("दोनों phones एक ही Wi-Fi network या एक ही phone के hotspot से जुड़े होने चाहिए. KayX खुद hotspot create या enable नहीं करता.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Received files: Download/KayX", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary)
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(26.dp))
+                Column {
+                    Text("Same Wi-Fi or hotspot", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("Both phones must be on the same local network. Internet is not required; KayX does not create a hotspot automatically.",
+                        color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
+        if (status.isNotBlank() && mode == "send") Text(status, color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
     }
 }
