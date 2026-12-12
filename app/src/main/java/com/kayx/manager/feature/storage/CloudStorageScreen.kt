@@ -93,14 +93,14 @@ class Vault(context: Context) {
 private fun driveAuth() = AuthorizationRequest.builder()
     .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly"))).build()
 
-class GoogleDrive(private val context: Context) : Cloud {
+class GoogleDrive(private val context: Context, initialAccessToken: String) : Cloud {
     override val root = "root"
-    private fun token(): String {
-        val result = com.google.android.gms.tasks.Tasks.await(
-            Identity.getAuthorizationClient(context).authorize(driveAuth()))
-        check(!result.hasResolution()) { "Google permission expired. Disconnect and connect Google Drive again." }
-        return result.accessToken ?: error("Google did not return an access token")
-    }
+    // Use the access token returned by the completed consent activity. Do not start a
+    // second authorization flow from an IO thread immediately after the user approves.
+    @Volatile private var sessionAccessToken: String = initialAccessToken
+
+    private fun token(): String = sessionAccessToken.takeIf { it.isNotBlank() }
+        ?: error("Google Drive session expired. Reconnect Google Drive and approve read-only access.")
     private fun request(url: HttpUrl) = Request.Builder().url(url)
         .header("Authorization", "Bearer ${token()}").build()
     private val api = "https://www.googleapis.com/drive/v3/"
@@ -264,32 +264,55 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
         info = quota?.let { "Storage used ${gb(it.first)}" + (it.second?.let { total -> " / ${gb(total)}" } ?: "") }.orEmpty()
     }
+    fun finishGoogleConnect(accessToken: String) {
+        runCloud {
+            check(accessToken.isNotBlank()) { "Google did not return an access token. Try connecting again." }
+            val provider = GoogleDrive(context.applicationContext, accessToken)
+            val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
+            vault.put("google_connected", "1"); version++
+            cloud = provider; path = listOf("root")
+            items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+            info = quota?.let { "Connected to Google Drive. Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }
+                ?: "Connected to Google Drive."
+        }
+    }
+
     val googleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            runCloud {
+            runCatching {
                 Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
-                val provider = GoogleDrive(context.applicationContext)
-                val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-                vault.put("google_connected", "1"); version++
-                cloud = provider; path = listOf("root"); items = found.sortedBy { it.name.lowercase() }
-                info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
+                    .accessToken ?: error("Google consent completed but no access token was returned.")
+            }.onSuccess(::finishGoogleConnect)
+                .onFailure { info = "Google authorization result error: ${it.message ?: "Unknown error"}" }
+        } else {
+            info = when (result.resultCode) {
+                android.app.Activity.RESULT_CANCELED ->
+                    "Google consent was cancelled or denied. Tap Connect with Google, choose your account, and allow KayX read-only Drive access."
+                else -> "Google authorization did not complete (result ${result.resultCode}). Try again; if it repeats, verify the Google OAuth Android client configuration."
             }
-        } else info = "Google permission was not granted."
+        }
     }
 
     fun connectGoogle() {
         val auth = Identity.getAuthorizationClient(context)
         auth.authorize(driveAuth()).addOnSuccessListener { result ->
             val pending = result.pendingIntent
-            if (result.hasResolution() && pending != null) googleLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-            else runCloud {
-                val provider = GoogleDrive(context.applicationContext)
-                val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-                vault.put("google_connected", "1"); version++
-                cloud = provider; path = listOf("root"); items = found.sortedBy { it.name.lowercase() }
-                info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
+            if (result.hasResolution()) {
+                if (pending != null) googleLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                else info = "Google requires consent, but did not provide a consent screen. Check the OAuth Android client and Drive API configuration."
+            } else {
+                val accessToken = result.accessToken
+                if (accessToken.isNullOrBlank()) info = "Google did not return an access token. Check Drive API and OAuth consent configuration."
+                else finishGoogleConnect(accessToken)
             }
-        }.addOnFailureListener { info = "Google sign-in failed: ${it.message}" }
+        }.addOnFailureListener { error ->
+            val status = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
+            info = when (status) {
+                10 -> "Google OAuth configuration error: verify KayX package name com.kayx.manager and the SHA-1 certificate of the installed APK in the Android OAuth client."
+                4 -> "Google sign-in is required. Choose a Google account and approve Drive access."
+                else -> "Google sign-in failed${status?.let { " (code $it)" } ?: ""}: ${error.message ?: "Unknown error"}"
+            }
+        }
     }
 
     BackHandler {
