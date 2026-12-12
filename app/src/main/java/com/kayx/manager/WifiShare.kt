@@ -50,6 +50,11 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
+import com.kayx.manager.ui.FileThumb
+import com.kayx.manager.data.filesystem.FileOps
+import com.kayx.manager.data.filesystem.Conflict
+import com.kayx.manager.data.filesystem.RecycleBin
+import com.kayx.manager.data.filesystem.ExternalOps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -69,7 +74,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 
-private class KayXShareServer(private val files: List<File>) {
+private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
     private val server = ServerSocket(0)
     private val pool = Executors.newCachedThreadPool()
     private val token = UUID.randomUUID().toString().replace("-", "")
@@ -113,6 +118,8 @@ private class KayXShareServer(private val files: List<File>) {
                     respond("200 OK", "application/octet-stream", file.length(),
                         "Content-Disposition: attachment; filename*=UTF-8''$encodedName\r\n")
                     file.inputStream().use { it.copyTo(out, 64 * 1024) }
+                    out.flush()
+                    onFileSent(file)
                 }
             }
             else -> respond("404 Not Found", "text/plain", 0)
@@ -152,7 +159,7 @@ private fun openShareConnection(url: String): HttpURLConnection =
         check(responseCode == HttpURLConnection.HTTP_OK) { "Sender से connect नहीं हुआ (HTTP $responseCode)" }
     }
 
-private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) = withContext(Dispatchers.IO) {
+private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
     val host = uri.host.orEmpty()
     val token = uri.pathSegments.singleOrNull().orEmpty()
@@ -168,6 +175,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
 
     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "KayX")
     check(dir.isDirectory || dir.mkdirs()) { "Download/KayX folder नहीं बन पाया" }
+    val receivedFiles = mutableListOf<File>()
     for (i in 0 until list.length()) {
         coroutineContext.ensureActive()
         val item = list.getJSONObject(i)
@@ -210,12 +218,14 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
             }
             check(done == total) { "$name अधूरी receive हुई" }
             check(part.renameTo(target)) { "$name save नहीं हुई" }
+            receivedFiles += target
         } finally {
             connection.disconnect()
             part.delete()
         }
     }
     progress("${list.length()} file(s) Download/KayX में save हुईं")
+    receivedFiles
 }
 
 @Composable
