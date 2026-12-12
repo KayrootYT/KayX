@@ -397,7 +397,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Microsoft OneDrive", style = MaterialTheme.typography.titleLarge)
-                            Text("Connect with a Microsoft account. A Microsoft Entra app Client ID is required; no client secret is stored in KayX.")
+                            Text("Connect with a Microsoft account. Enter your Microsoft Entra Application (client) ID. The app registration must allow public-client/device-code flows and delegated User.Read + Files.Read permissions. No client secret is stored in KayX.")
                             OutlinedTextField(oneDriveClientId, { oneDriveClientId = it }, Modifier.fillMaxWidth(),
                                 label = { Text("Microsoft app Client ID") }, singleLine = true)
                             Button(enabled = oneDriveClientId.isNotBlank() && !busy, onClick = {
