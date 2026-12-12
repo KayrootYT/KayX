@@ -100,7 +100,7 @@ private class CloudVault(context: Context) {
             init(KeyGenParameterSpec.Builder("kayx_cloud_key",
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyGenParameterSpec.ENCRYPTION_PADDING_NONE).build())
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
             generateKey()
         }
     }
