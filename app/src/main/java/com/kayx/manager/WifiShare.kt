@@ -202,7 +202,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
                             val elapsedSeconds = maxOf(1L, (now - startedAt) / 1000L)
                             val bytesPerSecond = done / elapsedSeconds
                             val remainingSeconds = if (bytesPerSecond > 0L) ((total - done).coerceAtLeast(0L) / bytesPerSecond) else 0L
-                            val speed = android.text.format.Formatter.formatFileSize(null, bytesPerSecond)
+                            val speed = if (bytesPerSecond >= 1024L) "${bytesPerSecond / 1024L} KB" else "${bytesPerSecond} B"
                             progress("${i + 1}/${list.length()} · $name · $percent% · $speed/s · ETA ${remainingSeconds}s")
                         }
                     }
