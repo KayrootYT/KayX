@@ -1,5 +1,6 @@
 package com.kayx.manager.feature.storage
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,32 +11,47 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.kayx.manager.ui.glass.GlassCard
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.*
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.File
 import javax.crypto.Cipher
@@ -47,47 +63,35 @@ import android.security.keystore.KeyProperties
 
 data class CloudItem(val name: String, val id: String, val isDir: Boolean, val size: Long, val mimeType: String = "")
 
-private enum class CloudCategory(val label: String, val glyph: String) {
-    ALL("All files", "☷"), FOLDERS("Folders", "📁"), IMAGES("Images", "🖼"),
-    VIDEOS("Videos", "🎬"), AUDIO("Audio", "🎵"), DOCUMENTS("Documents", "📄"),
-    PDF("PDFs", "📕"), ARCHIVES("Archives", "🗜"), OTHER("Other", "📦")
+private enum class CloudCategory(val label: String) {
+    ALL("All"), FOLDERS("Folders"), IMAGES("Images"), DOCUMENTS("Docs")
 }
 
 private fun CloudItem.matches(category: CloudCategory, search: String): Boolean {
     if (search.isNotBlank() && !name.contains(search, ignoreCase = true)) return false
-    val mime = mimeType.lowercase()
-    val ext = name.substringAfterLast('.', "").lowercase()
-    val actual = when {
-        isDir -> CloudCategory.FOLDERS
-        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "svg") -> CloudCategory.IMAGES
-        mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp") -> CloudCategory.VIDEOS
-        mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "ogg", "flac") -> CloudCategory.AUDIO
-        mime == "application/pdf" || ext == "pdf" -> CloudCategory.PDF
-        mime.contains("zip") || mime.contains("compressed") || ext in setOf("zip", "rar", "7z", "tar", "gz") -> CloudCategory.ARCHIVES
-        mime.startsWith("text/") || mime.contains("document") || mime.contains("spreadsheet") ||
-            mime.contains("presentation") || ext in setOf("txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "rtf") -> CloudCategory.DOCUMENTS
-        else -> CloudCategory.OTHER
+    val image = mimeType.startsWith("image/") || name.substringAfterLast('.', "").lowercase() in
+        setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp")
+    val document = mimeType.startsWith("text/") || mimeType.contains("document") ||
+        mimeType.contains("spreadsheet") || mimeType.contains("presentation") ||
+        name.substringAfterLast('.', "").lowercase() in setOf("pdf", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv")
+    return when (category) {
+        CloudCategory.ALL -> true
+        CloudCategory.FOLDERS -> isDir
+        CloudCategory.IMAGES -> !isDir && image
+        CloudCategory.DOCUMENTS -> !isDir && document
     }
-    return category == CloudCategory.ALL || actual == category
-}
-
-interface Cloud {
-    val root: String
-    fun list(dir: String): List<CloudItem>
-    fun quota(): Pair<Long, Long?>?
-    fun downloadRequest(item: CloudItem): Request
 }
 
 private val cloudHttp = OkHttpClient()
-private val cloudJson = "application/json".toMediaType()
-private fun Request.readText(): String = cloudHttp.newCall(this).execute().use {
-    check(it.isSuccessful) { "Cloud server error ${it.code}: ${it.body?.string()?.take(300)}" }
-    it.body?.string().orEmpty()
+private fun Request.readCloudText(): String = cloudHttp.newCall(this).execute().use {
+    val body = it.body?.string().orEmpty()
+    check(it.isSuccessful) { "Google Drive error ${it.code}: ${body.take(240)}" }
+    body
 }
 private fun gb(bytes: Long) = "%.2f GB".format(bytes / 1073741824.0)
 
-/** OAuth refresh tokens are encrypted at rest with a non-exportable Android Keystore AES key. */
-class Vault(context: Context) {
+/** OAuth values are encrypted at rest with a non-exportable Android Keystore key. */
+private class CloudVault(context: Context) {
     private val prefs = context.getSharedPreferences("kayx_cloud", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -102,169 +106,91 @@ class Vault(context: Context) {
     }
     fun put(name: String, value: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val packed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(name, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        prefs.edit().putString(name, Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)).apply()
     }
     fun get(name: String): String? = runCatching {
         val packed = Base64.decode(prefs.getString(name, null) ?: return null, Base64.NO_WRAP)
-        require(packed.size > 12)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed, 0, 12))
-        String(cipher.doFinal(packed, 12, packed.size - 12), Charsets.UTF_8)
+        String(cipher.doFinal(packed, 12, packed.size - 12))
     }.getOrNull()
     fun remove(name: String) { prefs.edit().remove(name).apply() }
 }
 
 private fun driveAuth() = AuthorizationRequest.builder()
-    .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly"))).build()
+    .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive"))).build()
 
-class GoogleDrive(private val context: Context, initialAccessToken: String) : Cloud {
-    override val root = "root"
-    // Use the access token returned by the completed consent activity. Do not start a
-    // second authorization flow from an IO thread immediately after the user approves.
-    @Volatile private var sessionAccessToken: String = initialAccessToken
-
-    private fun token(): String = sessionAccessToken.takeIf { it.isNotBlank() }
-        ?: error("Google Drive session expired. Open Google Drive and approve read-only access.")
-    private fun request(url: HttpUrl) = Request.Builder().url(url)
-        .header("Authorization", "Bearer ${token()}").build()
+private class GoogleDrive(private val context: Context, private val accessToken: String) {
     private val api = "https://www.googleapis.com/drive/v3/"
-    override fun list(dir: String): List<CloudItem> {
-        val result = mutableListOf<CloudItem>()
+    private fun request(url: String) = Request.Builder().url(url)
+        .header("Authorization", "Bearer $accessToken").build()
+
+    fun accountEmail(): String = JSONObject(request(api + "about?fields=user(emailAddress)").readCloudText())
+        .optJSONObject("user")?.optString("emailAddress").orEmpty()
+
+    fun list(directory: String): List<CloudItem> {
+        val output = mutableListOf<CloudItem>()
         var page: String? = null
         do {
             val url = (api + "files").toHttpUrl().newBuilder()
-                .addQueryParameter("q", if (dir == root) "trashed=false" else "'$dir' in parents and trashed=false")
+                .addQueryParameter("q", if (directory == "root") "trashed=false" else "'$directory' in parents and trashed=false")
                 .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size)")
                 .addQueryParameter("pageSize", "1000")
-                .apply { page?.let { addQueryParameter("pageToken", it) } }.build()
-            val json = JSONObject(request(url).readText())
+                .apply { page?.let { addQueryParameter("pageToken", it) } }.build().toString()
+            val json = JSONObject(request(url).readCloudText())
             val files = json.getJSONArray("files")
             for (i in 0 until files.length()) files.getJSONObject(i).let {
-                result += CloudItem(it.getString("name"), it.getString("id"),
-                    it.getString("mimeType") == "application/vnd.google-apps.folder", it.optLong("size", -1), it.optString("mimeType"))
+                output += CloudItem(it.optString("name"), it.optString("id"),
+                    it.optString("mimeType") == "application/vnd.google-apps.folder",
+                    it.optLong("size", -1), it.optString("mimeType"))
             }
-            page = json.optString("nextPageToken").takeIf(String::isNotEmpty)
+            page = json.optString("nextPageToken").takeIf { it.isNotBlank() }
         } while (page != null)
-        return result
+        return output.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
     }
-    override fun quota(): Pair<Long, Long?> {
-        val quota = JSONObject(request((api + "about?fields=storageQuota").toHttpUrl()).readText())
-            .getJSONObject("storageQuota")
+
+    fun quota(): Pair<Long, Long?> {
+        val quota = JSONObject(request(api + "about?fields=storageQuota").readCloudText()).getJSONObject("storageQuota")
         return quota.optLong("usage") to quota.optString("limit").toLongOrNull()
     }
-    override fun downloadRequest(item: CloudItem): Request {
-        check(item.size >= 0) { "Google Docs/Sheets need export support and cannot be downloaded as raw files." }
-        return request("${api}files/${item.id}?alt=media".toHttpUrl())
+
+    fun createFolder(name: String, parent: String) {
+        val metadata = JSONObject().put("name", name)
+            .put("mimeType", "application/vnd.google-apps.folder")
+            .put("parents", org.json.JSONArray().put(parent))
+        val body = metadata.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder().url(api + "files").post(body).header("Authorization", "Bearer $accessToken").build()
+        req.readCloudText()
+    }
+
+    fun upload(uri: Uri, displayName: String, parent: String) {
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val streamBody = object : okhttp3.RequestBody() {
+            override fun contentType() = mime.toMediaType()
+            override fun contentLength() = -1L
+            override fun writeTo(sink: okio.BufferedSink) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.copyTo(sink.outputStream())
+                } ?: error("Selected file could not be read")
+            }
+        }
+        val metadata = JSONObject().put("name", displayName).put("parents", org.json.JSONArray().put(parent))
+        val multipart = MultipartBody.Builder().setType("multipart/related".toMediaType())
+            .addPart(metadata.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .addPart(streamBody).build()
+        val req = Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
+            .post(multipart).header("Authorization", "Bearer $accessToken").build()
+        req.readCloudText()
+    }
+
+    fun downloadRequest(item: CloudItem): Request {
+        check(item.size >= 0) { "Google Docs, Sheets and Slides need export support." }
+        return request("${api}files/${Uri.encode(item.id)}?alt=media")
     }
 }
 
-data class OneDriveTokens(val access: String, val refresh: String, val expiresIn: Long)
-data class OneDriveDeviceCode(
-    val deviceCode: String, val userCode: String, val verificationUri: String,
-    val expiresIn: Long, val interval: Long
-)
-
-/** Microsoft Graph OAuth 2.0 device-code flow for public-client apps; no redirect URI or secret. */
-class OneDrive(
-    private val clientId: String,
-    private val refreshToken: String,
-    private val onRefresh: (String) -> Unit = {}
-) : Cloud {
-    override val root = "root"
-    @Volatile private var accessToken = ""
-    @Volatile private var expiresAt = 0L
-    private fun token(): String {
-        if (accessToken.isNotBlank() && System.currentTimeMillis() < expiresAt) return accessToken
-        val form = FormBody.Builder()
-            .add("client_id", clientId)
-            .add("grant_type", "refresh_token")
-            .add("refresh_token", refreshToken)
-            .add("scope", SCOPES)
-            .build()
-        val json = JSONObject(Request.Builder().url(TOKEN_URL).post(form).build().readText())
-        accessToken = json.getString("access_token")
-        json.optString("refresh_token").takeIf { it.isNotBlank() }?.let(onRefresh)
-        expiresAt = System.currentTimeMillis() + (json.optLong("expires_in", 3600) - 60).coerceAtLeast(60) * 1000
-        return accessToken
-    }
-    private fun graph(url: String) = Request.Builder().url(url)
-        .header("Authorization", "Bearer ${token()}").build()
-    private fun itemUrl(id: String) = if (id == "root") "https://graph.microsoft.com/v1.0/me/drive/root"
-        else "https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(id)}"
-    override fun list(dir: String): List<CloudItem> {
-        var url: String? = "${itemUrl(dir)}/children?\$select=id,name,size,folder,file&\$top=200"
-        val out = mutableListOf<CloudItem>()
-        while (url != null) {
-            val json = JSONObject(graph(url).readText())
-            val values = json.getJSONArray("value")
-            for (i in 0 until values.length()) values.getJSONObject(i).let {
-                out += CloudItem(it.getString("name"), it.getString("id"), it.has("folder"), it.optLong("size", -1), it.optJSONObject("file")?.optString("mimeType").orEmpty())
-            }
-            url = json.optString("@odata.nextLink").takeIf(String::isNotEmpty)
-        }
-        return out
-    }
-    override fun quota(): Pair<Long, Long?> {
-        val quota = JSONObject(graph("https://graph.microsoft.com/v1.0/me/drive?\$select=quota").readText())
-            .getJSONObject("quota")
-        return quota.optLong("used") to quota.optLong("total").takeIf { it > 0 }
-    }
-    override fun downloadRequest(item: CloudItem) =
-        graph("https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(item.id)}/content")
-
-    companion object {
-        private const val BASE = "https://login.microsoftonline.com/common/oauth2/v2.0/"
-        private const val TOKEN_URL = BASE + "token"
-        private const val SCOPES = "offline_access User.Read Files.Read"
-        fun requestDeviceCode(clientId: String): OneDriveDeviceCode {
-            val form = FormBody.Builder().add("client_id", clientId).add("scope", SCOPES).build()
-            val json = JSONObject(Request.Builder().url(BASE + "devicecode").post(form).build().readText())
-            return OneDriveDeviceCode(
-                json.getString("device_code"), json.getString("user_code"),
-                json.optString("verification_uri").ifBlank { "https://microsoft.com/devicelogin" },
-                json.optLong("expires_in", 900), json.optLong("interval", 5).coerceAtLeast(5)
-            )
-        }
-        suspend fun pollDeviceCode(clientId: String, device: OneDriveDeviceCode): OneDriveTokens =
-            withContext(Dispatchers.IO) {
-                val deadline = System.currentTimeMillis() + device.expiresIn * 1000
-                var interval = device.interval
-                while (System.currentTimeMillis() < deadline) {
-                    delay(interval * 1000)
-                    val form = FormBody.Builder()
-                        .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
-                        .add("client_id", clientId)
-                        .add("device_code", device.deviceCode)
-                        .build()
-                    cloudHttp.newCall(Request.Builder().url(TOKEN_URL).post(form).build()).execute().use { response ->
-                        val raw = response.body?.string().orEmpty()
-                        val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                        if (response.isSuccessful) {
-                            return@withContext OneDriveTokens(
-                                json.getString("access_token"), json.getString("refresh_token"),
-                                json.optLong("expires_in", 3600)
-                            )
-                        }
-                        when (json.optString("error")) {
-                            "authorization_pending" -> Unit
-                            "slow_down" -> interval += 5
-                            "authorization_declined" -> error("Microsoft sign-in was declined. Start OneDrive connection again and approve KayX.")
-                            "expired_token" -> error("Microsoft sign-in code expired. Start OneDrive connection again.")
-                            "bad_verification_code" -> error("Microsoft rejected the device code. Start OneDrive connection again.")
-                            else -> error(json.optString("error_description").ifBlank {
-                                "Microsoft sign-in failed (HTTP ${response.code}). Check the Entra Client ID and public-client setting."
-                            })
-                        }
-                    }
-                }
-                error("Microsoft sign-in timed out. Start OneDrive connection again.")
-            }
-    }
-}
-
-private fun saveDownload(context: Context, cloud: Cloud, item: CloudItem): Uri {
-    val safeName = File(item.name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(180).ifBlank { "download" }
+private fun saveDownload(context: Context, name: String, request: Request): Uri {
+    val safeName = File(name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(180).ifBlank { "download" }
     val values = android.content.ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
         put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
@@ -272,283 +198,311 @@ private fun saveDownload(context: Context, cloud: Cloud, item: CloudItem): Uri {
         put(MediaStore.Downloads.IS_PENDING, 1)
     }
     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-        ?: error("Android could not create a file in Downloads/KayX")
+        ?: error("Android could not create Downloads/KayX")
     try {
-        cloudHttp.newCall(cloud.downloadRequest(item)).execute().use { response ->
+        cloudHttp.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
-            val body = response.body ?: error("Cloud returned an empty file")
-            context.contentResolver.openOutputStream(uri, "w")!!.use { output -> body.byteStream().copyTo(output) }
+            val body = response.body ?: error("Google Drive returned an empty file")
+            context.contentResolver.openOutputStream(uri, "w")!!.use { output ->
+                body.byteStream().copyTo(output)
+            }
         }
-        val done = android.content.ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-        context.contentResolver.update(uri, done, null, null)
+        context.contentResolver.update(uri, android.content.ContentValues().apply {
+            put(MediaStore.Downloads.IS_PENDING, 0)
+        }, null, null)
         return uri
-    } catch (error: Exception) {
+    } catch (e: Exception) {
         context.contentResolver.delete(uri, null, null)
-        throw error
+        throw e
     }
 }
 
 @Composable
 fun CloudStorageScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val vault = remember { Vault(context.applicationContext) }
+    val vault = remember { CloudVault(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    var cloud by remember { mutableStateOf<Cloud?>(null) }
-    var path by remember { mutableStateOf(listOf("root")) }
+    var drive by remember { mutableStateOf<GoogleDrive?>(null) }
+    var account by remember { mutableStateOf(vault.get("google_account").orEmpty()) }
     var items by remember { mutableStateOf(emptyList<CloudItem>()) }
-    var info by remember { mutableStateOf("") }
+    var folderStack by remember { mutableStateOf(listOf("root")) }
+    var folderNames by remember { mutableStateOf(listOf("Google Drive")) }
+    var used by remember { mutableStateOf<Long?>(null) }
+    var total by remember { mutableStateOf<Long?>(null) }
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(CloudCategory.ALL) }
+    var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var version by remember { mutableIntStateOf(0) }
-    var oneDriveClientId by remember { mutableStateOf(vault.get("onedrive_client_id").orEmpty()) }
-    var oneDriveDeviceMessage by remember { mutableStateOf("") }
-    var cloudSearch by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(CloudCategory.ALL) }
+    var connected by remember { mutableStateOf(vault.get("google_connected") == "1") }
+    var folderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
 
-    fun runCloud(block: suspend () -> Unit) {
+    fun runTask(block: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
-            try { block() } catch (e: Exception) { info = e.message ?: "Cloud operation failed" }
+            try { block() } catch (e: Exception) { status = e.message ?: "Google Drive operation failed" }
             finally { busy = false }
         }
     }
-    fun openCloud(provider: Cloud, directory: String = provider.root) = runCloud {
-        val (found, quota) = withContext(Dispatchers.IO) { provider.list(directory) to provider.quota() }
-        cloud = provider
-        path = if (directory == provider.root) listOf(directory) else path + directory
-        items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-        info = quota?.let { "Storage used ${gb(it.first)}" + (it.second?.let { total -> " / ${gb(total)}" } ?: "") }.orEmpty()
+    fun load(provider: GoogleDrive, folder: String, resetStack: Boolean = false) = runTask {
+        val data = withContext(Dispatchers.IO) { provider.list(folder) to provider.quota() }
+        drive = provider
+        items = data.first
+        used = data.second.first
+        total = data.second.second
+        if (resetStack) {
+            folderStack = listOf("root")
+            folderNames = listOf("Google Drive")
+        }
+        connected = true
+        vault.put("google_connected", "1")
+        status = "Synced just now"
     }
-    fun finishGoogleConnect(accessToken: String) {
-        runCloud {
-            check(accessToken.isNotBlank()) { "Google did not return an access token. Try connecting again." }
-            val provider = GoogleDrive(context.applicationContext, accessToken)
-            val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-            vault.put("google_connected", "1")
-            vault.put("google_access_token", accessToken)
+    fun finishAuthorization(token: String) {
+        if (token.isBlank()) { status = "Google did not return an access token."; return }
+        val provider = GoogleDrive(context.applicationContext, token)
+        runTask {
+            val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
+            vault.put("google_account", data.third)
+            account = data.third
+            vault.put("google_access_token", token)
             vault.put("google_token_saved_at", System.currentTimeMillis().toString())
-            version++
-            cloud = provider; path = listOf("root")
-            items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-            info = quota?.let { "Connected to Google Drive. Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }
-                ?: "Connected to Google Drive."
+            drive = provider
+            items = data.first
+            used = data.second.first
+            total = data.second.second
+            folderStack = listOf("root")
+            folderNames = listOf("Google Drive")
+            connected = true
+            status = "Synced just now"
         }
     }
 
-    val googleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        // Some Google account/consent resolution activities return a non-OK result code
-        // while still attaching the AuthorizationResult to the returned Intent. Always
-        // inspect the Intent first; do not label every non-OK result as user denial.
+    val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val authorization = runCatching {
             Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
         }
-        val accessToken = authorization.getOrNull()?.accessToken
-        if (!accessToken.isNullOrBlank()) {
-            finishGoogleConnect(accessToken)
-        } else {
+        val token = authorization.getOrNull()?.accessToken
+        if (!token.isNullOrBlank()) finishAuthorization(token)
+        else {
             val error = authorization.exceptionOrNull()
-            val status = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
-            info = when {
-                // Prefer the exception from Google's returned Intent. RESULT_CANCELED alone
-                // does not explain why Play services ended the authorization flow.
-                status == 10 -> "Google OAuth configuration error (DEVELOPER_ERROR 10). The installed APK package/SHA-1 does not match an Android OAuth client, or the OAuth project is misconfigured. Package: com.kayx.manager. Check the release APK signing SHA-1."
-                status == 7 -> "Google network error (NETWORK_ERROR 7). Check internet access and Google Play services, then retry."
-                error != null -> "Google authorization failed${status?.let { " (status $it)" } ?: ""}: ${error.message ?: error.javaClass.simpleName}. Activity result: ${result.resultCode}; result data present: ${result.data != null}. No Drive access token was returned."
-                result.resultCode == android.app.Activity.RESULT_CANCELED ->
-                    "Google authorization activity returned CANCELED without an error detail or access token. This is not proof that you denied permission. Verify Google OAuth Android client package/SHA-1 and OAuth consent configuration; then retry."
-                else -> "Google authorization returned no access token (activity result ${result.resultCode}, data present: ${result.data != null}). Verify Drive API and Android OAuth configuration."
-            }
+            status = error?.message ?: if (result.resultCode == Activity.RESULT_CANCELED)
+                "Google authorization was cancelled. Your saved connection is unchanged."
+            else "Google authorization returned no access token."
         }
     }
 
-    fun connectGoogle() {
-        val auth = Identity.getAuthorizationClient(context)
-        auth.authorize(driveAuth()).addOnSuccessListener { result ->
-            val pending = result.pendingIntent
-            if (result.hasResolution()) {
-                if (pending != null) googleLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                else info = "Google requires consent, but did not provide a consent screen. Check the OAuth Android client and Drive API configuration."
-            } else {
-                val accessToken = result.accessToken
-                if (accessToken.isNullOrBlank()) info = "Google did not return an access token. Check Drive API and OAuth consent configuration."
-                else finishGoogleConnect(accessToken)
+    fun authorize() {
+        Identity.getAuthorizationClient(context).authorize(driveAuth())
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    val pending = result.pendingIntent
+                    if (pending != null) authLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                    else status = "Google requires consent but did not provide a consent screen."
+                } else result.accessToken?.let(::finishAuthorization)
+                    ?: run { status = "Google did not return an access token." }
             }
-        }.addOnFailureListener { error ->
-            val status = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
-            info = when (status) {
-                10 -> "Google OAuth configuration error: verify KayX package name com.kayx.manager and the SHA-1 certificate of the installed APK in the Android OAuth client."
-                4 -> "Google sign-in is required. Choose a Google account and approve Drive access."
-                else -> "Google sign-in failed${status?.let { " (code $it)" } ?: ""}: ${error.message ?: "Unknown error"}"
-            }
-        }
+            .addOnFailureListener { e -> status = "Google sign-in failed: ${e.message ?: "Unknown error"}" }
     }
 
-    fun openSavedGoogle() {
-        val savedToken = vault.get("google_access_token")
+    LaunchedEffect(Unit) {
+        val saved = vault.get("google_access_token")
         val savedAt = vault.get("google_token_saved_at")?.toLongOrNull() ?: 0L
-        val tokenStillFresh = !savedToken.isNullOrBlank() &&
-            System.currentTimeMillis() - savedAt < 50L * 60L * 1000L
-        if (tokenStillFresh) openCloud(GoogleDrive(context.applicationContext, savedToken!!))
-        else connectGoogle()
+        if (connected && !saved.isNullOrBlank() && System.currentTimeMillis() - savedAt < 50 * 60 * 1000L) {
+            val provider = GoogleDrive(context.applicationContext, saved)
+            runTask {
+                val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
+                account = data.third
+                vault.put("google_account", data.third)
+                drive = provider; items = data.first; used = data.second.first; total = data.second.second
+                status = "Synced just now"
+            }
+        } else if (connected) {
+            // Re-authorize through the existing Google grant; this normally refreshes silently.
+            authorize()
+        }
     }
 
-    BackHandler {
-        val current = cloud
-        if (current != null) {
-            if (path.size > 1) {
-                val parent = path.dropLast(1).last()
-                path = path.dropLast(1)
-                runCloud {
-                    val (found, quota) = withContext(Dispatchers.IO) { current.list(parent) to current.quota() }
-                    items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-                    info = quota?.let { "Storage used ${gb(it.first)}" }.orEmpty()
-                }
-            } else { cloud = null; info = ""; cloudSearch = ""; selectedCategory = CloudCategory.ALL }
+    val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runTask {
+            val provider = drive ?: error("Connect Google Drive first")
+            val name = context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val index = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && c.moveToFirst()) c.getString(index) else null
+            } ?: "Upload"
+            withContext(Dispatchers.IO) { provider.upload(uri, name, folderStack.last()) }
+            val refreshed = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
+            items = refreshed.first; used = refreshed.second.first; total = refreshed.second.second
+            status = "Uploaded $name"
+        }
+    }
+
+    fun backFolder() {
+        if (folderStack.size > 1) {
+            folderStack = folderStack.dropLast(1)
+            folderNames = folderNames.dropLast(1)
+            val provider = drive ?: return
+            runTask {
+                val data = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
+                items = data.first; used = data.second.first; total = data.second.second
+            }
         } else onBack()
     }
+    BackHandler { backFolder() }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            IconButton(onClick = { if (cloud != null) { cloud = null; info = "" } else onBack() }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+    val visible = items.filter { it.matches(category, search) }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF07111F), Color(0xFF050914), Color(0xFF061C1B))))
+            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconButton(onClick = { backFolder() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color(0xFFB8E9F5)) }
+            Column(Modifier.weight(1f)) {
+                Text("KayX Manager", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (connected) "● Google Drive • ${status.ifBlank { "Connected" }}" else "Google Drive • Not connected",
+                    style = MaterialTheme.typography.bodySmall, color = Color(0xFF8EA8B8))
             }
-            Text(if (cloud == null) "Cloud Storage" else "Cloud files",
-                style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { if (drive != null) load(drive!!, folderStack.last()) else authorize() }, enabled = !busy) {
+                Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(5.dp)); Text("Sync")
+            }
         }
-        if (info.isNotBlank()) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (cloud == null) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Google Drive", style = MaterialTheme.typography.titleLarge)
-                            Text("Sign in securely with your Google / Gmail account. KayX requests read-only Drive access for browsing and downloading files.")
-                            Button(onClick = { if (vault.get("google_connected") != null) openSavedGoogle() else connectGoogle() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (vault.get("google_connected") != null) "Reconnect Google Drive" else "Connect with Google")
-                            }
-                            if (vault.get("google_connected") != null) TextButton(onClick = {
-                                vault.remove("google_connected"); version++; info = "Google Drive disconnected from KayX"
-                            }) { Text("Disconnect Google Drive") }
-                        }
+
+        if (drive == null) {
+            Spacer(Modifier.height(14.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Google Drive", style = MaterialTheme.typography.headlineSmall)
+                    Text("Connect your Google account once. KayX keeps the encrypted session and restores it when you return.")
+                    Button(onClick = { authorize() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (connected) "Continue with Google" else "Connect Google Drive")
                     }
-                }
-                item {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Microsoft OneDrive", style = MaterialTheme.typography.titleLarge)
-                            Text("Connect with a Microsoft account. Enter your Microsoft Entra Application (client) ID. The app registration must allow public-client/device-code flows and delegated User.Read + Files.Read permissions. No client secret is stored in KayX.")
-                            OutlinedTextField(oneDriveClientId, { oneDriveClientId = it }, Modifier.fillMaxWidth(),
-                                label = { Text("Microsoft app Client ID") }, singleLine = true)
-                            Button(enabled = oneDriveClientId.isNotBlank() && !busy, onClick = {
-                                val id = oneDriveClientId.trim()
-                                vault.put("onedrive_client_id", id)
-                                oneDriveDeviceMessage = ""
-                                runCloud {
-                                    val device = withContext(Dispatchers.IO) { OneDrive.requestDeviceCode(id) }
-                                    oneDriveDeviceMessage = "On your phone or another device, open ${device.verificationUri} and enter code ${device.userCode}. Waiting for Microsoft approval…"
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.verificationUri)))
-                                    }.onFailure { info = "Open ${device.verificationUri} manually. Code: ${device.userCode}" }
-                                    val tokens = OneDrive.pollDeviceCode(id, device)
-                                    val provider = OneDrive(id, tokens.refresh) { refreshed -> vault.put("onedrive_refresh", refreshed) }
-                                    val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-                                    vault.put("onedrive_refresh", tokens.refresh)
-                                    vault.put("onedrive_client_id", id)
-                                    version++; cloud = provider; path = listOf("root")
-                                    items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-                                    oneDriveDeviceMessage = ""
-                                    info = quota?.let { "Connected to OneDrive. Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }
-                                        ?: "Connected to OneDrive."
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Connect OneDrive") }
-                            if (oneDriveDeviceMessage.isNotBlank()) {
-                                Text(oneDriveDeviceMessage, style = MaterialTheme.typography.bodyMedium)
-                                Text("Keep KayX open until Microsoft confirms the sign-in.", style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (vault.get("onedrive_refresh") != null) {
-                                Button(onClick = {
-                                    val refresh = vault.get("onedrive_refresh")
-                                    if (refresh != null) {
-                                        val provider = OneDrive(oneDriveClientId.trim(), refresh) { updated -> vault.put("onedrive_refresh", updated) }
-                                        openCloud(provider)
-                                    }
-                                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Open connected OneDrive") }
-                                TextButton(onClick = {
-                                    vault.remove("onedrive_refresh"); version++; info = "OneDrive disconnected from KayX"
-                                }) { Text("Disconnect OneDrive") }
-                            }
-                        }
-                    }
-                }
-                item {
-                    Text("Cloud access uses provider OAuth permissions. No Android all-files permission is requested for cloud downloads; downloaded files are saved using Android Downloads storage access.")
                 }
             }
         } else {
-            val visibleItems = items.filter { it.matches(selectedCategory, cloudSearch) }
-            LazyColumn {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = cloudSearch,
-                            onValueChange = { cloudSearch = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("Search in this folder") },
-                            leadingIcon = { Text("⌕") }
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CloudCategory.values().forEach { category ->
-                                val count = items.count { it.matches(category, "") }
-                                FilterChip(
-                                    selected = selectedCategory == category,
-                                    onClick = { selectedCategory = category },
-                                    label = { Text("${category.glyph} ${category.label} · $count") }
-                                )
-                            }
+            Spacer(Modifier.height(12.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF20C6A4), Color(0xFF1676D2)))),
+                            contentAlignment = Alignment.Center) {
+                            Text("G", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                         }
-                        Text("${visibleItems.size} items", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Google Drive", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(account.ifBlank { "Connected Google account" }, color = Color(0xFFB7C9D8))
+                        }
+                        AssistChip(onClick = {}, label = { Text("● Connected") })
                     }
-                }
-                if (visibleItems.isEmpty()) {
-                    item {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (items.isEmpty()) "This folder is empty" else "No matching files")
-                                Text(if (items.isEmpty()) "Files and folders in this Drive location will appear here."
-                                    else "Try another category or search term.", style = MaterialTheme.typography.bodySmall)
-                            }
+                    val quotaText = used?.let { gb(it) } ?: "—"
+                    val totalText = total?.let { gb(it) } ?: "15 GB"
+                    Text("$quotaText used                         $totalText quota", color = Color(0xFFB9EAF4), fontWeight = FontWeight.SemiBold)
+                    val progress = if (total != null && total!! > 0) (used!!.toFloat() / total!!.toFloat()).coerceIn(0f, 1f) else 0f
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${items.size} items in this folder", color = Color(0xFFB8C6D7), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vault.remove("google_access_token"); vault.remove("google_token_saved_at"); vault.remove("google_connected"); connected = false; drive = null; items = emptyList(); status = "Google Drive disconnected" }) {
+                            Text("Disconnect")
                         }
                     }
                 }
-                items(visibleItems, key = { it.id }) { item ->
-                    ListItem(
-                        headlineContent = { Text((if (item.isDir) "📁 " else "📄 ") + item.name) },
-                        supportingContent = { if (!item.isDir && item.size >= 0) Text("${item.size / 1024} KB") },
-                        modifier = Modifier.clickable(enabled = !busy) {
-                            if (item.isDir) {
-                                path = path + item.id
-                                selectedCategory = CloudCategory.ALL
-                                cloudSearch = ""
-                                runCloud {
-                                    val (found, quota) = withContext(Dispatchers.IO) { cloud!!.list(item.id) to cloud!!.quota() }
-                                    items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-                                    info = quota?.let { "Storage used ${gb(it.first)}" }.orEmpty()
-                                }
-                            } else runCloud {
-                                info = "Downloading ${item.name}…"
-                                val uri = withContext(Dispatchers.IO) { saveDownload(context, cloud!!, item) }
-                                info = "Saved to Downloads/KayX: ${item.name}"
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, placeholder = { Text("Search in Google Drive…") },
+                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(28.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CloudCategory.values().forEach { cat ->
+                    FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.label) })
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(folderNames.last().uppercase(), color = Color(0xFF9EADBF), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text("Tap item to open", color = Color(0xFF8396A8), style = MaterialTheme.typography.labelSmall)
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
+                items(visible, key = { it.id }) { item ->
+                    GlassCard(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                        val provider = drive ?: return@clickable
+                        if (item.isDir) {
+                            folderStack = folderStack + item.id
+                            folderNames = folderNames + item.name
+                            category = CloudCategory.ALL; search = ""
+                            runTask {
+                                val data = withContext(Dispatchers.IO) { provider.list(item.id) to provider.quota() }
+                                items = data.first; used = data.second.first; total = data.second.second
                             }
+                        } else runTask {
+                            status = "Downloading ${item.name}…"
+                            withContext(Dispatchers.IO) { saveDownload(context, item.name, provider.downloadRequest(item)) }
+                            status = "Saved to Downloads/KayX: ${item.name}"
                         }
-                    )
+                    }) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(17.dp))
+                                .background(if (item.isDir) Brush.linearGradient(listOf(Color(0xFFFFC46A), Color(0xFFEC7C18)))
+                                    else Brush.linearGradient(listOf(Color(0xFF5BD9EF), Color(0xFF315DE8))),
+                                    ), contentAlignment = Alignment.Center) {
+                                Icon(if (item.isDir) Icons.Default.Folder else if (item.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.Description,
+                                    null, tint = Color.White, modifier = Modifier.size(29.dp))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(if (item.isDir) "Folder" else if (item.size >= 0) "${item.size / 1024} KB" else "Google document",
+                                    color = Color(0xFF9EB2C4), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("›", color = Color(0xFF9EDFEB), style = MaterialTheme.typography.headlineMedium)
+                        }
+                    }
+                }
+                if (visible.isEmpty()) item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(22.dp)) {
+                            Text(if (items.isEmpty()) "This folder is empty" else "No matching files", color = Color.White)
+                            Text("Your Google Drive files and folders will appear here.", color = Color(0xFF9EB2C4))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(Color(0xCC172538)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { uploadPicker.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Upload, null); Spacer(Modifier.width(7.dp)); Text("Upload File")
+                }
+                OutlinedButton(onClick = { folderDialog = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.CreateNewFolder, null); Spacer(Modifier.width(7.dp)); Text("New Folder")
                 }
             }
         }
+        if (status.isNotBlank() && drive != null) {
+            Text(status, color = Color(0xFF8EDFE8), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 5.dp))
+        }
     }
+
+    if (folderDialog) AlertDialog(
+        onDismissRequest = { folderDialog = false },
+        title = { Text("Create folder") },
+        text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, singleLine = true, label = { Text("Folder name") }) },
+        confirmButton = {
+            TextButton(onClick = {
+                val name = newFolderName.trim()
+                if (name.isNotBlank()) runTask {
+                    val provider = drive ?: error("Connect Google Drive first")
+                    withContext(Dispatchers.IO) { provider.createFolder(name, folderStack.last()) }
+                    val refreshed = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
+                    items = refreshed.first; used = refreshed.second.first; total = refreshed.second.second
+                    status = "Folder created: $name"
+                    newFolderName = ""; folderDialog = false
+                }
+            }, enabled = newFolderName.isNotBlank() && !busy) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = { folderDialog = false }) { Text("Cancel") } }
+    )
 }
