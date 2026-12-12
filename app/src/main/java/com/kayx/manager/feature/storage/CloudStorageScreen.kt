@@ -183,17 +183,13 @@ private class GoogleDrive(private val context: Context, private val accessToken:
         req.readCloudText()
     }
 
-    fun download(item: CloudItem): ByteArray {
+    fun downloadRequest(item: CloudItem): Request {
         check(item.size >= 0) { "Google Docs, Sheets and Slides need export support." }
-        val req = request("${api}files/${Uri.encode(item.id)}?alt=media")
-        return cloudHttp.newCall(req).execute().use {
-            check(it.isSuccessful) { "Download failed: HTTP ${it.code}" }
-            it.body?.bytes() ?: error("Google Drive returned an empty file")
-        }
+        return request("${api}files/${Uri.encode(item.id)}?alt=media")
     }
 }
 
-private fun saveDownload(context: Context, name: String, bytes: ByteArray): Uri {
+private fun saveDownload(context: Context, name: String, request: Request): Uri {
     val safeName = File(name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(180).ifBlank { "download" }
     val values = android.content.ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
@@ -204,7 +200,13 @@ private fun saveDownload(context: Context, name: String, bytes: ByteArray): Uri 
     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
         ?: error("Android could not create Downloads/KayX")
     try {
-        context.contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+        cloudHttp.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
+            val body = response.body ?: error("Google Drive returned an empty file")
+            context.contentResolver.openOutputStream(uri, "w")!!.use { output ->
+                body.byteStream().copyTo(output)
+            }
+        }
         context.contentResolver.update(uri, android.content.ContentValues().apply {
             put(MediaStore.Downloads.IS_PENDING, 0)
         }, null, null)
@@ -438,8 +440,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             }
                         } else runTask {
                             status = "Downloading ${item.name}…"
-                            val bytes = withContext(Dispatchers.IO) { provider.download(item) }
-                            val uri = withContext(Dispatchers.IO) { saveDownload(context, item.name, bytes) }
+                            withContext(Dispatchers.IO) { saveDownload(context, item.name, provider.downloadRequest(item)) }
                             status = "Saved to Downloads/KayX: ${item.name}"
                         }
                     }) {
