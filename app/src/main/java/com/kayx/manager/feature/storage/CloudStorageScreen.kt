@@ -12,6 +12,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -43,7 +45,31 @@ import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 
-data class CloudItem(val name: String, val id: String, val isDir: Boolean, val size: Long)
+data class CloudItem(val name: String, val id: String, val isDir: Boolean, val size: Long, val mimeType: String = "")
+
+private enum class CloudCategory(val label: String, val glyph: String) {
+    ALL("All files", "☷"), FOLDERS("Folders", "📁"), IMAGES("Images", "🖼"),
+    VIDEOS("Videos", "🎬"), AUDIO("Audio", "🎵"), DOCUMENTS("Documents", "📄"),
+    PDF("PDFs", "📕"), ARCHIVES("Archives", "🗜"), OTHER("Other", "📦")
+}
+
+private fun CloudItem.matches(category: CloudCategory, search: String): Boolean {
+    if (search.isNotBlank() && !name.contains(search, ignoreCase = true)) return false
+    val mime = mimeType.lowercase()
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val actual = when {
+        isDir -> CloudCategory.FOLDERS
+        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "svg") -> CloudCategory.IMAGES
+        mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp") -> CloudCategory.VIDEOS
+        mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "ogg", "flac") -> CloudCategory.AUDIO
+        mime == "application/pdf" || ext == "pdf" -> CloudCategory.PDF
+        mime.contains("zip") || mime.contains("compressed") || ext in setOf("zip", "rar", "7z", "tar", "gz") -> CloudCategory.ARCHIVES
+        mime.startsWith("text/") || mime.contains("document") || mime.contains("spreadsheet") ||
+            mime.contains("presentation") || ext in setOf("txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "rtf") -> CloudCategory.DOCUMENTS
+        else -> CloudCategory.OTHER
+    }
+    return category == CloudCategory.ALL || actual == category
+}
 
 interface Cloud {
     val root: String
@@ -99,7 +125,7 @@ class GoogleDrive(private val context: Context, initialAccessToken: String) : Cl
     @Volatile private var sessionAccessToken: String = initialAccessToken
 
     private fun token(): String = sessionAccessToken.takeIf { it.isNotBlank() }
-        ?: error("Google Drive session expired. Reconnect Google Drive and approve read-only access.")
+        ?: error("Google Drive session expired. Open Google Drive and approve read-only access.")
     private fun request(url: HttpUrl) = Request.Builder().url(url)
         .header("Authorization", "Bearer ${token()}").build()
     private val api = "https://www.googleapis.com/drive/v3/"
@@ -116,7 +142,7 @@ class GoogleDrive(private val context: Context, initialAccessToken: String) : Cl
             val files = json.getJSONArray("files")
             for (i in 0 until files.length()) files.getJSONObject(i).let {
                 result += CloudItem(it.getString("name"), it.getString("id"),
-                    it.getString("mimeType") == "application/vnd.google-apps.folder", it.optLong("size", -1))
+                    it.getString("mimeType") == "application/vnd.google-apps.folder", it.optLong("size", -1), it.optString("mimeType"))
             }
             page = json.optString("nextPageToken").takeIf(String::isNotEmpty)
         } while (page != null)
@@ -173,7 +199,7 @@ class OneDrive(
             val json = JSONObject(graph(url).readText())
             val values = json.getJSONArray("value")
             for (i in 0 until values.length()) values.getJSONObject(i).let {
-                out += CloudItem(it.getString("name"), it.getString("id"), it.has("folder"), it.optLong("size", -1))
+                out += CloudItem(it.getString("name"), it.getString("id"), it.has("folder"), it.optLong("size", -1), it.optJSONObject("file")?.optString("mimeType").orEmpty())
             }
             url = json.optString("@odata.nextLink").takeIf(String::isNotEmpty)
         }
@@ -275,6 +301,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var oneDriveClientId by remember { mutableStateOf(vault.get("onedrive_client_id").orEmpty()) }
     var oneDriveDeviceMessage by remember { mutableStateOf("") }
+    var cloudSearch by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(CloudCategory.ALL) }
 
     fun runCloud(block: suspend () -> Unit) {
         if (busy) return
@@ -296,7 +324,10 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             check(accessToken.isNotBlank()) { "Google did not return an access token. Try connecting again." }
             val provider = GoogleDrive(context.applicationContext, accessToken)
             val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-            vault.put("google_connected", "1"); version++
+            vault.put("google_connected", "1")
+            vault.put("google_access_token", accessToken)
+            vault.put("google_token_saved_at", System.currentTimeMillis().toString())
+            version++
             cloud = provider; path = listOf("root")
             items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
             info = quota?.let { "Connected to Google Drive. Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }
@@ -352,6 +383,15 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         }
     }
 
+    fun openSavedGoogle() {
+        val savedToken = vault.get("google_access_token")
+        val savedAt = vault.get("google_token_saved_at")?.toLongOrNull() ?: 0L
+        val tokenStillFresh = !savedToken.isNullOrBlank() &&
+            System.currentTimeMillis() - savedAt < 50L * 60L * 1000L
+        if (tokenStillFresh) openCloud(GoogleDrive(context.applicationContext, savedToken!!))
+        else connectGoogle()
+    }
+
     BackHandler {
         val current = cloud
         if (current != null) {
@@ -363,7 +403,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                     items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
                     info = quota?.let { "Storage used ${gb(it.first)}" }.orEmpty()
                 }
-            } else { cloud = null; info = "" }
+            } else { cloud = null; info = ""; cloudSearch = ""; selectedCategory = CloudCategory.ALL }
         } else onBack()
     }
 
@@ -384,7 +424,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Google Drive", style = MaterialTheme.typography.titleLarge)
                             Text("Sign in securely with your Google / Gmail account. KayX requests read-only Drive access for browsing and downloading files.")
-                            Button(onClick = ::connectGoogle, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { if (vault.get("google_connected") != null) openSavedGoogle() else connectGoogle() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (vault.get("google_connected") != null) "Reconnect Google Drive" else "Connect with Google")
                             }
                             if (vault.get("google_connected") != null) TextButton(onClick = {
@@ -446,14 +486,55 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 }
             }
         } else {
+            val visibleItems = items.filter { it.matches(selectedCategory, cloudSearch) }
             LazyColumn {
-                items(items, key = { it.id }) { item ->
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = cloudSearch,
+                            onValueChange = { cloudSearch = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Search in this folder") },
+                            leadingIcon = { Text("⌕") }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CloudCategory.values().forEach { category ->
+                                val count = items.count { it.matches(category, "") }
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = { selectedCategory = category },
+                                    label = { Text("${category.glyph} ${category.label} · $count") }
+                                )
+                            }
+                        }
+                        Text("${visibleItems.size} items", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (visibleItems.isEmpty()) {
+                    item {
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (items.isEmpty()) "This folder is empty" else "No matching files")
+                                Text(if (items.isEmpty()) "Files and folders in this Drive location will appear here."
+                                    else "Try another category or search term.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                items(visibleItems, key = { it.id }) { item ->
                     ListItem(
                         headlineContent = { Text((if (item.isDir) "📁 " else "📄 ") + item.name) },
                         supportingContent = { if (!item.isDir && item.size >= 0) Text("${item.size / 1024} KB") },
                         modifier = Modifier.clickable(enabled = !busy) {
                             if (item.isDir) {
                                 path = path + item.id
+                                selectedCategory = CloudCategory.ALL
+                                cloudSearch = ""
                                 runCloud {
                                     val (found, quota) = withContext(Dispatchers.IO) { cloud!!.list(item.id) to cloud!!.quota() }
                                     items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
