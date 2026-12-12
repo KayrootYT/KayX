@@ -48,6 +48,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.glass.glassBackground
+import com.kayx.manager.ui.theme.LocalPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -211,6 +213,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
 @Composable
 fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val context = LocalContext.current
+    val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
     val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
@@ -272,9 +275,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
 
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF101A2A), Color(0xFF080D18), Color(0xFF101D2B)))
-        ).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().glassBackground().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -284,7 +285,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 Text("KayX Share", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text("Fast • Local • No internet required", style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF9EB7D2))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.size(42.dp).background(Color(0xFF1A4260), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(22.dp))
@@ -305,7 +306,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(if (key == "send") Icons.Default.Send else Icons.Default.Download, null,
-                                tint = if (active) Color.White else Color(0xFFB6C5D8))
+                                tint = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(label, color = if (active) Color.White else Color(0xFFB6C5D8),
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         }
@@ -327,7 +328,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         Text("Send files instantly", style = MaterialTheme.typography.titleLarge,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         Text("Select multiple files, then scan this QR from the receiving phone.",
-                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         if (shareFiles.isEmpty()) {
                             OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
                                 modifier = Modifier.fillMaxWidth()) {
@@ -391,7 +392,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                 }
                                 TextButton(onClick = { selectedFiles.remove(file) }) { Text("Remove") }
                             }
-                            if (index != shareFiles.lastIndex) HorizontalDivider(color = Color.White.copy(alpha = .10f))
+                            if (index != shareFiles.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                         }
                         OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
                             modifier = Modifier.fillMaxWidth()) {
