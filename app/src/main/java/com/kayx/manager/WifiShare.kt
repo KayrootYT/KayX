@@ -232,18 +232,42 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit): 
 fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val historyStore = remember(context) { WifiShareHistoryStore(context.applicationContext) }
     val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
     val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
+    val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(initialFiles.map { it.absolutePath }) } }
     val pickerCopies = remember { androidx.compose.runtime.mutableStateListOf<File>() }
     DisposableEffect(Unit) { onDispose { pickerCopies.forEach { it.delete() } } }
-    val shareFiles = selectedFiles.toList()
+
+    var confirmedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var retry by remember { mutableIntStateOf(0) }
-    val server = remember(shareFiles, retry) { shareFiles.takeIf { it.isNotEmpty() }?.let(::KayXShareServer) }
-    DisposableEffect(server) { onDispose { server?.stop() } }
-    var mode by remember { mutableStateOf(if (shareFiles.isNotEmpty()) "send" else "receive") }
+    var mode by remember { mutableStateOf(if (initialFiles.isNotEmpty()) "send" else "receive") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
+    fun refreshHistory() {
+        history.clear()
+        history.addAll(historyStore.list())
+    }
+    LaunchedEffect(historyStore) { refreshHistory() }
+
+    val server = remember(confirmedFiles, retry) {
+        confirmedFiles.takeIf { it.isNotEmpty() }?.let { files ->
+            KayXShareServer(files) { sentFile ->
+                runCatching { historyStore.add(sentFile, "sent") }
+                scope.launch { refreshHistory() }
+            }
+        }
+    }
+    DisposableEffect(server) { onDispose { server?.stop() } }
+
+    var actionEntry by remember { mutableStateOf<WifiShareHistoryEntry?>(null) }
+    var renameEntry by remember { mutableStateOf<WifiShareHistoryEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var detailsEntry by remember { mutableStateOf<WifiShareHistoryEntry?>(null) }
+    var destinationEntry by remember { mutableStateOf<WifiShareHistoryEntry?>(null) }
+    var destinationMove by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -268,8 +292,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         }
                     }
                     pickerCopies.addAll(copiedFiles)
-                    selectedFiles.addAll(copiedFiles)
-                    status = "\${copiedFiles.size} file(s) ready to share"
+                    copiedFiles.forEach { file ->
+                        if (selectedFiles.none { it.absolutePath == file.absolutePath }) selectedFiles.add(file)
+                        if (file.absolutePath !in selectedPaths) selectedPaths.add(file.absolutePath)
+                    }
+                    status = "\${copiedFiles.size} file(s) added to selection"
                 } catch (error: Exception) {
                     status = error.message ?: "Could not prepare selected files"
                 } finally { busy = false }
@@ -284,7 +311,10 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
         status = "Connecting to sender…"
         scope.launch {
             try {
-                receiveKayXShare(link) { status = it }
+                val received = receiveKayXShare(link) { status = it }
+                withContext(Dispatchers.IO) { received.forEach { historyStore.add(it, "received") } }
+                refreshHistory()
+                status = "\${received.size} file(s) received successfully"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -295,16 +325,16 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
 
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().glassBackground().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().glassBackground().statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Column(Modifier.weight(1f)) {
                 Text("KayX Share", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Fast • Local • No internet required", style = MaterialTheme.typography.labelMedium,
+                Text("Send • Receive • Transfer library", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.size(42.dp).background(Color(0xFF1A4260), CircleShape), contentAlignment = Alignment.Center) {
@@ -312,163 +342,372 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("send" to "Send", "receive" to "Receive").forEach { (key, label) ->
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("send" to "Send", "receive" to "Receive", "history" to "History").forEach { (key, label) ->
                     val active = mode == key
                     Box(
                         Modifier.weight(1f).background(
-                            if (active) Brush.horizontalGradient(listOf(Color(0xFF1A9CEB), Color(0xFF4765F5)))
+                            if (active) Brush.horizontalGradient(listOf(Color(0xFF168FDE), Color(0xFF4B62E8)))
                             else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
-                            RoundedCornerShape(18.dp)
-                        ).clickable { mode = key }.padding(vertical = 13.dp),
+                            RoundedCornerShape(16.dp)
+                        ).clickable { mode = key }.padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(if (key == "send") Icons.Default.Send else Icons.Default.Download, null,
-                                tint = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(label, color = if (active) Color.White else Color(0xFFB6C5D8),
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        }
+                        Text(if (key == "history") "$label \${history.size}" else label,
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
 
-        AnimatedVisibility(mode == "send") {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(64.dp).background(
-                            Brush.linearGradient(listOf(Color(0xFF27C7E8), Color(0xFF4265F5))), RoundedCornerShape(22.dp)
-                        ), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        if (mode == "send") {
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Choose files to send", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Select each file first. Nothing is shared until you tap Send.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (selectedFiles.isEmpty()) {
+                        OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Select files")
                         }
-                        Text("Send files instantly", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Select multiple files, then scan this QR from the receiving phone.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        if (shareFiles.isEmpty()) {
-                            OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
-                                modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Choose files")
-                            }
-                        } else {
-                            val shareUrl = server?.url
-                            if (shareUrl == null) {
-                                Text("Wi-Fi / hotspot not detected. Connect both phones to the same network.",
-                                    color = Color(0xFFFFB5A9), style = MaterialTheme.typography.bodySmall)
-                                OutlinedButton(onClick = { retry++ }) { Text("Retry connection") }
-                            } else {
-                                val qrBitmap = remember(shareUrl) { makeShareQr(shareUrl).asImageBitmap() }
-                                Box(Modifier.size(252.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(8.dp),
-                                    contentAlignment = Alignment.Center) {
-                                    Image(qrBitmap, "KayX Share pairing QR code", Modifier.fillMaxSize())
-                                }
-                                Text("Ready to receive · \${shareFiles.size} file(s)",
-                                    color = Color(0xFF76E3B6), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("KayX Share link", shareUrl))
-                                        copied = true
-                                    }, modifier = Modifier.weight(1f)) {
-                                        Icon(if (copied) Icons.Default.CheckCircle else Icons.Default.ContentCopy, null)
-                                        Spacer(Modifier.width(6.dp)); Text(if (copied) "Copied" else "Copy link")
-                                    }
-                                    OutlinedButton(onClick = {
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, "Receive files with KayX Share: $shareUrl")
-                                        }
-                                        context.startActivity(Intent.createChooser(intent, "Share KayX link"))
-                                    }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Share link")
-                                    }
-                                }
-                                Text("Keep this screen open while files are being received.",
-                                    color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Files to send", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text("\${shareFiles.size} selected", color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
-                        }
-                        shareFiles.forEachIndexed { index, file ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Box(Modifier.size(38.dp).background(Color(0xFF24466B), RoundedCornerShape(12.dp)),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.FolderOpen, null, tint = Color(0xFF8EDBFF))
-                                }
+                    } else {
+                        selectedFiles.forEach { file ->
+                            val checked = file.absolutePath in selectedPaths
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked, onCheckedChange = { value ->
+                                    if (value && file.absolutePath !in selectedPaths) selectedPaths.add(file.absolutePath)
+                                    if (!value) selectedPaths.remove(file.absolutePath)
+                                })
+                                FileThumb(file.absolutePath, size = 52.dp)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(file.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                                     Text(android.text.format.Formatter.formatShortFileSize(context, file.length()),
-                                        color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                 }
-                                TextButton(onClick = { selectedFiles.remove(file) }) { Text("Remove") }
+                                IconButton(onClick = {
+                                    selectedFiles.remove(file)
+                                    selectedPaths.remove(file.absolutePath)
+                                }) { Icon(Icons.Default.Close, contentDescription = "Remove from selection") }
                             }
-                            if (index != shareFiles.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                         }
-                        OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
-                            modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add more files")
+                    }
+                    OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add more files")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                confirmedFiles = emptyList()
+                                selectedPaths.clear()
+                                status = "Selection cancelled"
+                            },
+                            modifier = Modifier.weight(1f), enabled = !busy
+                        ) { Text("Cancel") }
+                        Button(
+                            onClick = {
+                                val chosen = selectedFiles.filter { it.absolutePath in selectedPaths && it.isFile && it.canRead() }
+                                if (chosen.isEmpty()) status = "Select at least one readable file"
+                                else {
+                                    confirmedFiles = chosen
+                                    copied = false
+                                    retry++
+                                    status = "\${chosen.size} file(s) ready. Scan QR on the receiving device."
+                                }
+                            },
+                            modifier = Modifier.weight(1f), enabled = !busy && selectedPaths.isNotEmpty()
+                        ) { Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("Send") }
+                    }
+                }
+            }
+
+            if (confirmedFiles.isNotEmpty()) {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Ready to receive", style = MaterialTheme.typography.titleLarge)
+                        val shareUrl = server?.url
+                        if (shareUrl == null) {
+                            Text("Wi-Fi / hotspot address not detected. Connect both phones to the same local network.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { retry++ }) { Icon(Icons.Default.Refresh, null); Text("Retry") }
+                        } else {
+                            val qrBitmap = remember(shareUrl) { makeShareQr(shareUrl).asImageBitmap() }
+                            Box(Modifier.size(232.dp).background(Color.White, RoundedCornerShape(18.dp)).padding(8.dp)) {
+                                Image(qrBitmap, "KayX Share pairing QR code", Modifier.fillMaxSize())
+                            }
+                            Text("\${confirmedFiles.size} selected files · Keep KayX open",
+                                color = Color(0xFF76E3B6), style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("KayX Share link", shareUrl))
+                                    copied = true
+                                }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(5.dp)); Text(if (copied) "Copied" else "Copy link")
+                                }
+                                OutlinedButton(onClick = {
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "Receive files with KayX Share: $shareUrl")
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Share KayX link"))
+                                }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Share, null); Spacer(Modifier.width(5.dp)); Text("Share link")
+                                }
+                            }
+                            OutlinedButton(onClick = { confirmedFiles = emptyList(); status = "Sending session stopped" },
+                                modifier = Modifier.fillMaxWidth()) { Text("Stop sharing") }
                         }
                     }
                 }
             }
         }
 
-        AnimatedVisibility(mode == "receive") {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(76.dp).background(
-                            Brush.linearGradient(listOf(Color(0xFF16BFA4), Color(0xFF2879D9))), RoundedCornerShape(26.dp)
-                        ), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Download, null, tint = Color.White, modifier = Modifier.size(36.dp))
-                        }
-                        Text("Receive files", style = MaterialTheme.typography.titleLarge,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Scan the sender's KayX QR code to pair both phones on your local Wi-Fi.",
-                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
-                        Button(enabled = !busy, onClick = {
-                            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setPrompt("Scan the sender's KayX Share QR").setBeepEnabled(false))
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
-                            Text(if (busy) "Receiving files…" else "Scan QR & Receive")
-                        }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (mode == "receive") {
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(70.dp).background(
+                        Brush.linearGradient(listOf(Color(0xFF16BFA4), Color(0xFF2879D9))), RoundedCornerShape(24.dp)
+                    ), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Download, null, tint = Color.White, modifier = Modifier.size(34.dp))
+                    }
+                    Text("Receive files", style = MaterialTheme.typography.titleLarge)
+                    Text("Scan the sender's KayX QR code. Files are saved in Download/KayX and added to Transfer History.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Button(enabled = !busy, onClick = {
+                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan the sender's KayX Share QR").setBeepEnabled(false))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
+                        Text(if (busy) "Receiving…" else "Scan QR & Receive")
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            val received = history.filter { it.direction == "received" }
+            Text("Recently received · \${received.size}", style = MaterialTheme.typography.titleMedium)
+            received.take(8).forEach { entry -> WifiShareHistoryRow(entry, onOpen = {
+                val file = File(entry.path)
+                if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
+            }, onMore = { actionEntry = entry }) }
+        }
+
+        if (mode == "history") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Transfer history", style = MaterialTheme.typography.titleLarge)
+                    Text("Tap a file to open it. Use More for file actions.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = { refreshHistory() }) { Icon(Icons.Default.Refresh, null); Text("Refresh") }
+            }
+            if (history.isEmpty()) {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
+                        Text("No transfers yet", style = MaterialTheme.typography.titleMedium)
+                        Text("Sent and received files will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Transfer status", style = MaterialTheme.typography.titleMedium)
-                        Text(status.ifBlank { "Waiting for a sender. Received files are saved in Download/KayX." },
-                            color = Color(0xFFB4C4D8), style = MaterialTheme.typography.bodySmall)
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
+            } else {
+                history.forEach { entry ->
+                    WifiShareHistoryRow(entry, onOpen = {
+                        val file = File(entry.path)
+                        if (file.isFile) ExternalOps.openWith(context, file)
+                        else status = "File is missing from its recorded location"
+                    }, onMore = { actionEntry = entry })
                 }
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(26.dp))
-                Column {
+        if (status.isNotBlank() && mode != "receive") Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall)
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(24.dp))
+                Column(Modifier.padding(start = 10.dp)) {
                     Text("Same Wi-Fi or hotspot", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Text("Both phones must be on the same local network. Internet is not required; KayX does not create a hotspot automatically.",
-                        color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
+                    Text("Both devices must be on the same local network. Internet is not required.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        if (status.isNotBlank() && mode == "send") Text(status, color = Color(0xFF9EB7D2), style = MaterialTheme.typography.labelSmall)
     }
+
+    actionEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { actionEntry = null },
+            title = { Text(entry.name, maxLines = 2) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (File(entry.path).exists()) "File available" else "File not found at saved path",
+                        color = if (File(entry.path).exists()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text("Choose an action")
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        val file = File(entry.path); actionEntry = null
+                        if (file.isFile) ExternalOps.openWith(context, file)
+                    }) { Text("Open") }
+                    TextButton(onClick = { detailsEntry = entry; actionEntry = null }) { Text("File details") }
+                    TextButton(onClick = {
+                        renameEntry = entry; renameText = File(entry.path).name; actionEntry = null
+                    }) { Text("Rename") }
+                    TextButton(onClick = { destinationEntry = entry; destinationMove = false; actionEntry = null }) { Text("Copy to…") }
+                    TextButton(onClick = { destinationEntry = entry; destinationMove = true; actionEntry = null }) { Text("Move to…") }
+                    TextButton(onClick = {
+                        val file = File(entry.path); actionEntry = null
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { RecycleBin.trash(listOf(file)) }
+                            status = result.fold({ "Moved to KayX Recycle Bin" }, { "Delete failed: \${it.message}" })
+                            refreshHistory()
+                        }
+                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { historyStore.remove(entry.id); refreshHistory(); actionEntry = null }) { Text("Remove from history") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { actionEntry = null }) { Text("Close") } }
+        )
+    }
+
+    renameEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { renameEntry = null },
+            title = { Text("Rename file") },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it },
+                singleLine = true, label = { Text("New file name") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val source = File(entry.path)
+                    val clean = File(renameText).name
+                    val target = File(source.parentFile, clean)
+                    if (clean.isBlank() || clean in setOf(".", "..") || target.exists()) {
+                        status = "Invalid name or destination already exists"
+                    } else if (source.renameTo(target)) {
+                        historyStore.updatePath(entry.id, target)
+                        refreshHistory()
+                        status = "Renamed to \${target.name}"
+                        renameEntry = null
+                    } else status = "Rename failed"
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renameEntry = null }) { Text("Cancel") } }
+        )
+    }
+
+    detailsEntry?.let { entry ->
+        val file = File(entry.path)
+        AlertDialog(
+            onDismissRequest = { detailsEntry = null },
+            title = { Text("File details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                    Text("Path: \${entry.path}", style = MaterialTheme.typography.bodySmall)
+                    Text("Size: \${android.text.format.Formatter.formatShortFileSize(context, if (file.exists()) file.length() else entry.size)}")
+                    Text("Modified: \${if (file.exists()) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())) else "Unavailable"}")
+                    Text("Transfer: \${entry.direction.replaceFirstChar { it.uppercase() }}")
+                    Text("Date: \${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp))}")
+                    Text("Status: \${if (file.exists()) "Available" else "Missing"}")
+                }
+            },
+            confirmButton = { TextButton(onClick = { detailsEntry = null }) { Text("Close") } }
+        )
+    }
+
+    destinationEntry?.let { entry ->
+        ShareDestinationPicker(
+            initial = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            onDismiss = { destinationEntry = null },
+            onChoose = { destination ->
+                val source = File(entry.path)
+                val moving = destinationMove
+                destinationEntry = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        FileOps.transfer(listOf(source), destination, moving, Conflict.KEEP_BOTH)
+                    }
+                    result.fold({ 
+                        val target = FileOps.uniqueName(destination, source.name).let { candidate ->
+                            // transfer() uses the original name unless a conflict existed; resolve by locating matching newest item.
+                            destination.listFiles()?.filter { it.name == source.name || it.name.startsWith("(\${1}) \${source.name}") }
+                                ?.maxByOrNull { it.lastModified() } ?: candidate
+                        }
+                        if (moving) historyStore.updatePath(entry.id, target)
+                        else historyStore.add(target, entry.direction)
+                        refreshHistory()
+                        status = if (moving) "File moved" else "File copied"
+                    }, { status = "Transfer failed: \${it.message}" })
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WifiShareHistoryRow(
+    entry: WifiShareHistoryEntry,
+    onOpen: () -> Unit,
+    onMore: () -> Unit
+) {
+    val file = File(entry.path)
+    GlassCard(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = RoundedCornerShape(20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FileThumb(entry.path, size = 58.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(entry.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                Text("\${entry.direction.replaceFirstChar { it.uppercase() }} · \${android.text.format.Formatter.formatShortFileSize(nullSafeContext = null, sizeBytes = entry.size)}",
+                    maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                if (!file.exists()) Text("File unavailable", color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            IconButton(onClick = onMore) { Icon(Icons.Default.MoreVert, contentDescription = "File actions") }
+        }
+    }
+}
+
+@Composable
+private fun ShareDestinationPicker(
+    initial: File,
+    onDismiss: () -> Unit,
+    onChoose: (File) -> Unit
+) {
+    var current by remember { mutableStateOf(initial.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()) }
+    val folders = remember(current) { current.listFiles()?.filter { it.isDirectory && !it.isHidden }?.sortedBy { it.name.lowercase() }.orEmpty() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose destination") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(current.absolutePath, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { current.parentFile?.takeIf { it.isDirectory }?.let { current = it } },
+                        enabled = current.parentFile?.isDirectory == true) { Text("Up") }
+                    Button(onClick = { onChoose(current) }) { Text("Choose here") }
+                }
+                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    folders.take(80).forEach { folder ->
+                        TextButton(onClick = { current = folder }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp))
+                            Text(folder.name, modifier = Modifier.weight(1f), maxLines = 1)
+                            Icon(Icons.Default.ChevronRight, null)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
