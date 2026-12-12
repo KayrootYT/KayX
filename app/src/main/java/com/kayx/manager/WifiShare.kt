@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -182,6 +183,8 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
         try {
             var done = 0L
             var shown = -1
+            val startedAt = SystemClock.elapsedRealtime()
+            var lastUpdate = startedAt
             connection.inputStream.use { input ->
                 part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -192,9 +195,15 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
                         output.write(buffer, 0, count)
                         done += count
                         val percent = (done * 100 / maxOf(total, 1)).toInt().coerceAtMost(100)
-                        if (percent != shown) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (percent != shown || now - lastUpdate >= 500L) {
                             shown = percent
-                            progress("${i + 1}/${list.length()} · $name · $percent%")
+                            lastUpdate = now
+                            val elapsedSeconds = maxOf(1L, (now - startedAt) / 1000L)
+                            val bytesPerSecond = done / elapsedSeconds
+                            val remainingSeconds = if (bytesPerSecond > 0L) ((total - done).coerceAtLeast(0L) / bytesPerSecond) else 0L
+                            val speed = android.text.format.Formatter.formatFileSize(null, bytesPerSecond)
+                            progress("${i + 1}/${list.length()} · $name · $percent% · $speed/s · ETA ${remainingSeconds}s")
                         }
                     }
                 }
