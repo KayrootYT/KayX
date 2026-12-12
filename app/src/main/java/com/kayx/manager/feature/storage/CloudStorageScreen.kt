@@ -170,7 +170,7 @@ private class GoogleDrive(private val context: Context, private val accessToken:
             override fun contentLength() = -1L
             override fun writeTo(sink: okio.BufferedSink) {
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    sink.outputStream().use { output -> input.copyTo(output) }
+                    input.copyTo(sink.outputStream())
                 } ?: error("Selected file could not be read")
             }
         }
@@ -263,6 +263,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         runTask {
             val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
             vault.put("google_account", data.third)
+            account = data.third
             vault.put("google_access_token", token)
             vault.put("google_token_saved_at", System.currentTimeMillis().toString())
             drive = provider
