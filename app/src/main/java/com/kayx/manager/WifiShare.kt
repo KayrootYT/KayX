@@ -49,7 +49,6 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
-import com.kayx.manager.ui.theme.LocalPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -213,7 +212,6 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit) =
 @Composable
 fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val context = LocalContext.current
-    val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
     val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
