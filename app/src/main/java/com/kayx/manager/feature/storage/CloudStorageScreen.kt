@@ -310,7 +310,9 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         if (connected && !saved.isNullOrBlank() && System.currentTimeMillis() - savedAt < 50 * 60 * 1000L) {
             val provider = GoogleDrive(context.applicationContext, saved)
             runTask {
-                val data = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
+                val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
+                account = data.third
+                vault.put("google_account", data.third)
                 drive = provider; items = data.first; used = data.second.first; total = data.second.second
                 status = "Synced just now"
             }
