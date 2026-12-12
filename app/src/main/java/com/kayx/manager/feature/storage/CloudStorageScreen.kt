@@ -98,7 +98,7 @@ private class CloudVault(context: Context) {
         (store.getKey("kayx_cloud_key", null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder("kayx_cloud_key",
-                KeyGenParameterSpec.PURPOSE_ENCRYPT or KeyGenParameterSpec.PURPOSE_DECRYPT)
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyGenParameterSpec.ENCRYPTION_PADDING_NONE).build())
             generateKey()
@@ -124,6 +124,9 @@ private class GoogleDrive(private val context: Context, private val accessToken:
     private val api = "https://www.googleapis.com/drive/v3/"
     private fun request(url: String) = Request.Builder().url(url)
         .header("Authorization", "Bearer $accessToken").build()
+
+    fun accountEmail(): String = JSONObject(request(api + "about?fields=user(emailAddress)").readCloudText())
+        .optJSONObject("user")?.optString("emailAddress").orEmpty()
 
     fun list(directory: String): List<CloudItem> {
         val output = mutableListOf<CloudItem>()
@@ -162,12 +165,19 @@ private class GoogleDrive(private val context: Context, private val accessToken:
 
     fun upload(uri: Uri, displayName: String, parent: String) {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("Selected file could not be read")
+        val streamBody = object : okhttp3.RequestBody() {
+            override fun contentType() = mime.toMediaType()
+            override fun contentLength() = -1L
+            override fun writeTo(sink: okio.BufferedSink) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    sink.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Selected file could not be read")
+            }
+        }
         val metadata = JSONObject().put("name", displayName).put("parents", org.json.JSONArray().put(parent))
-        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("metadata", null, metadata.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .addFormDataPart("file", displayName, bytes.toRequestBody(mime.toMediaType())).build()
+        val multipart = MultipartBody.Builder().setType("multipart/related".toMediaType())
+            .addPart(metadata.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .addPart(streamBody).build()
         val req = Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
             .post(multipart).header("Authorization", "Bearer $accessToken").build()
         req.readCloudText()
@@ -251,7 +261,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         if (token.isBlank()) { status = "Google did not return an access token."; return }
         val provider = GoogleDrive(context.applicationContext, token)
         runTask {
-            val data = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
+            val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
+            vault.put("google_account", data.third)
             vault.put("google_access_token", token)
             vault.put("google_token_saved_at", System.currentTimeMillis().toString())
             drive = provider
