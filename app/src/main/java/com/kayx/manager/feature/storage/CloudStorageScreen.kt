@@ -318,14 +318,14 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             val error = authorization.exceptionOrNull()
             val status = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
             info = when {
-                status == 10 -> "Google OAuth configuration error (10). Check KayX package com.kayx.manager and the SHA-1 of the installed APK in the Android OAuth client."
-                status == 7 -> "Google network error (7). Check internet access and Google Play services, then retry."
-                status == 16 && result.resultCode == android.app.Activity.RESULT_CANCELED ->
-                    "Google account selection/consent did not return an authorization result. Update Google Play services, then retry. If it repeats, verify the Android OAuth client package and SHA-1."
+                // Prefer the exception from Google's returned Intent. RESULT_CANCELED alone
+                // does not explain why Play services ended the authorization flow.
+                status == 10 -> "Google OAuth configuration error (DEVELOPER_ERROR 10). The installed APK package/SHA-1 does not match an Android OAuth client, or the OAuth project is misconfigured. Package: com.kayx.manager. Check the release APK signing SHA-1."
+                status == 7 -> "Google network error (NETWORK_ERROR 7). Check internet access and Google Play services, then retry."
+                error != null -> "Google authorization failed${status?.let { " (status $it)" } ?: ""}: ${error.message ?: error.javaClass.simpleName}. Activity result: ${result.resultCode}; result data present: ${result.data != null}. No Drive access token was returned."
                 result.resultCode == android.app.Activity.RESULT_CANCELED ->
-                    "Google sign-in was closed before authorization completed. No Drive permission was granted. Retry and complete the Google consent step."
-                error != null -> "Google authorization failed${status?.let { " (code $it)" } ?: ""}: ${error.message ?: "Unknown error"}"
-                else -> "Google authorization returned no access token (activity result ${result.resultCode}). Verify Drive API and Android OAuth configuration."
+                    "Google authorization activity returned CANCELED without an error detail or access token. This is not proof that you denied permission. Verify Google OAuth Android client package/SHA-1 and OAuth consent configuration; then retry."
+                else -> "Google authorization returned no access token (activity result ${result.resultCode}, data present: ${result.data != null}). Verify Drive API and Android OAuth configuration."
             }
         }
     }
