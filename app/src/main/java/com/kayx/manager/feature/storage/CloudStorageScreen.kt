@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
@@ -34,15 +36,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.glass.glassBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -352,81 +355,157 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     BackHandler { backFolder() }
 
     val visible = items.filter { it.matches(category, search) }
+    val palette = com.kayx.manager.ui.theme.LocalPalette.current
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF07111F), Color(0xFF050914), Color(0xFF061C1B))))
-            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 10.dp)
+            .glassBackground()
+            .statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconButton(onClick = { backFolder() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color(0xFFB8E9F5)) }
-            Column(Modifier.weight(1f)) {
-                Text("KayX Manager", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
-                Text(if (connected) "● Google Drive • ${status.ifBlank { "Connected" }}" else "Google Drive • Not connected",
-                    style = MaterialTheme.typography.bodySmall, color = Color(0xFF8EA8B8))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { backFolder() }) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = com.kayx.manager.ui.theme.Fg)
             }
-            OutlinedButton(onClick = { if (drive != null) load(drive!!, folderStack.last()) else authorize() }, enabled = !busy) {
-                Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(5.dp)); Text("Sync")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Cloud Storage", style = MaterialTheme.typography.titleLarge,
+                    color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(
+                        if (connected) Color(0xFF43D6A2) else com.kayx.manager.ui.theme.TextMuted
+                    ))
+                    Text(if (connected) "Google Drive • ${status.ifBlank { "Connected" }}" else "Google Drive • Not connected",
+                        style = MaterialTheme.typography.labelSmall, color = com.kayx.manager.ui.theme.TextMuted, maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = { if (drive != null) load(drive!!, folderStack.last()) else authorize() },
+                enabled = !busy,
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Sync", fontWeight = FontWeight.SemiBold)
             }
         }
 
         if (drive == null) {
-            Spacer(Modifier.height(14.dp))
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Google Drive", style = MaterialTheme.typography.headlineSmall)
-                    Text("Connect your Google account once. KayX keeps the encrypted session and restores it when you return.")
-                    Button(onClick = { authorize() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(4.dp))
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Cloud, com.kayx.manager.ui.theme.Accent, size = 76.dp,
+                        contentDescription = "Google Drive")
+                    Text("Google Drive", style = MaterialTheme.typography.headlineSmall,
+                        color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
+                    Text("Connect once. Your encrypted Google session is restored when you return to KayX.",
+                        style = MaterialTheme.typography.bodyMedium, color = com.kayx.manager.ui.theme.TextMuted)
+                    Button(onClick = { authorize() }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp)) {
                         Text(if (connected) "Continue with Google" else "Connect Google Drive")
                     }
                 }
             }
         } else {
-            Spacer(Modifier.height(12.dp))
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF20C6A4), Color(0xFF1676D2)))),
-                            contentAlignment = Alignment.Center) {
-                            Text("G", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.kayx.manager.ui.Icon3D(Icons.Default.Cloud, Color(0xFF36A8F4), size = 58.dp,
+                            contentDescription = "Google Drive")
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Google Drive", style = MaterialTheme.typography.titleMedium,
+                                color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
+                            Text(account.ifBlank { "Connected Google account" }, style = MaterialTheme.typography.bodySmall,
+                                color = com.kayx.manager.ui.theme.TextMuted, maxLines = 1)
                         }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Google Drive", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(account.ifBlank { "Connected Google account" }, color = Color(0xFFB7C9D8))
+                        Surface(shape = RoundedCornerShape(50), color = Color(0xFF39C99A).copy(alpha = .13f),
+                            contentColor = Color(0xFF45D6A8)) {
+                            Text("Connected", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
-                        AssistChip(onClick = {}, label = { Text("● Connected") })
                     }
                     val quotaText = used?.let { gb(it) } ?: "—"
                     val totalText = total?.let { gb(it) } ?: "15 GB"
-                    Text("$quotaText used                         $totalText quota", color = Color(0xFFB9EAF4), fontWeight = FontWeight.SemiBold)
-                    val progress = if (total != null && total!! > 0) (used!!.toFloat() / total!!.toFloat()).coerceIn(0f, 1f) else 0f
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${items.size} items in this folder", color = Color(0xFFB8C6D7), modifier = Modifier.weight(1f))
-                        TextButton(onClick = { vault.remove("google_access_token"); vault.remove("google_token_saved_at"); vault.remove("google_connected"); connected = false; drive = null; items = emptyList(); status = "Google Drive disconnected" }) {
-                            Text("Disconnect")
-                        }
+                        Text("$quotaText used", color = com.kayx.manager.ui.theme.Fg,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        Text("$totalText free quota", color = com.kayx.manager.ui.theme.Accent,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    val progress = if (total != null && total!! > 0) (used!!.toFloat() / total!!.toFloat()).coerceIn(0f, 1f) else 0f
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth()
+                        .height(7.dp).clip(RoundedCornerShape(50)),
+                        color = com.kayx.manager.ui.theme.Accent,
+                        trackColor = palette.separator.copy(alpha = .45f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${items.size} items in this folder", modifier = Modifier.weight(1f),
+                            color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            vault.remove("google_access_token"); vault.remove("google_token_saved_at")
+                            vault.remove("google_connected"); connected = false; drive = null
+                            items = emptyList(); status = "Google Drive disconnected"
+                        }) { Text("Disconnect") }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+
+            OutlinedTextField(
+                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                 singleLine = true, placeholder = { Text("Search in Google Drive…") },
-                leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(28.dp))
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                shape = RoundedCornerShape(20.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = palette.surface.copy(alpha = .28f),
+                    unfocusedContainerColor = palette.surface.copy(alpha = .18f),
+                    focusedBorderColor = com.kayx.manager.ui.theme.Accent.copy(alpha = .65f),
+                    unfocusedBorderColor = palette.separator,
+                    focusedTextColor = com.kayx.manager.ui.theme.Fg,
+                    unfocusedTextColor = com.kayx.manager.ui.theme.Fg,
+                    focusedPlaceholderColor = com.kayx.manager.ui.theme.TextMuted,
+                    unfocusedPlaceholderColor = com.kayx.manager.ui.theme.TextMuted,
+                    focusedLeadingIconColor = com.kayx.manager.ui.theme.TextMuted,
+                    unfocusedLeadingIconColor = com.kayx.manager.ui.theme.TextMuted
+                )
+            )
+
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CloudCategory.values().forEach { cat ->
-                    FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.label) })
+                    FilterChip(
+                        selected = category == cat, onClick = { category = cat },
+                        label = { Text(cat.label) },
+                        shape = RoundedCornerShape(15.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = com.kayx.manager.ui.theme.Accent.copy(alpha = .18f),
+                            selectedLabelColor = com.kayx.manager.ui.theme.Accent,
+                            containerColor = palette.surface.copy(alpha = .18f),
+                            labelColor = com.kayx.manager.ui.theme.TextMuted
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true, selected = category == cat,
+                            borderColor = palette.separator,
+                            selectedBorderColor = com.kayx.manager.ui.theme.Accent.copy(alpha = .55f)
+                        )
+                    )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(folderNames.last().uppercase(), color = Color(0xFF9EADBF), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                Text("Tap item to open", color = Color(0xFF8396A8), style = MaterialTheme.typography.labelSmall)
+                Column(Modifier.weight(1f)) {
+                    Text(folderNames.last(), color = com.kayx.manager.ui.theme.Fg,
+                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("GOOGLE DRIVE", color = com.kayx.manager.ui.theme.TextMuted,
+                        style = MaterialTheme.typography.labelSmall, letterSpacing = 1.1.sp)
+                }
+                Text("${visible.size} items", color = com.kayx.manager.ui.theme.TextMuted,
+                    style = MaterialTheme.typography.labelSmall)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = com.kayx.manager.ui.theme.Accent)
+
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp)) {
                 items(visible, key = { it.id }) { item ->
                     GlassCard(Modifier.fillMaxWidth().clickable(enabled = !busy) {
                         val provider = drive ?: return@clickable
@@ -443,46 +522,62 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             withContext(Dispatchers.IO) { saveDownload(context, item.name, provider.downloadRequest(item)) }
                             status = "Saved to Downloads/KayX: ${item.name}"
                         }
-                    }) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(17.dp))
-                                .background(if (item.isDir) Brush.linearGradient(listOf(Color(0xFFFFC46A), Color(0xFFEC7C18)))
-                                    else Brush.linearGradient(listOf(Color(0xFF5BD9EF), Color(0xFF315DE8))),
-                                    ), contentAlignment = Alignment.Center) {
-                                Icon(if (item.isDir) Icons.Default.Folder else if (item.mimeType.startsWith("image/")) Icons.Default.Image else Icons.Default.Description,
-                                    null, tint = Color.White, modifier = Modifier.size(29.dp))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }, shape = RoundedCornerShape(22.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                            val glyph = if (item.isDir) Icons.Default.Folder
+                                else if (item.mimeType.startsWith("image/")) Icons.Default.Image
+                                else Icons.Default.Description
+                            val tint = if (item.isDir) Color(0xFFFFB85C)
+                                else if (item.mimeType.startsWith("image/")) Color(0xFF55BFEA)
+                                else Color(0xFF9C91F2)
+                            com.kayx.manager.ui.Icon3D(glyph, tint, size = 52.dp,
+                                contentDescription = if (item.isDir) "Folder" else "File")
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.name, color = com.kayx.manager.ui.theme.Fg,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(if (item.isDir) "Folder" else if (item.size >= 0) "${item.size / 1024} KB" else "Google document",
-                                    color = Color(0xFF9EB2C4), style = MaterialTheme.typography.bodySmall)
+                                    color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("›", color = Color(0xFF9EDFEB), style = MaterialTheme.typography.headlineMedium)
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Open",
+                                tint = com.kayx.manager.ui.theme.TextMuted, modifier = Modifier.size(21.dp))
                         }
                     }
                 }
                 if (visible.isEmpty()) item {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(22.dp)) {
-                            Text(if (items.isEmpty()) "This folder is empty" else "No matching files", color = Color.White)
-                            Text("Your Google Drive files and folders will appear here.", color = Color(0xFF9EB2C4))
+                    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            com.kayx.manager.ui.Icon3D(Icons.Default.CloudOff, com.kayx.manager.ui.theme.TextMuted,
+                                size = 48.dp, contentDescription = "No files")
+                            Text(if (items.isEmpty()) "This folder is empty" else "No matching files",
+                                color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.SemiBold)
+                            Text("Your Google Drive files and folders will appear here.",
+                                color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                .background(Color(0xCC172538)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { uploadPicker.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Upload, null); Spacer(Modifier.width(7.dp)); Text("Upload File")
-                }
-                OutlinedButton(onClick = { folderDialog = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.CreateNewFolder, null); Spacer(Modifier.width(7.dp)); Text("New Folder")
+
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(25.dp)) {
+                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Button(onClick = { uploadPicker.launch(arrayOf("*/*")) }, enabled = !busy,
+                        modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp)) {
+                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(7.dp)); Text("Upload File", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(onClick = { folderDialog = true }, enabled = !busy,
+                        modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp)) {
+                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(7.dp)); Text("New Folder", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
         if (status.isNotBlank() && drive != null) {
-            Text(status, color = Color(0xFF8EDFE8), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 5.dp))
+            Text(status, color = com.kayx.manager.ui.theme.TextMuted,
+                style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
         }
     }
 
