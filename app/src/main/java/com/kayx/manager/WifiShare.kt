@@ -215,6 +215,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
     val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
+    val pickerCopies = remember { androidx.compose.runtime.mutableStateListOf<File>() }
+    DisposableEffect(Unit) { onDispose { pickerCopies.forEach { it.delete() } } }
     val shareFiles = selectedFiles.toList()
     var retry by remember { mutableIntStateOf(0) }
     val server = remember(shareFiles, retry) { shareFiles.takeIf { it.isNotEmpty() }?.let(::KayXShareServer) }
@@ -246,6 +248,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                             } catch (error: Exception) { target.delete(); throw error }
                         }
                     }
+                    pickerCopies.addAll(copiedFiles)
                     selectedFiles.addAll(copiedFiles)
                     status = "\${copiedFiles.size} file(s) ready to share"
                 } catch (error: Exception) {
