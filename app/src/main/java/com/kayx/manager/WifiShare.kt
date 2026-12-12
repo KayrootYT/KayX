@@ -159,7 +159,7 @@ private fun openShareConnection(url: String): HttpURLConnection =
         check(responseCode == HttpURLConnection.HTTP_OK) { "Sender से connect नहीं हुआ (HTTP $responseCode)" }
     }
 
-private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit): List<File> = withContext(Dispatchers.IO) {
+private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
     val host = uri.host.orEmpty()
     val token = uri.pathSegments.singleOrNull().orEmpty()
@@ -219,6 +219,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit): 
             check(done == total) { "$name अधूरी receive हुई" }
             check(part.renameTo(target)) { "$name save नहीं हुई" }
             receivedFiles += target
+            onReceived(target)
         } finally {
             connection.disconnect()
             part.delete()
@@ -308,8 +309,9 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
         status = "Connecting to sender…"
         scope.launch {
             try {
-                val received = receiveKayXShare(link) { status = it }
-                withContext(Dispatchers.IO) { received.forEach { historyStore.add(it, "received") } }
+                val received = receiveKayXShare(link, progress = { status = it }, onReceived = {
+                    historyStore.add(it, "received")
+                })
                 refreshHistory()
                 status = "${received.size} file(s) received successfully"
             } catch (cancelled: CancellationException) {
