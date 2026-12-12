@@ -236,8 +236,6 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
     val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
     val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(initialFiles.map { it.absolutePath }) } }
-    val pickerCopies = remember { androidx.compose.runtime.mutableStateListOf<File>() }
-    DisposableEffect(Unit) { onDispose { pickerCopies.forEach { it.delete() } } }
 
     var confirmedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var retry by remember { mutableIntStateOf(0) }
@@ -276,7 +274,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             scope.launch {
                 try {
                     val copiedFiles = withContext(Dispatchers.IO) {
-                        val dir = File(context.cacheDir, "wifi-share-outgoing").apply { mkdirs() }
+                        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "KayXShare/Sent").apply { mkdirs() }
                         uris.map { uri ->
                             val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
@@ -291,7 +289,6 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                             } catch (error: Exception) { target.delete(); throw error }
                         }
                     }
-                    pickerCopies.addAll(copiedFiles)
                     copiedFiles.forEach { file ->
                         if (selectedFiles.none { it.absolutePath == file.absolutePath }) selectedFiles.add(file)
                         if (file.absolutePath !in selectedPaths) selectedPaths.add(file.absolutePath)
@@ -494,7 +491,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             }
             val received = history.filter { it.direction == "received" }
             Text("Recently received · \${received.size}", style = MaterialTheme.typography.titleMedium)
-            received.take(8).forEach { entry -> WifiShareHistoryRow(entry, onOpen = {
+            received.take(8).forEach { entry -> WifiShareHistoryRow(context, entry, onOpen = {
                 val file = File(entry.path)
                 if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
             }, onMore = { actionEntry = entry }) }
@@ -519,7 +516,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 }
             } else {
                 history.forEach { entry ->
-                    WifiShareHistoryRow(entry, onOpen = {
+                    WifiShareHistoryRow(context, entry, onOpen = {
                         val file = File(entry.path)
                         if (file.isFile) ExternalOps.openWith(context, file)
                         else status = "File is missing from its recorded location"
@@ -634,20 +631,18 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 val moving = destinationMove
                 destinationEntry = null
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        FileOps.transfer(listOf(source), destination, moving, Conflict.KEEP_BOTH)
-                    }
-                    result.fold({ 
-                        val target = FileOps.uniqueName(destination, source.name).let { candidate ->
-                            // transfer() uses the original name unless a conflict existed; resolve by locating matching newest item.
-                            destination.listFiles()?.filter { it.name == source.name || it.name.startsWith("(\${1}) \${source.name}") }
-                                ?.maxByOrNull { it.lastModified() } ?: candidate
+                    try {
+                        val target = withContext(Dispatchers.IO) {
+                            val planned = FileOps.uniqueName(destination, source.name)
+                            FileOps.transfer(listOf(source), destination, moving, Conflict.KEEP_BOTH).getOrThrow()
+                            planned
                         }
-                        if (moving) historyStore.updatePath(entry.id, target)
-                        else historyStore.add(target, entry.direction)
+                        if (moving) historyStore.updatePath(entry.id, target) else historyStore.add(target, entry.direction)
                         refreshHistory()
                         status = if (moving) "File moved" else "File copied"
-                    }, { status = "Transfer failed: \${it.message}" })
+                    } catch (error: Exception) {
+                        status = "Transfer failed: ${error.message}"
+                    }
                 }
             }
         )
@@ -656,6 +651,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
 
 @Composable
 private fun WifiShareHistoryRow(
+    context: Context,
     entry: WifiShareHistoryEntry,
     onOpen: () -> Unit,
     onMore: () -> Unit
@@ -666,7 +662,7 @@ private fun WifiShareHistoryRow(
             FileThumb(entry.path, size = 58.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(entry.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                Text("\${entry.direction.replaceFirstChar { it.uppercase() }} · \${android.text.format.Formatter.formatShortFileSize(nullSafeContext = null, sizeBytes = entry.size)}",
+                Text("\${entry.direction.replaceFirstChar { it.uppercase() }} · \${android.text.format.Formatter.formatShortFileSize(context, entry.size)}",
                     maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
