@@ -54,6 +54,20 @@ internal class WifiShareHistoryStore(context: Context) {
         check(temp.renameTo(file)) { "Could not save transfer history" }
     }
 
+    @Synchronized fun updatePath(id: String, newFile: File) {
+        val array = JSONArray()
+        list().forEach { entry ->
+            val updated = if (entry.id == id) entry.copy(path = newFile.absolutePath, size = newFile.length()) else entry
+            array.put(JSONObject().put("id", updated.id).put("path", updated.path)
+                .put("direction", updated.direction).put("timestamp", updated.timestamp)
+                .put("size", updated.size).put("success", updated.success))
+        }
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(array.toString())
+        if (file.exists()) check(file.delete())
+        check(temp.renameTo(file))
+    }
+
     @Synchronized fun remove(id: String) {
         val array = JSONArray()
         list().filterNot { it.id == id }.forEach { entry ->
