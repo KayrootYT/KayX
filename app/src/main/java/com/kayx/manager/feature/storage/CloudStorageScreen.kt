@@ -27,6 +27,7 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.kayx.manager.ui.glass.GlassCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -35,8 +36,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -135,33 +134,38 @@ class GoogleDrive(private val context: Context, initialAccessToken: String) : Cl
 }
 
 data class OneDriveTokens(val access: String, val refresh: String, val expiresIn: Long)
+data class OneDriveDeviceCode(
+    val deviceCode: String, val userCode: String, val verificationUri: String,
+    val expiresIn: Long, val interval: Long
+)
 
-/** Microsoft Graph OAuth 2.0 authorization-code + PKCE public-client flow; no client secret is embedded. */
-class OneDrive(private val clientId: String, private val refreshToken: String, private val onRefresh: (String) -> Unit = {}) : Cloud {
+/** Microsoft Graph OAuth 2.0 device-code flow for public-client apps; no redirect URI or secret. */
+class OneDrive(
+    private val clientId: String,
+    private val refreshToken: String,
+    private val onRefresh: (String) -> Unit = {}
+) : Cloud {
     override val root = "root"
-    private var accessToken = ""
-    private var expiresAt = 0L
-    private val redirectUri = "https://login.microsoftonline.com/common/oauth2/nativeclient"
+    @Volatile private var accessToken = ""
+    @Volatile private var expiresAt = 0L
     private fun token(): String {
         if (accessToken.isNotBlank() && System.currentTimeMillis() < expiresAt) return accessToken
         val form = FormBody.Builder()
             .add("client_id", clientId)
             .add("grant_type", "refresh_token")
             .add("refresh_token", refreshToken)
-            .add("redirect_uri", redirectUri)
-            .add("scope", "offline_access User.Read Files.Read")
+            .add("scope", SCOPES)
             .build()
-        val json = JSONObject(Request.Builder().url("https://login.microsoftonline.com/common/oauth2/v2.0/token")
-            .post(form).build().readText())
+        val json = JSONObject(Request.Builder().url(TOKEN_URL).post(form).build().readText())
         accessToken = json.getString("access_token")
         json.optString("refresh_token").takeIf { it.isNotBlank() }?.let(onRefresh)
-        expiresAt = System.currentTimeMillis() + (json.optLong("expires_in", 3600) - 60) * 1000
+        expiresAt = System.currentTimeMillis() + (json.optLong("expires_in", 3600) - 60).coerceAtLeast(60) * 1000
         return accessToken
     }
     private fun graph(url: String) = Request.Builder().url(url)
         .header("Authorization", "Bearer ${token()}").build()
-    private fun itemUrl(id: String) = if (id == "root") "https://graph.microsoft.com/v1.0/me/drive/root" else
-        "https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(id)}"
+    private fun itemUrl(id: String) = if (id == "root") "https://graph.microsoft.com/v1.0/me/drive/root"
+        else "https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(id)}"
     override fun list(dir: String): List<CloudItem> {
         var url: String? = "${itemUrl(dir)}/children?\$select=id,name,size,folder,file&\$top=200"
         val out = mutableListOf<CloudItem>()
@@ -176,35 +180,60 @@ class OneDrive(private val clientId: String, private val refreshToken: String, p
         return out
     }
     override fun quota(): Pair<Long, Long?> {
-        val drive = JSONObject(graph("https://graph.microsoft.com/v1.0/me/drive?\$select=quota").readText())
+        val quota = JSONObject(graph("https://graph.microsoft.com/v1.0/me/drive?\$select=quota").readText())
             .getJSONObject("quota")
-        return drive.optLong("used") to drive.optLong("total").takeIf { it > 0 }
+        return quota.optLong("used") to quota.optLong("total").takeIf { it > 0 }
     }
     override fun downloadRequest(item: CloudItem) =
         graph("https://graph.microsoft.com/v1.0/me/drive/items/${Uri.encode(item.id)}/content")
+
     companion object {
-        private const val FLAGS = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        fun verifier(): String = Base64.encodeToString(ByteArray(48).also { SecureRandom().nextBytes(it) }, FLAGS)
-        fun challenge(verifier: String): String = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), FLAGS)
-        fun authUrl(clientId: String, verifier: String, state: String): String =
-            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize".toHttpUrl().newBuilder()
-                .addQueryParameter("client_id", clientId)
-                .addQueryParameter("response_type", "code")
-                .addQueryParameter("redirect_uri", "https://login.microsoftonline.com/common/oauth2/nativeclient")
-                .addQueryParameter("response_mode", "query")
-                .addQueryParameter("scope", "offline_access User.Read Files.Read")
-                .addQueryParameter("code_challenge", challenge(verifier))
-                .addQueryParameter("code_challenge_method", "S256")
-                .addQueryParameter("state", state).build().toString()
-        fun exchange(clientId: String, code: String, verifier: String): OneDriveTokens {
-            val form = FormBody.Builder().add("client_id", clientId).add("grant_type", "authorization_code")
-                .add("code", code.trim()).add("redirect_uri", "https://login.microsoftonline.com/common/oauth2/nativeclient")
-                .add("code_verifier", verifier).add("scope", "offline_access User.Read Files.Read").build()
-            val json = JSONObject(Request.Builder().url("https://login.microsoftonline.com/common/oauth2/v2.0/token")
-                .post(form).build().readText())
-            return OneDriveTokens(json.getString("access_token"), json.getString("refresh_token"), json.optLong("expires_in", 3600))
+        private const val BASE = "https://login.microsoftonline.com/common/oauth2/v2.0/"
+        private const val TOKEN_URL = BASE + "token"
+        private const val SCOPES = "offline_access User.Read Files.Read"
+        fun requestDeviceCode(clientId: String): OneDriveDeviceCode {
+            val form = FormBody.Builder().add("client_id", clientId).add("scope", SCOPES).build()
+            val json = JSONObject(Request.Builder().url(BASE + "devicecode").post(form).build().readText())
+            return OneDriveDeviceCode(
+                json.getString("device_code"), json.getString("user_code"),
+                json.optString("verification_uri").ifBlank { "https://microsoft.com/devicelogin" },
+                json.optLong("expires_in", 900), json.optLong("interval", 5).coerceAtLeast(5)
+            )
         }
+        suspend fun pollDeviceCode(clientId: String, device: OneDriveDeviceCode): OneDriveTokens =
+            withContext(Dispatchers.IO) {
+                val deadline = System.currentTimeMillis() + device.expiresIn * 1000
+                var interval = device.interval
+                while (System.currentTimeMillis() < deadline) {
+                    delay(interval * 1000)
+                    val form = FormBody.Builder()
+                        .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+                        .add("client_id", clientId)
+                        .add("device_code", device.deviceCode)
+                        .build()
+                    cloudHttp.newCall(Request.Builder().url(TOKEN_URL).post(form).build()).execute().use { response ->
+                        val raw = response.body?.string().orEmpty()
+                        val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                        if (response.isSuccessful) {
+                            return@withContext OneDriveTokens(
+                                json.getString("access_token"), json.getString("refresh_token"),
+                                json.optLong("expires_in", 3600)
+                            )
+                        }
+                        when (json.optString("error")) {
+                            "authorization_pending" -> Unit
+                            "slow_down" -> interval += 5
+                            "authorization_declined" -> error("Microsoft sign-in was declined. Start OneDrive connection again and approve KayX.")
+                            "expired_token" -> error("Microsoft sign-in code expired. Start OneDrive connection again.")
+                            "bad_verification_code" -> error("Microsoft rejected the device code. Start OneDrive connection again.")
+                            else -> error(json.optString("error_description").ifBlank {
+                                "Microsoft sign-in failed (HTTP ${response.code}). Check the Entra Client ID and public-client setting."
+                            })
+                        }
+                    }
+                }
+                error("Microsoft sign-in timed out. Start OneDrive connection again.")
+            }
     }
 }
 
@@ -245,9 +274,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     var oneDriveClientId by remember { mutableStateOf(vault.get("onedrive_client_id").orEmpty()) }
-    var oneDriveCode by remember { mutableStateOf("") }
-    val verifier = androidx.compose.runtime.saveable.rememberSaveable { OneDrive.verifier() }
-    val state = androidx.compose.runtime.saveable.rememberSaveable { OneDrive.verifier().take(24) }
+    var oneDriveDeviceMessage by remember { mutableStateOf("") }
 
     fun runCloud(block: suspend () -> Unit) {
         if (busy) return
@@ -278,17 +305,27 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     }
 
     val googleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            runCatching {
-                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
-                    .accessToken ?: error("Google consent completed but no access token was returned.")
-            }.onSuccess(::finishGoogleConnect)
-                .onFailure { info = "Google authorization result error: ${it.message ?: "Unknown error"}" }
+        // Some Google account/consent resolution activities return a non-OK result code
+        // while still attaching the AuthorizationResult to the returned Intent. Always
+        // inspect the Intent first; do not label every non-OK result as user denial.
+        val authorization = runCatching {
+            Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
+        }
+        val accessToken = authorization.getOrNull()?.accessToken
+        if (!accessToken.isNullOrBlank()) {
+            finishGoogleConnect(accessToken)
         } else {
-            info = when (result.resultCode) {
-                android.app.Activity.RESULT_CANCELED ->
-                    "Google consent was cancelled or denied. Tap Connect with Google, choose your account, and allow KayX read-only Drive access."
-                else -> "Google authorization did not complete (result ${result.resultCode}). Try again; if it repeats, verify the Google OAuth Android client configuration."
+            val error = authorization.exceptionOrNull()
+            val status = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
+            info = when {
+                status == 10 -> "Google OAuth configuration error (10). Check KayX package com.kayx.manager and the SHA-1 of the installed APK in the Android OAuth client."
+                status == 7 -> "Google network error (7). Check internet access and Google Play services, then retry."
+                status == 16 && result.resultCode == android.app.Activity.RESULT_CANCELED ->
+                    "Google account selection/consent did not return an authorization result. Update Google Play services, then retry. If it repeats, verify the Android OAuth client package and SHA-1."
+                result.resultCode == android.app.Activity.RESULT_CANCELED ->
+                    "Google sign-in was closed before authorization completed. No Drive permission was granted. Retry and complete the Google consent step."
+                error != null -> "Google authorization failed${status?.let { " (code $it)" } ?: ""}: ${error.message ?: "Unknown error"}"
+                else -> "Google authorization returned no access token (activity result ${result.resultCode}). Verify Drive API and Android OAuth configuration."
             }
         }
     }
@@ -360,36 +397,35 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Microsoft OneDrive", style = MaterialTheme.typography.titleLarge)
-                            Text("Connect with a Microsoft account. A Microsoft Entra app Client ID is required; no client secret is stored in KayX.")
+                            Text("Connect with a Microsoft account. Enter your Microsoft Entra Application (client) ID. The app registration must allow public-client/device-code flows and delegated User.Read + Files.Read permissions. No client secret is stored in KayX.")
                             OutlinedTextField(oneDriveClientId, { oneDriveClientId = it }, Modifier.fillMaxWidth(),
                                 label = { Text("Microsoft app Client ID") }, singleLine = true)
                             Button(enabled = oneDriveClientId.isNotBlank() && !busy, onClick = {
-                                vault.put("onedrive_client_id", oneDriveClientId.trim())
-                                val url = OneDrive.authUrl(oneDriveClientId.trim(), verifier, state)
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                    .onFailure { info = "Could not open Microsoft sign-in: ${it.message}" }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Open Microsoft sign-in") }
-                            OutlinedTextField(oneDriveCode, { oneDriveCode = it }, Modifier.fillMaxWidth(),
-                                label = { Text("Paste authorization code from redirect URL") })
-                            Button(enabled = oneDriveClientId.isNotBlank() && oneDriveCode.isNotBlank() && !busy,
-                                onClick = {
-                                    runCloud {
-                                        val id = oneDriveClientId.trim()
-                                        val redirect = Uri.parse(oneDriveCode.trim())
-                                        val returnedState = redirect.getQueryParameter("state")
-                                        check(returnedState == state) { "Microsoft sign-in state mismatch. Copy the complete redirect URL from the same sign-in attempt." }
-                                        val authCode = redirect.getQueryParameter("code") ?: error("The redirect URL does not contain an authorization code.")
-                                        val tokens = withContext(Dispatchers.IO) { OneDrive.exchange(id, authCode, verifier) }
-                                        val provider = OneDrive(id, tokens.refresh) { refreshed -> vault.put("onedrive_refresh", refreshed) }
-                                        val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
-                                        vault.put("onedrive_refresh", tokens.refresh)
-                                        vault.put("onedrive_client_id", id)
-                                        version++; cloud = provider; path = listOf("root")
-                                        items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-                                        info = quota?.let { "Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }.orEmpty()
-                                        oneDriveCode = ""
-                                    }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Verify code & connect OneDrive") }
+                                val id = oneDriveClientId.trim()
+                                vault.put("onedrive_client_id", id)
+                                oneDriveDeviceMessage = ""
+                                runCloud {
+                                    val device = withContext(Dispatchers.IO) { OneDrive.requestDeviceCode(id) }
+                                    oneDriveDeviceMessage = "On your phone or another device, open ${device.verificationUri} and enter code ${device.userCode}. Waiting for Microsoft approval…"
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.verificationUri)))
+                                    }.onFailure { info = "Open ${device.verificationUri} manually. Code: ${device.userCode}" }
+                                    val tokens = OneDrive.pollDeviceCode(id, device)
+                                    val provider = OneDrive(id, tokens.refresh) { refreshed -> vault.put("onedrive_refresh", refreshed) }
+                                    val (found, quota) = withContext(Dispatchers.IO) { provider.list("root") to provider.quota() }
+                                    vault.put("onedrive_refresh", tokens.refresh)
+                                    vault.put("onedrive_client_id", id)
+                                    version++; cloud = provider; path = listOf("root")
+                                    items = found.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+                                    oneDriveDeviceMessage = ""
+                                    info = quota?.let { "Connected to OneDrive. Storage used ${gb(it.first)} / ${it.second?.let(::gb) ?: "—"}" }
+                                        ?: "Connected to OneDrive."
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Connect OneDrive") }
+                            if (oneDriveDeviceMessage.isNotBlank()) {
+                                Text(oneDriveDeviceMessage, style = MaterialTheme.typography.bodyMedium)
+                                Text("Keep KayX open until Microsoft confirms the sign-in.", style = MaterialTheme.typography.bodySmall)
+                            }
                             if (vault.get("onedrive_refresh") != null) {
                                 Button(onClick = {
                                     val refresh = vault.get("onedrive_refresh")
