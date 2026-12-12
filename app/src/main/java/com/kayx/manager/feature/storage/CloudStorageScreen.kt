@@ -134,7 +134,7 @@ class GoogleDrive(private val context: Context, initialAccessToken: String) : Cl
         var page: String? = null
         do {
             val url = (api + "files").toHttpUrl().newBuilder()
-                .addQueryParameter("q", "'$dir' in parents and trashed=false")
+                .addQueryParameter("q", if (dir == root) "trashed=false" else "'$dir' in parents and trashed=false")
                 .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size)")
                 .addQueryParameter("pageSize", "1000")
                 .apply { page?.let { addQueryParameter("pageToken", it) } }.build()
