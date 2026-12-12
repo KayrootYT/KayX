@@ -281,7 +281,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                                 ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared-file"
                             val safe = File(name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "shared-file" }
-                            val target = File.createTempFile("out-", "-$safe", dir)
+                            val target = FileOps.uniqueName(dir, safe)
                             try {
                                 context.contentResolver.openInputStream(uri)?.use { input ->
                                     target.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
