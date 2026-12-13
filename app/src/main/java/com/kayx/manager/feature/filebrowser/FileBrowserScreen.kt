@@ -460,28 +460,26 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 }
                 Q(Icons.Default.Print, "Print") { ExternalOps.print(ctx, f1) }
             }
-            s.transferProgress?.let { progress ->
-                GlassCard(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        val transferDetails = if (progress.totalBytes > 0L) {
-                            "${fmtSize(progress.completedBytes)} / ${fmtSize(progress.totalBytes)} · ${fmtSize(progress.bytesPerSecond)}/s" +
-                                (progress.etaSeconds?.let { " · ETA ${it / 60}m ${it % 60}s" } ?: "")
-                        } else "${progress.completed}/${progress.total} items"
-                        Text("${if (progress.moving) "Moving" else "Copying"}: ${progress.currentName} · $transferDetails",
-                            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            val paused = s.transferControl?.state == com.kayx.manager.data.filesystem.FileOps.TransferState.PAUSED
-                            TextButton({ if (paused) vm.resumeTransfer() else vm.pauseTransfer() }) { Text(if (paused) "Resume" else "Pause") }
-                            TextButton(vm::cancelTransfer) { Text("Cancel") }
-                        }
-                    }
-                }
-            }
             }
         },
         bottomBar = {
-            if (safTransferProgress != null) GlassCard(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()) {
+            if (s.fileAction != null) Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FileActionAnimationCard(s.fileAction!!)
+                if (s.transferOperationId != null) Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val paused = s.transferControl?.state == FileOps.TransferState.PAUSED
+                    TextButton({ if (paused) vm.resumeTransfer() else vm.pauseTransfer() }) {
+                        Text(if (paused) "Resume" else "Pause")
+                    }
+                    TextButton(vm::cancelTransfer) { Text("Cancel") }
+                }
+            } else if (safTransferProgress != null) GlassCard(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(safTransferProgress.orEmpty(), Modifier.weight(1f), maxLines = 1)
                     TextButton(onClick = { if (safTransferPaused) safTransferControl?.resume() else safTransferControl?.pause(); safTransferPaused = !safTransferPaused }) { Text(if (safTransferPaused) "Resume" else "Pause") }
