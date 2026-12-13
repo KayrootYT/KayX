@@ -1354,8 +1354,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             if (SettingsStore.useRecycleBin) {
                 if (files.size > 500) { notify("Trash at most 500 items per undoable batch"); return }
                 val pane = _s.value.activeIdx
+                val visualActionId = beginFileAction(FileActionKind.DELETE, "Sending files to Recycle Bin", if (files.size == 1) files.first().name else "${files.size} items")
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { runInterruptible { RecycleBin.trashWithEntries(files) } }
+                    finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Moved to Recycle Bin")
                     if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                     val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
                         runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
@@ -1371,15 +1373,22 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     clearPaneSelection(pane)
                     reload()
                 }
-            } else run({
+            } else {
+                val visualActionId = beginFileAction(FileActionKind.DELETE, "Deleting files", if (files.size == 1) files.first().name else "${files.size} items")
+                run({
                 val result = repo.delete(files)
                 if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                 result
-            }, "Deleted ${files.size}", FileActionSound.DELETE)
+                }, "Deleted ${files.size}", FileActionSound.DELETE)
+                viewModelScope.launch {
+                    while (_s.value.fileAction?.id == visualActionId && !_s.value.fileAction!!.complete) delay(80)
+                }
+            }
             return
         }
+        val visualActionId = beginFileAction(FileActionKind.DELETE, "Deleting selected items", if (keys.size == 1) File(keys.first()).name else "${keys.size} items")
         viewModelScope.launch {
-            val context = appContext ?: return@launch notify("Storage context is not ready")
+            val context = appContext ?: return@launch finishFileAction(visualActionId, false, "Storage context is not ready")
             val results = withContext(Dispatchers.IO) {
                 keys.map { key ->
                     when (val location = locationOf(key)) {
@@ -1392,6 +1401,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 }
             }
             val deletedKeys = keys.filterIndexed { index, _ -> results.getOrNull(index) == true }
+            finishFileAction(visualActionId, results.any { it }, "Deleted ${results.count { it }} of ${results.size} items")
             if (deletedKeys.isNotEmpty()) syncAssistantInventory(deletedKeys, null, move = true)
             notify("Deleted ${results.count { it }} of ${results.size} item(s)")
             clearSelection()
@@ -1418,6 +1428,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val files = _s.value.selected.map(::File)
         if (files.isEmpty()) { notify("Select files first"); return }
         val journal = operationJournal ?: return notify("Undo journal is not ready")
+        val visualActionId = beginFileAction(FileActionKind.DUPLICATE, "Duplicating files", if (files.size == 1) files.first().name else "${files.size} items")
         viewModelScope.launch {
             var completed = 0
             val result = withContext(Dispatchers.IO) {
@@ -1430,6 +1441,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     }
                 }
             }
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Duplicated $completed item(s)")
             _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty(),
                 message = if (result.isSuccess) "Duplicated $completed item(s) · undo available"
                     else "Duplicated $completed item(s) before failure · undo available for completed copies. ${result.exceptionOrNull()?.message ?: "Duplicate failed"}") }
