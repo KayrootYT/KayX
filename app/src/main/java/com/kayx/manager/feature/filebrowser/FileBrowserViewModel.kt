@@ -187,7 +187,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         _s.update { state ->
             val active = state.fileAction
             if (active?.id != id) state else state.copy(
-                fileAction = active.copy(title = finalTitle, progress = if (success) 1f else active.progress,
+                fileAction = active.copy(title = finalTitle, progress = if (success) 1f else (active.progress ?: 0f),
                     detail = detail ?: if (success) "Completed" else "Please try again", complete = true)
             )
         }
