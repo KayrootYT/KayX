@@ -82,7 +82,8 @@ data class BrowserState(
     val tabs: List<BrowserTab> = listOf(BrowserTab(), BrowserTab()),
     val activeTab: Int = 0,
     val undoAvailable: Boolean = false,
-    val transferOperationId: String? = null
+    val transferOperationId: String? = null,
+    val fileAction: FileActionVisualState? = null
 ) {
     /** Selection belongs to the active pane; the two panes never share selection state. */
     val selected: Set<String> get() = if (dualPane && activePane == 1) secondarySelected else primarySelected
@@ -165,6 +166,36 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     private var transferRecoveryStore: OfflineTransferRecoveryStore? = null
     private var transferOperationStore: TransferOperationStore? = null
     private var transferCommandStore: TransferCommandStore? = null
+
+    private fun beginFileAction(kind: FileActionKind, title: String, fileName: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        _s.update { it.copy(fileAction = FileActionVisualState(id, kind, title, fileName)) }
+        return id
+    }
+
+    private fun updateFileAction(id: String, progress: Float? = null, detail: String? = null) {
+        _s.update { current ->
+            val active = current.fileAction
+            if (active?.id != id) current else current.copy(fileAction = active.copy(progress = progress, detail = detail))
+        }
+    }
+
+    private fun finishFileAction(id: String, success: Boolean, detail: String? = null) {
+        val current = _s.value.fileAction
+        if (current?.id != id) return
+        val finalTitle = if (success) current.title else "${current.title} failed"
+        _s.update { state ->
+            val active = state.fileAction
+            if (active?.id != id) state else state.copy(
+                fileAction = active.copy(title = finalTitle, progress = if (success) 1f else (active.progress ?: 0f),
+                    detail = detail ?: if (success) "Completed" else "Please try again", complete = true)
+            )
+        }
+        viewModelScope.launch {
+            delay(950)
+            _s.update { state -> if (state.fileAction?.id == id) state.copy(fileAction = null) else state }
+        }
+    }
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
@@ -644,6 +675,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val files = selected.map(::File)
         val dst = com.kayx.manager.data.storage.PrivateSpace.dir(ctx)
         val journal = operationJournal ?: return notify("Undo journal is not ready; Private space move was not started")
+        val visualActionId = beginFileAction(FileActionKind.MOVE, "Moving to Private space", if (files.size == 1) files.first().name else "${files.size} items")
         viewModelScope.launch {
             var movedCount = 0
             val result = withContext(Dispatchers.IO) {
@@ -668,10 +700,12 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
             val count = result.getOrNull()
             if (count != null) {
+                finishFileAction(visualActionId, true, "$count item(s) moved")
                 FileOperationSounds.play(ctx, FileActionSound.MOVE)
                 notify("Moved $count item(s) to Private space · undo available")
             } else {
                 val detail = result.exceptionOrNull()?.message ?: "Private space move failed"
+                finishFileAction(visualActionId, false, detail)
                 notify(if (movedCount > 0) "Moved $movedCount item(s) before failure · undo available for completed items. $detail" else detail)
             }
             _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty()) }
@@ -866,10 +900,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun clearClipboard() = _s.update { it.copy(clipboard = emptyList()) }
 
-    private fun run(op: suspend () -> Result<Unit>, ok: String? = null, sound: FileActionSound? = null) = viewModelScope.launch {
+    private fun run(
+        op: suspend () -> Result<Unit>,
+        ok: String? = null,
+        sound: FileActionSound? = null,
+        visualActionId: String? = null
+    ) = viewModelScope.launch {
         val initial = _s.value
         val sourcePane = if (initial.dualPane && initial.activePane == 1) 1 else 0
         val r = withContext(Dispatchers.IO) { op() }
+        visualActionId?.let { finishFileAction(it, r.isSuccess, r.exceptionOrNull()?.message ?: ok ?: "Completed") }
         if (r.isSuccess && sound != null) FileOperationSounds.play(appContext, sound)
         repo.invalidateSearchCache()
         clearPaneSelection(sourcePane)
@@ -969,6 +1009,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         }
         commandStore.clear(operationId)
         val control = FileOps.TransferControl(externalCommand = { commandStore.command(operationId).name })
+        val visualActionId = beginFileAction(
+            if (cut) FileActionKind.MOVE else FileActionKind.COPY,
+            if (cut) "Moving files" else "Copying files",
+            if (keys.size == 1) File(keys.first()).name else "${keys.size} selected items"
+        )
         _s.update { it.copy(
             conflicts = emptyList(), pending = null, recent = emptySet(),
             transferControl = control, transferOperationId = operationId,
@@ -980,6 +1025,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             operationStore.update(queuedOperation.copy(state = TransferOperationStore.OperationState.FAILED))
             recoveryStore.markNeedsReview()
             commandStore.clear(operationId)
+            finishFileAction(visualActionId, false, failure.message ?: "WorkManager error")
             _s.update { it.copy(transferControl = null, transferOperationId = null, transferProgress = null,
                 message = "Could not schedule background transfer: ${failure.message ?: "WorkManager error"}") }
             return
@@ -1006,6 +1052,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                             transferProgress = TransferProgress(completed, total, currentName, cut, completedBytes, totalBytes)
                         )
                     }
+                    val fraction = if (totalBytes > 0L) completedBytes.toFloat() / totalBytes
+                        else if (total > 0) completed.toFloat() / total else 0f
+                    updateFileAction(visualActionId, fraction.coerceIn(0f, 1f), currentName)
                     delay(300)
                     continue
                 }
@@ -1024,6 +1073,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         else -> "Transfer failed or was interrupted. Inspect source and destination before retrying."
                     }
                 commandStore.clear(operationId)
+                val transferSucceeded = info.state == androidx.work.WorkInfo.State.SUCCEEDED &&
+                    finalOperation?.state == TransferOperationStore.OperationState.COMPLETED
+                finishFileAction(visualActionId, transferSucceeded, finalMessage)
                 repo.invalidateSearchCache()
                 _s.update { current ->
                     if (current.transferOperationId != operationId) current else current.copy(
@@ -1110,8 +1162,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun newFolder(n: String) {
         when (val location = activeLocation()) {
-            is StorageLocation.Local -> viewModelScope.launch {
+            is StorageLocation.Local -> {
+                val visualActionId = beginFileAction(FileActionKind.CREATE, "Creating folder", n)
+                viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFolder(location.directory, n) }
+                finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Folder created")
                 if (result.isSuccess) syncAssistantInventory(emptyList(), location.stableKey())
                 val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                     runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
@@ -1121,11 +1176,14 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
                 repo.invalidateSearchCache()
                 reload()
+                }
             }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
+                val visualActionId = beginFileAction(FileActionKind.CREATE, "Creating folder", n)
                 val result = withContext(Dispatchers.IO) { SafRepository.createFolder(context, Uri.parse(location.treeUri), location.relativePath, n) }
                 if (result != null) syncAssistantInventory(emptyList(), location.stableKey())
+                finishFileAction(visualActionId, result != null, if (result != null) "Folder created" else "Could not create folder")
                 notify(if (result != null) "Folder created: $n" else "Could not create folder")
                 reload()
             }
@@ -1133,8 +1191,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun newFile(n: String) {
         when (val location = activeLocation()) {
-            is StorageLocation.Local -> viewModelScope.launch {
+            is StorageLocation.Local -> {
+                val visualActionId = beginFileAction(FileActionKind.CREATE, "Creating file", n)
+                viewModelScope.launch {
                 val result = withContext(Dispatchers.IO) { repo.createFile(location.directory, n) }
+                finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "File created")
                 if (result.isSuccess) syncAssistantInventory(emptyList(), location.stableKey())
                 val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                     runCatching { operationJournal?.recordCopy(File(location.directory, n)) == true }.getOrDefault(false)
@@ -1144,11 +1205,14 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 if (result.isSuccess) FileOperationSounds.play(appContext, FileActionSound.CREATE)
                 repo.invalidateSearchCache()
                 reload()
+                }
             }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
+                val visualActionId = beginFileAction(FileActionKind.CREATE, "Creating file", n)
                 val result = withContext(Dispatchers.IO) { SafRepository.createFile(context, Uri.parse(location.treeUri), location.relativePath, n) }
                 if (result != null) syncAssistantInventory(emptyList(), location.stableKey())
+                finishFileAction(visualActionId, result != null, if (result != null) "File created" else "Could not create file")
                 notify(if (result != null) "File created: $n" else "Could not create file")
                 reload()
             }
@@ -1156,8 +1220,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun undoLastOperation() {
         val journal = operationJournal ?: return notify("Undo is not ready")
+        val visualActionId = beginFileAction(FileActionKind.UNDO, "Undoing file operation", "Restoring previous file state")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runInterruptible { journal.undo(appContext) } }
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Undo complete")
             repo.invalidateSearchCache()
             _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty(),
                 message = result.fold({ "Undid " + it.kind.name.lowercase() }, { it.message ?: "Undo failed" })) }
@@ -1170,8 +1236,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             is StorageLocation.Local -> {
                 val source = location.directory
                 val destination = File(source.parentFile, n)
+                val visualActionId = beginFileAction(FileActionKind.RENAME, "Renaming file", source.name)
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { repo.rename(source, n) }
+                    finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Renamed to $n")
                     if (result.isSuccess) syncAssistantInventory(listOf(path), StorageLocation.Local(source.parentFile ?: source).stableKey(), move = true)
                     val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                         runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordRename(source, destination) }.isSuccess
@@ -1189,6 +1257,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             }
             is StorageLocation.Saf -> viewModelScope.launch {
                 val context = appContext ?: return@launch notify("Storage context is not ready")
+                val visualActionId = beginFileAction(FileActionKind.RENAME, "Renaming file", location.relativePath.substringAfterLast('/'))
                 val source = location
                 val destination = StorageLocation.Saf(location.treeUri,
                     listOf(location.relativePath.substringBeforeLast('/', ""), n).filter { it.isNotBlank() }.joinToString("/"))
@@ -1196,6 +1265,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     val doc = SafRepository.findByRelativePath(context, Uri.parse(source.treeUri), source.relativePath)
                     doc?.let { SafRepository.rename(context, it.uri, n) }
                 }
+                finishFileAction(visualActionId, renamed != null, if (renamed != null) "Renamed to $n" else "Rename failed")
                 if (renamed != null) syncAssistantInventory(listOf(path), StorageLocation.Saf(source.treeUri, source.relativePath.substringBeforeLast('/', "")).stableKey(), move = true)
                 val undoRecorded = renamed != null && withContext(Dispatchers.IO) {
                     runCatching { requireNotNull(operationJournal) { "Undo journal is unavailable" }.recordSafRename(source, destination) }.isSuccess
@@ -1221,8 +1291,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         if (f.isEmpty()) { notify("Select files first"); return }
         val n = name.trim().replace('/', '_').ifEmpty { "archive" }.let { if (it.endsWith(".zip", true)) it else "$it.zip" }
         val out = File(activeDirectory(), n)
+        val visualActionId = beginFileAction(FileActionKind.ZIP, "Creating ZIP archive", if (f.size == 1) f.first().name else "${f.size} selected items")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { archive.create(f, out) }
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Created $n")
             val undoRecorded = result.isSuccess && withContext(Dispatchers.IO) {
                 runCatching { operationJournal?.recordCopy(out) == true }.getOrDefault(false)
             }
@@ -1239,6 +1311,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
      */
     fun recycleDuplicateCopies(groups: List<OfflineStorageInventory.DuplicateGroup>) {
         val context = appContext ?: return notify("Storage context is not ready")
+        val visualActionId = beginFileAction(FileActionKind.DELETE, "Cleaning duplicate files", "${groups.size} duplicate groups")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1279,6 +1352,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
                 runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
             } else false
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Moved ${result.getOrNull()?.size ?: 0} duplicates to Recycle Bin")
             _s.update { it.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
                 message = result.fold(
@@ -1300,8 +1374,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             if (SettingsStore.useRecycleBin) {
                 if (files.size > 500) { notify("Trash at most 500 items per undoable batch"); return }
                 val pane = _s.value.activeIdx
+                val visualActionId = beginFileAction(FileActionKind.DELETE, "Sending files to Recycle Bin", if (files.size == 1) files.first().name else "${files.size} items")
                 viewModelScope.launch {
                     val result = withContext(Dispatchers.IO) { runInterruptible { RecycleBin.trashWithEntries(files) } }
+                    finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Moved to Recycle Bin")
                     if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                     val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
                         runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
@@ -1317,15 +1393,19 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     clearPaneSelection(pane)
                     reload()
                 }
-            } else run({
+            } else {
+                val visualActionId = beginFileAction(FileActionKind.DELETE, "Deleting files", if (files.size == 1) files.first().name else "${files.size} items")
+                run({
                 val result = repo.delete(files)
                 if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                 result
-            }, "Deleted ${files.size}", FileActionSound.DELETE)
+                }, "Deleted ${files.size}", FileActionSound.DELETE, visualActionId)
+            }
             return
         }
+        val visualActionId = beginFileAction(FileActionKind.DELETE, "Deleting selected items", if (keys.size == 1) File(keys.first()).name else "${keys.size} items")
         viewModelScope.launch {
-            val context = appContext ?: return@launch notify("Storage context is not ready")
+            val context = appContext ?: return@launch finishFileAction(visualActionId, false, "Storage context is not ready")
             val results = withContext(Dispatchers.IO) {
                 keys.map { key ->
                     when (val location = locationOf(key)) {
@@ -1338,6 +1418,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 }
             }
             val deletedKeys = keys.filterIndexed { index, _ -> results.getOrNull(index) == true }
+            finishFileAction(visualActionId, results.any { it }, "Deleted ${results.count { it }} of ${results.size} items")
             if (deletedKeys.isNotEmpty()) syncAssistantInventory(deletedKeys, null, move = true)
             notify("Deleted ${results.count { it }} of ${results.size} item(s)")
             clearSelection()
@@ -1364,6 +1445,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val files = _s.value.selected.map(::File)
         if (files.isEmpty()) { notify("Select files first"); return }
         val journal = operationJournal ?: return notify("Undo journal is not ready")
+        val visualActionId = beginFileAction(FileActionKind.DUPLICATE, "Duplicating files", if (files.size == 1) files.first().name else "${files.size} items")
         viewModelScope.launch {
             var completed = 0
             val result = withContext(Dispatchers.IO) {
@@ -1376,6 +1458,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     }
                 }
             }
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Duplicated $completed item(s)")
             _s.update { it.copy(undoAvailable = journal.entries().isNotEmpty(),
                 message = if (result.isSuccess) "Duplicated $completed item(s) · undo available"
                     else "Duplicated $completed item(s) before failure · undo available for completed copies. ${result.exceptionOrNull()?.message ?: "Duplicate failed"}") }
@@ -1391,8 +1474,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         val journal = operationJournal ?: return notify("Undo journal is not ready")
         if (f.size > 50) { notify("Select at most 50 files for batch rename with undo"); return }
         val pane = if (_s.value.dualPane && _s.value.activePane == 1) 1 else 0
+        val visualActionId = beginFileAction(FileActionKind.RENAME, "Renaming selected files", "${f.size} items")
         viewModelScope.launch {
             val renamed = withContext(Dispatchers.IO) { FileOps.batchRenameWithMapping(f, find, replace, regex, start) }
+            finishFileAction(visualActionId, renamed.isSuccess, renamed.exceptionOrNull()?.message ?: "Renamed ${renamed.getOrNull()?.size ?: 0} items")
             val recorded = if (renamed.isSuccess) withContext(Dispatchers.IO) {
                 runCatching { journal.recordRenames(renamed.getOrThrow()); true }.getOrDefault(false)
             } else false
@@ -1416,9 +1501,10 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
 
     fun extractHere(path: String) {
         if (locationOf(path) is StorageLocation.Saf) { notify("Extracting archives from SAF is not supported yet"); return }
+        val visualActionId = beginFileAction(FileActionKind.UNZIP, "Extracting archive", File(path).name)
         viewModelScope.launch {
-            notify("Extracting…")
             val r = withContext(Dispatchers.IO) { MultiExtract.extract(File(path)) }
+            finishFileAction(visualActionId, r.isSuccess, r.exceptionOrNull()?.message ?: "Extracted ${r.getOrNull()?.second ?: 0} files")
             val undoRecorded = r.isSuccess && withContext(Dispatchers.IO) {
                 runCatching { operationJournal?.recordCopy(r.getOrThrow().first) == true }.getOrDefault(false)
             }
@@ -1434,7 +1520,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun alignZip(path: String) {
         if (locationOf(path) is StorageLocation.Saf) { notify("ZIP alignment from SAF is not supported yet"); return }
         viewModelScope.launch {
+            val visualActionId = beginFileAction(FileActionKind.ZIP, "Optimizing archive", File(path).name)
             val r = withContext(Dispatchers.IO) { ArchiveEdit.rewrite(File(path)) }
+            finishFileAction(visualActionId, r.isSuccess, r.exceptionOrNull()?.message ?: "Archive optimized")
             repo.invalidateSearchCache()
             _s.update { st -> st.copy(message = r.fold({ "Aligned" }, { e -> e.message ?: "Align failed" })) }
             reload()

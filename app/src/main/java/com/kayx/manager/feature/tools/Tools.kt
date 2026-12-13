@@ -56,6 +56,7 @@ import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
@@ -65,6 +66,9 @@ import com.kayx.manager.data.apk.ApkSignRepo
 import com.kayx.manager.data.archive.ArchiveEdit
 import com.kayx.manager.data.archive.ZIP_SEP
 import com.kayx.manager.data.filesystem.ExternalOps
+import com.kayx.manager.feature.filebrowser.FileActionAnimationCard
+import com.kayx.manager.feature.filebrowser.FileActionKind
+import com.kayx.manager.feature.filebrowser.FileActionVisualState
 
 private fun fmt(b: Long): String {
     if (b < 1024) return "$b B"
@@ -269,6 +273,27 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
     val isApkBundle = file.extension.lowercase() in setOf("apks", "apkm", "xapk")
     var bundleInspection by remember { mutableStateOf<com.kayx.manager.data.apk.ApkBundleInspection?>(null) }
     var bundleError by remember { mutableStateOf<String?>(null) }
+    var fileAction by remember { mutableStateOf<FileActionVisualState?>(null) }
+
+    fun beginAction(kind: FileActionKind, title: String, name: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        fileAction = FileActionVisualState(id, kind, title, name)
+        return id
+    }
+    fun finishAction(id: String, success: Boolean, detail: String) {
+        val active = fileAction
+        if (active?.id != id) return
+        fileAction = active.copy(
+            title = if (success) active.title else "${active.title} failed",
+            progress = if (success) 1f else active.progress,
+            detail = detail,
+            complete = true
+        )
+        scope.launch {
+            delay(950)
+            if (fileAction?.id == id) fileAction = null
+        }
+    }
 
     LaunchedEffect(path, isApkBundle) {
         bundleInspection = null
@@ -292,23 +317,29 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
     LaunchedEffect(path, prefix) { refresh() }
 
     fun extract(names: Set<String>?) = scope.launch {
+        val actionId = beginAction(FileActionKind.UNZIP, "Extracting archive", file.name)
         busy = true
         val r = withContext(Dispatchers.IO) { repo.extract(file, names) }
         busy = false
+        finishAction(actionId, r.isSuccess, r.fold({ "Extracted ${it.second} file(s) to ${it.first.name}" }, { it.message ?: "Extraction failed" }))
         snack.showSnackbar(r.fold({ "Extracted ${it.second} file(s) to ${it.first.name}" }, { it.message ?: "Extraction failed" }))
     }
     fun removeSelected() = scope.launch {
+        val actionId = beginAction(FileActionKind.DELETE, "Removing archive entries", "${sel.size} selected entries")
         busy = true
         val r = withContext(Dispatchers.IO) { repo.removeEntries(file, sel) }
         busy = false
+        finishAction(actionId, r.isSuccess, r.fold({ "Removed $it archive entries" }, { it.message ?: "Remove failed" }))
         r.onSuccess { snack.showSnackbar("Removed $it archive entries"); refresh() }
             .onFailure { snack.showSnackbar(it.message ?: "Remove failed") }
     }
 
     fun runEdit(okMsg: String, block: () -> Result<Any?>) = scope.launch {
+        val actionId = beginAction(FileActionKind.OTHER, "Updating archive", file.name)
         busy = true
         val r = withContext(Dispatchers.IO) { block() }
         busy = false
+        finishAction(actionId, r.isSuccess, r.exceptionOrNull()?.message ?: okMsg)
         r.onSuccess { snack.showSnackbar(okMsg); refresh() }.onFailure { snack.showSnackbar(it.message ?: "Failed") }
     }
     val replacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -372,12 +403,15 @@ fun ZipScreen(path: String, onBack: () -> Unit, onOpenTool: (String, com.kayx.ma
         }, enabled = !busy) { Icon(Icons.Default.VerifiedUser, "Test integrity") }
         if (sel.isNotEmpty()) IconButton(onClick = { confirmRemove = true }, enabled = !busy) { Icon(Icons.Default.DeleteOutline, "Remove selected") }
     }, bottomBar = {
+        Column(Modifier.fillMaxWidth()) {
+        fileAction?.let { FileActionAnimationCard(it, Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) }
         if (items != null) GlassCard(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${sel.size} selected", Modifier.weight(1f), color = Fg.copy(.65f), style = MaterialTheme.typography.labelMedium)
                 OutlinedButton({ extract(sel) }, enabled = sel.isNotEmpty() && !busy) { Text("Extract") }
                 Button({ extract(null) }, enabled = !busy) { Text("Extract all") }
             }
+        }
         }
     }) { pad ->
         val list = items
