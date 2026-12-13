@@ -900,10 +900,16 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
     fun clearClipboard() = _s.update { it.copy(clipboard = emptyList()) }
 
-    private fun run(op: suspend () -> Result<Unit>, ok: String? = null, sound: FileActionSound? = null) = viewModelScope.launch {
+    private fun run(
+        op: suspend () -> Result<Unit>,
+        ok: String? = null,
+        sound: FileActionSound? = null,
+        visualActionId: String? = null
+    ) = viewModelScope.launch {
         val initial = _s.value
         val sourcePane = if (initial.dualPane && initial.activePane == 1) 1 else 0
         val r = withContext(Dispatchers.IO) { op() }
+        visualActionId?.let { finishFileAction(it, r.isSuccess, r.exceptionOrNull()?.message ?: ok ?: "Completed") }
         if (r.isSuccess && sound != null) FileOperationSounds.play(appContext, sound)
         repo.invalidateSearchCache()
         clearPaneSelection(sourcePane)
@@ -1379,10 +1385,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 val result = repo.delete(files)
                 if (result.isSuccess) syncAssistantInventory(keys, null, move = true)
                 result
-                }, "Deleted ${files.size}", FileActionSound.DELETE)
-                viewModelScope.launch {
-                    while (_s.value.fileAction?.id == visualActionId && !_s.value.fileAction!!.complete) delay(80)
-                }
+                }, "Deleted ${files.size}", FileActionSound.DELETE, visualActionId)
             }
             return
         }
