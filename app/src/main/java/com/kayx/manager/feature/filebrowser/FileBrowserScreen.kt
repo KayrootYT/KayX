@@ -467,7 +467,10 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FileActionAnimationCard(s.fileAction!!)
+                FileActionAnimationCard(
+                    s.fileAction!!,
+                    paused = s.transferControl?.state == FileOps.TransferState.PAUSED
+                )
                 if (s.transferOperationId != null) Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
