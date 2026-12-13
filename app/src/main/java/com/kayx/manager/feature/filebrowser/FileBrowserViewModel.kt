@@ -82,7 +82,8 @@ data class BrowserState(
     val tabs: List<BrowserTab> = listOf(BrowserTab(), BrowserTab()),
     val activeTab: Int = 0,
     val undoAvailable: Boolean = false,
-    val transferOperationId: String? = null
+    val transferOperationId: String? = null,
+    val fileAction: FileActionVisualState? = null
 ) {
     /** Selection belongs to the active pane; the two panes never share selection state. */
     val selected: Set<String> get() = if (dualPane && activePane == 1) secondarySelected else primarySelected
@@ -165,6 +166,36 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     private var transferRecoveryStore: OfflineTransferRecoveryStore? = null
     private var transferOperationStore: TransferOperationStore? = null
     private var transferCommandStore: TransferCommandStore? = null
+
+    private fun beginFileAction(kind: FileActionKind, title: String, fileName: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        _s.update { it.copy(fileAction = FileActionVisualState(id, kind, title, fileName)) }
+        return id
+    }
+
+    private fun updateFileAction(id: String, progress: Float? = null, detail: String? = null) {
+        _s.update { current ->
+            val active = current.fileAction
+            if (active?.id != id) current else current.copy(fileAction = active.copy(progress = progress, detail = detail))
+        }
+    }
+
+    private fun finishFileAction(id: String, success: Boolean, detail: String? = null) {
+        val current = _s.value.fileAction
+        if (current?.id != id) return
+        val finalTitle = if (success) current.title else "${current.title} failed"
+        _s.update { state ->
+            val active = state.fileAction
+            if (active?.id != id) state else state.copy(
+                fileAction = active.copy(title = finalTitle, progress = if (success) 1f else active.progress,
+                    detail = detail ?: if (success) "Completed" else "Please try again", complete = true)
+            )
+        }
+        viewModelScope.launch {
+            delay(950)
+            _s.update { state -> if (state.fileAction?.id == id) state.copy(fileAction = null) else state }
+        }
+    }
     val state: StateFlow<BrowserState> = _s
 
     fun attachSearchContext(context: Context) {
