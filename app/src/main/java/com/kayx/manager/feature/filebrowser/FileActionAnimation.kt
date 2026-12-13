@@ -77,8 +77,7 @@ internal fun FileActionAnimationCard(
                     )
                     val edge = Color.White.copy(alpha = .72f)
                     val travel = phase
-                    val sourceX = w * (.13f + .34f * travel)
-                    val targetX = w * .78f
+                    val sourceX = w * (.13f + .67f * travel)
 
                     fun drawFile(x: Float, y: Float, scale: Float = 1f, alpha: Float = 1f) {
                         val fw = 23f * scale
@@ -118,7 +117,7 @@ internal fun FileActionAnimationCard(
                             drawLine(edge, Offset(binX - 16f, binY - 16f), Offset(binX + 16f, binY - 16f), 2f)
                             drawLine(edge.copy(alpha = .75f), Offset(binX - 5f, binY - 6f), Offset(binX - 5f, binY + 9f), 1.2f)
                             drawLine(edge.copy(alpha = .75f), Offset(binX + 4f, binY - 6f), Offset(binX + 4f, binY + 9f), 1.2f)
-                            val fileAlpha = (1f - travel * .42f).coerceIn(.25f, 1f)
+                            val fileAlpha = (1f - travel).coerceIn(.04f, 1f)
                             drawFile(sourceX, h * .48f, 1f - travel * .22f, fileAlpha)
                             if (travel > .52f) {
                                 val burst = (travel - .52f) / .48f
