@@ -13,13 +13,13 @@
 const $=id=>document.getElementById(id),T=THREE;
 const colors={delete:"#ff5a67",move:"#ffb020",copy:"#3d8bff",unzip:"#9b6bff",zip:"#9b6bff",rename:"#18b98b"};
 const R=new T.WebGLRenderer({canvas:$("c"),antialias:true,alpha:true});
-R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
 R.toneMapping=T.ACESFilmicToneMapping;R.outputEncoding=T.sRGBEncoding;
 const S=new T.Scene(),cam=new T.PerspectiveCamera(30,1.5,.1,100);
 const env=new T.Scene();env.background=new T.Color(0x555b66);
 for(const[x,y,z,w,h,i]of[[0,8,0,9,9,5],[-8,2,4,3,7,3],[8,3,2,2,6,4]]){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(i,i,i),side:2}));m.position.set(x,y,z);m.lookAt(0,0,0);env.add(m)}
 S.environment=new T.PMREMGenerator(R).fromScene(env,.04).texture;
-const sun=new T.DirectionalLight(0xffffff,1.4);sun.position.set(-3,7,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.radius=5;
+const sun=new T.DirectionalLight(0xffffff,1.4);sun.position.set(-3,7,5);sun.castShadow=true;sun.shadow.mapSize.set(512,512);sun.shadow.radius=5;
 Object.assign(sun.shadow.camera,{left:-6,right:6,top:5,bottom:-3});S.add(sun);
 const M=(color,metalness=0,roughness=.3,o={})=>new T.MeshPhysicalMaterial({color,metalness,roughness,clearcoat:.6,...o});
 function mesh(geo,mat,x=0,y=0,z=0,parent=S){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
@@ -51,7 +51,7 @@ for(const[r,y]of[[.58,1.1],[.46,.04]])mesh(new T.TorusGeometry(r,.04,16,48),stee
 const blades=group(0,0,bin);blades.position.y=.3;mesh(cyl(.09,.12,.3),steel,0,-.1,0,blades);
 for(let i=0;i<4;i++){const a=group(0,0,blades);a.rotation.y=i*Math.PI/2;mesh(box(.36,.1,.015,.01),steel,.22,.05,0,a).rotation.x=i%2?.5:-.5}
 ring(bin,.55,.2);ring(bin,.6,.92,.025);const lid=group(.6,1.14,bin);mesh(cyl(.62,.62,.09),steel,-.6,.03,0,lid);
-const bits=[...Array(60)].map(()=>mesh(new T.BoxGeometry(.08,.11,.015),M(0xffffff,0,.5),0,0,0,bin));
+const bits=[...Array(32)].map(()=>mesh(new T.BoxGeometry(.08,.11,.015),M(0xffffff,0,.5),0,0,0,bin));
 const zip=group(-3);mesh(box(.8,1,.4),M(0x9b6bff,.3,.25),0,.55,0,zip);for(let i=0;i<8;i++)mesh(box(.11,.06,.03,.01),steel,i%2?.05:-.05,.15+i*.11,.23,zip);
 const stay=doc.clone();S.add(stay);
 bot.scale.setScalar(.44);bin.scale.setScalar(.52);fa.scale.setScalar(.5);fb.scale.setScalar(.5);zip.scale.setScalar(.52);stay.scale.setScalar(.44);
@@ -67,6 +67,7 @@ bin.visible=op=="delete";fa.visible=op!="unzip";fb.visible=op!="delete"&&op!="zi
 window.setState=(kind,progress,isDone,isOk,isPaused)=>{if(kind!=op)show(kind);target=progress;done=isDone;ok=isOk;paused=isPaused};
 function draw(now){
 const c=$("c"),w=c.clientWidth,h=c.clientHeight;
+if(last&&now-last<30){requestAnimationFrame(draw);return}
 const dt=last?Math.min(now-last,50):16;last=now;if(!paused)clock+=dt;
 if(c.width!=Math.floor(w*R.getPixelRatio())){R.setSize(w,h,false);cam.aspect=w/h;const z=3.9/(.268*cam.aspect);cam.position.set(0,.62+z*.22,z);cam.lookAt(0,.62,0);cam.updateProjectionMatrix()}
 picked=Math.min(1,picked+dt/350);
