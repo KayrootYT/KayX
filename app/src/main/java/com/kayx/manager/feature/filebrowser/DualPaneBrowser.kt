@@ -266,18 +266,6 @@ private fun DualHeader(
                 }
             }
         }
-        s.transferProgress?.let { pr ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${if (pr.moving) "Moving" else "Copying"}: ${pr.currentName} · " +
-                        if (pr.totalBytes > 0L) "${dxSize(pr.completedBytes)} / ${dxSize(pr.totalBytes)} · ${dxSize(pr.bytesPerSecond)}/s" +
-                            (pr.etaSeconds?.let { " · ETA ${it / 60}m ${it % 60}s" } ?: "")
-                        else "${pr.completed}/${pr.total} items",
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                LinearProgressIndicator(progress = { pr.fraction }, modifier = Modifier.fillMaxWidth())
-            }
-        }
     }
     }
 }
@@ -466,29 +454,22 @@ private fun DualBottomBar(
     Column(Modifier.fillMaxWidth().background(p.surface).navigationBarsPadding()) {
         HorizontalDivider(color = p.separator)
         when {
-            s.transferProgress != null -> Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                val control = s.transferControl
-                val paused = control?.state == com.kayx.manager.data.filesystem.FileOps.TransferState.PAUSED
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${if (s.transferProgress.moving) "Moving" else "Copying"}: ${s.transferProgress.currentName} · " +
-                                if (s.transferProgress.totalBytes > 0L) "${dxSize(s.transferProgress.completedBytes)} / ${dxSize(s.transferProgress.totalBytes)} · ${dxSize(s.transferProgress.bytesPerSecond)}/s" +
-                                    (s.transferProgress.etaSeconds?.let { " · ETA ${it / 60}m ${it % 60}s" } ?: "")
-                                else "${s.transferProgress.completed}/${s.transferProgress.total} items",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        LinearProgressIndicator(
-                            progress = { s.transferProgress.fraction },
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                        )
+            s.fileAction != null -> Column(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FileActionAnimationCard(
+                    state = s.fileAction!!,
+                    paused = s.transferControl?.state == com.kayx.manager.data.filesystem.FileOps.TransferState.PAUSED
+                )
+                if (s.transferOperationId != null) {
+                    val paused = s.transferControl?.state == com.kayx.manager.data.filesystem.FileOps.TransferState.PAUSED
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { if (paused) vm.resumeTransfer() else vm.pauseTransfer() }) {
+                            Text(if (paused) "Resume" else "Pause")
+                        }
+                        TextButton(onClick = vm::cancelTransfer) { Text("Cancel") }
                     }
-                    TextButton(onClick = { if (paused) vm.resumeTransfer() else vm.pauseTransfer() }) {
-                        Text(if (paused) "Resume" else "Pause")
-                    }
-                    TextButton(onClick = vm::cancelTransfer) { Text("Cancel") }
                 }
             }
             s.retryTransfer != null -> Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
