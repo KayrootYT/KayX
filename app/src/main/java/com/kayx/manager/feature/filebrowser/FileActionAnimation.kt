@@ -114,7 +114,10 @@ internal fun FileActionAnimationCard(
                                 CornerRadius(5f), alpha = .82f)
                             drawRoundRect(edge, Offset(binX - 13f, binY - 12f), Size(26f, 27f),
                                 CornerRadius(5f), style = Stroke(1.5f))
-                            drawLine(edge, Offset(binX - 16f, binY - 16f), Offset(binX + 16f, binY - 16f), 2f)
+                            val lidLift = ((travel - .52f) / .48f).coerceIn(0f, 1f) * 5f
+                            val binShake = kotlin.math.sin(travel * Math.PI * 8.0).toFloat() * 1.3f
+                            drawLine(edge, Offset(binX - 16f + binShake, binY - 16f - lidLift),
+                                Offset(binX + 16f + binShake, binY - 16f - lidLift), 2f)
                             drawLine(edge.copy(alpha = .75f), Offset(binX - 5f, binY - 6f), Offset(binX - 5f, binY + 9f), 1.2f)
                             drawLine(edge.copy(alpha = .75f), Offset(binX + 4f, binY - 6f), Offset(binX + 4f, binY + 9f), 1.2f)
                             val fileAlpha = (1f - travel).coerceIn(.04f, 1f)
