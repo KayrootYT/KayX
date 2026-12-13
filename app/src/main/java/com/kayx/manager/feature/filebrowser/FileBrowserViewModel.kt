@@ -1311,6 +1311,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
      */
     fun recycleDuplicateCopies(groups: List<OfflineStorageInventory.DuplicateGroup>) {
         val context = appContext ?: return notify("Storage context is not ready")
+        val visualActionId = beginFileAction(FileActionKind.DELETE, "Cleaning duplicate files", "${groups.size} duplicate groups")
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1351,6 +1352,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             val undoSaved = if (result.isSuccess) withContext(Dispatchers.IO) {
                 runCatching { operationJournal?.recordTrashes(result.getOrThrow().map { it.id }) == Unit }.getOrDefault(false)
             } else false
+            finishFileAction(visualActionId, result.isSuccess, result.exceptionOrNull()?.message ?: "Moved ${result.getOrNull()?.size ?: 0} duplicates to Recycle Bin")
             _s.update { it.copy(
                 undoAvailable = operationJournal?.entries()?.isNotEmpty() == true,
                 message = result.fold(
