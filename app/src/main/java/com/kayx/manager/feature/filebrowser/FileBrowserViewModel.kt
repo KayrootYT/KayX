@@ -585,6 +585,8 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     fun reload() {
         reloadJob?.cancel()
         reloadJob = viewModelScope.launch {
+            val thisReload = coroutineContext[kotlinx.coroutines.Job]
+            try {
             // Debounce typing in search so we don't walk the disk on every keystroke.
             if (_s.value.searching && _s.value.query.isNotBlank()) delay(120)
             val snapshot = _s.value
@@ -630,7 +632,12 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 if (current.dir != snapshot.dir || current.secondaryDir != snapshot.secondaryDir ||
                     current.query != snapshot.query || current.searching != snapshot.searching ||
                     current.showHidden != snapshot.showHidden || current.grep != snapshot.grep || current.searchCategory != snapshot.searchCategory || current.sort != snapshot.sort || current.dualPane != snapshot.dualPane) current
-                else current.copy(items = main, secondaryItems = secondary, loading = false)
+                else current.copy(items = main, secondaryItems = secondary)
+            }
+            } finally {
+                // A cancelled/stale scan must never leave the whole browser in a permanent
+                // loading state. Only the newest reload owns the loading indicator.
+                if (reloadJob === thisReload) _s.update { it.copy(loading = false) }
             }
         }
     }

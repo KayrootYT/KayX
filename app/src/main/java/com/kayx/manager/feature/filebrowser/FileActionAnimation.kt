@@ -76,7 +76,7 @@ internal fun FileActionAnimationCard(
                         listOf(Color.White.copy(alpha = .34f), accent.copy(alpha = .22f), Color.White.copy(alpha = .08f))
                     )
                     val edge = Color.White.copy(alpha = .72f)
-                    val travel = phase
+                    val travel = state.progress?.coerceIn(0f, 1f) ?: phase
                     val sourceX = w * (.13f + .67f * travel)
 
                     fun drawFile(x: Float, y: Float, scale: Float = 1f, alpha: Float = 1f) {
@@ -186,6 +186,45 @@ internal fun FileActionAnimationCard(
                             drawCircle(accent.copy(alpha = .9f), 5f, Offset(w * (.72f - phase * 5f), h * .52f))
                         }
                     }
+
+                    // Tiny glass courier follows the real worker progress (not a timer).
+                    // Canvas-only geometry keeps this lightweight on mid-range Android devices.
+                    if (state.kind == FileActionKind.COPY || state.kind == FileActionKind.MOVE ||
+                        state.kind == FileActionKind.DELETE || state.kind == FileActionKind.UNZIP) {
+                        val robotX = w * (.12f + .69f * travel)
+                        val robotY = h * .53f
+                        val bob = if (state.progress == null && !state.complete)
+                            kotlin.math.sin(phase * Math.PI * 2.0).toFloat() * 1.6f else 0f
+                        val y = robotY + bob
+                        val robotGlass = Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = .92f), accent.copy(alpha = .72f), accent.copy(alpha = .38f))
+                        )
+                        // antenna
+                        drawLine(edge, Offset(robotX, y - 18f), Offset(robotX + 1f, y - 23f), 1.5f)
+                        drawCircle(accent, 2.2f, Offset(robotX + 1f, y - 24f))
+                        // head and glossy visor
+                        drawRoundRect(robotGlass, Offset(robotX - 8f, y - 18f), Size(16f, 13f),
+                            CornerRadius(5f))
+                        drawRoundRect(edge.copy(alpha = .9f), Offset(robotX - 8f, y - 18f), Size(16f, 13f),
+                            CornerRadius(5f), style = Stroke(1.1f))
+                        drawCircle(foreground.copy(alpha = .9f), 1.35f, Offset(robotX - 3f, y - 12f))
+                        drawCircle(foreground.copy(alpha = .9f), 1.35f, Offset(robotX + 3f, y - 12f))
+                        // body, arms and little moving legs
+                        drawRoundRect(robotGlass, Offset(robotX - 7f, y - 4f), Size(14f, 13f),
+                            CornerRadius(4f))
+                        drawRoundRect(edge.copy(alpha = .8f), Offset(robotX - 7f, y - 4f), Size(14f, 13f),
+                            CornerRadius(4f), style = Stroke(1f))
+                        drawLine(edge, Offset(robotX - 7f, y), Offset(robotX - 12f, y + 5f), 2f)
+                        drawLine(edge, Offset(robotX + 7f, y), Offset(robotX + 12f, y - 3f), 2f)
+                        drawLine(edge, Offset(robotX - 3f, y + 8f), Offset(robotX - 5f, y + 14f), 2f)
+                        drawLine(edge, Offset(robotX + 3f, y + 8f), Offset(robotX + 5f, y + 14f), 2f)
+                        if (state.kind != FileActionKind.DELETE || travel < .92f) {
+                            drawRoundRect(glass, Offset(robotX + 9f, y - 7f), Size(8f, 10f),
+                                CornerRadius(2f), alpha = .95f)
+                            drawRoundRect(edge, Offset(robotX + 9f, y - 7f), Size(8f, 10f),
+                                CornerRadius(2f), style = Stroke(.8f))
+                        }
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -203,10 +242,21 @@ internal fun FileActionAnimationCard(
                 if (state.progress == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)))
                 } else {
-                    LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp))
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { state.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(4.dp))
+                        )
+                        Text(
+                            "${(state.progress.coerceIn(0f, 1f) * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
