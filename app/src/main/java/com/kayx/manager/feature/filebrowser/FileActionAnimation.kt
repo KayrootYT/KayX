@@ -126,7 +126,7 @@ internal fun FileActionAnimationCard(
                                 val burst = (travel - .52f) / .48f
                                 repeat(9) { index ->
                                     val angle = (index * 40f) * (Math.PI / 180.0)
-                                    val distance = 5f + burst * 15f
+                                    val distance = 2f + burst * 7f
                                     drawCircle(
                                         accent.copy(alpha = (1f - burst).coerceIn(0f, 1f) * .85f),
                                         radius = 1.5f + (index % 3) * .45f,
