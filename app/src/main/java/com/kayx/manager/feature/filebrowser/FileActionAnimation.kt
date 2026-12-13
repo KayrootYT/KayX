@@ -20,6 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,8 +55,11 @@ data class FileActionVisualState(
 @Composable
 internal fun FileActionAnimationCard(
     state: FileActionVisualState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paused: Boolean = false
 ) {
+    var sceneReady by remember(state.id) { mutableStateOf(false) }
+    var sceneFailed by remember(state.id) { mutableStateOf(false) }
     val loop = rememberInfiniteTransition(label = "kayx-file-action")
     val phase by loop.animateFloat(
         initialValue = 0f,
@@ -63,12 +70,22 @@ internal fun FileActionAnimationCard(
     val accent = Accent
     val foreground = Fg
     GlassCard(modifier.fillMaxWidth()) {
-        Row(
+        Column(Modifier.fillMaxWidth()) {
+            if (!sceneFailed) key(state.id) {
+                FileActionScene3D(
+                    state = state,
+                    paused = paused,
+                    onReady = { sceneReady = true },
+                    onFailed = { sceneFailed = true; sceneReady = false },
+                    modifier = Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 8.dp)
+                )
+            }
+            Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(Modifier.size(width = 104.dp, height = 68.dp), contentAlignment = Alignment.Center) {
+            if (!sceneReady) Box(Modifier.size(width = 104.dp, height = 68.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(width = 104.dp, height = 68.dp)) {
                     val w = size.width
                     val h = size.height
@@ -259,6 +276,7 @@ internal fun FileActionAnimationCard(
                     }
                 }
             }
+        }
         }
     }
 }

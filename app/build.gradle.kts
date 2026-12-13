@@ -1,3 +1,5 @@
+import java.net.HttpURLConnection
+import java.net.URL
 
 plugins {
     id("com.android.application")
@@ -46,6 +48,7 @@ android {
     buildFeatures { compose = true; aidl = true }
     packaging { resources { excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST"); merges += setOf("META-INF/LICENSE*", "META-INF/NOTICE*") } }
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/res/folderArtwork"))
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/assets/threejs"))
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
@@ -136,8 +139,35 @@ val extractFolderArtworkResources = tasks.register<Copy>("extractFolderArtworkRe
     into(layout.buildDirectory.dir("generated/res/folderArtwork"))
     onlyIf { folderArtworkZip.isFile || homeArtworkZip.isFile || homeNavArtworkZip.isFile || extraHomeArtworkZip.isFile }
 }
+// Optional, version-pinned Three.js asset for the local file-action scene.
+// Offline builds remain successful and use the native Compose Canvas fallback.
+val downloadThreeJs = tasks.register("downloadThreeJs") {
+    val target = layout.buildDirectory.file("generated/assets/threejs/fileop/three.min.js")
+    val manualCopy = file("src/main/assets/fileop/three.min.js")
+    outputs.file(target)
+    onlyIf { !manualCopy.isFile }
+    doLast {
+        val output = target.get().asFile
+        output.parentFile.mkdirs()
+        val partial = File(output.parentFile, "three.partial")
+        try {
+            val connection = (URL("https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 20_000
+            }
+            connection.inputStream.use { input -> partial.outputStream().use { sink -> input.copyTo(sink) } }
+            connection.disconnect()
+            check(partial.length() > 500_000L) { "Three.js download is incomplete" }
+            partial.copyTo(output, overwrite = true)
+        } catch (failure: Exception) {
+            logger.warn("Three.js unavailable; using the native Canvas fallback: " + failure.message)
+        } finally {
+            partial.delete()
+        }
+    }
+}
 tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(cargoNdkBuild, extractFolderArtworkResources)
+    dependsOn(cargoNdkBuild, extractFolderArtworkResources, downloadThreeJs)
 }
 
 kotlin {
