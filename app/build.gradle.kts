@@ -1,3 +1,5 @@
+import java.net.HttpURLConnection
+import java.net.URL
 
 plugins {
     id("com.android.application")
@@ -149,11 +151,12 @@ val downloadThreeJs = tasks.register("downloadThreeJs") {
         output.parentFile.mkdirs()
         val partial = File(output.parentFile, "three.partial")
         try {
-            val connection = java.net.URL("https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js").openConnection().apply {
+            val connection = (URL("https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 20_000
             }
-            connection.getInputStream().use { input -> partial.outputStream().use { sink -> input.copyTo(sink) } }
+            connection.inputStream.use { input -> partial.outputStream().use { sink -> input.copyTo(sink) } }
+            connection.disconnect()
             check(partial.length() > 500_000L) { "Three.js download is incomplete" }
             partial.copyTo(output, overwrite = true)
         } catch (failure: Exception) {
