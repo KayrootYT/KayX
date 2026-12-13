@@ -35,9 +35,9 @@ import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 
-internal enum class FileActionKind { DELETE, MOVE, COPY, RENAME, ZIP, UNZIP, CREATE, DUPLICATE, RESTORE, UNDO, OTHER }
+enum class FileActionKind { DELETE, MOVE, COPY, RENAME, ZIP, UNZIP, CREATE, DUPLICATE, RESTORE, UNDO, OTHER }
 
-internal data class FileActionVisualState(
+data class FileActionVisualState(
     val id: String,
     val kind: FileActionKind,
     val title: String,
