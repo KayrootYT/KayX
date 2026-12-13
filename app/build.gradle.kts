@@ -46,6 +46,7 @@ android {
     buildFeatures { compose = true; aidl = true }
     packaging { resources { excludes += setOf("META-INF/versions/**", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST"); merges += setOf("META-INF/LICENSE*", "META-INF/NOTICE*") } }
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/res/folderArtwork"))
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/assets/threejs"))
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
