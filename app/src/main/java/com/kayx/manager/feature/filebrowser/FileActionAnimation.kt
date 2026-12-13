@@ -242,10 +242,21 @@ internal fun FileActionAnimationCard(
                 if (state.progress == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp)))
                 } else {
-                    LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(4.dp))
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { state.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(4.dp))
+                        )
+                        Text(
+                            "${(state.progress.coerceIn(0f, 1f) * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
