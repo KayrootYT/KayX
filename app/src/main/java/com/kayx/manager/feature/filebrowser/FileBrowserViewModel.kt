@@ -1000,6 +1000,11 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         }
         commandStore.clear(operationId)
         val control = FileOps.TransferControl(externalCommand = { commandStore.command(operationId).name })
+        val visualActionId = beginFileAction(
+            if (cut) FileActionKind.MOVE else FileActionKind.COPY,
+            if (cut) "Moving files" else "Copying files",
+            if (keys.size == 1) File(keys.first()).name else "${keys.size} selected items"
+        )
         _s.update { it.copy(
             conflicts = emptyList(), pending = null, recent = emptySet(),
             transferControl = control, transferOperationId = operationId,
@@ -1011,6 +1016,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
             operationStore.update(queuedOperation.copy(state = TransferOperationStore.OperationState.FAILED))
             recoveryStore.markNeedsReview()
             commandStore.clear(operationId)
+            finishFileAction(visualActionId, false, failure.message ?: "WorkManager error")
             _s.update { it.copy(transferControl = null, transferOperationId = null, transferProgress = null,
                 message = "Could not schedule background transfer: ${failure.message ?: "WorkManager error"}") }
             return
@@ -1037,6 +1043,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                             transferProgress = TransferProgress(completed, total, currentName, cut, completedBytes, totalBytes)
                         )
                     }
+                    val fraction = if (totalBytes > 0L) completedBytes.toFloat() / totalBytes
+                        else if (total > 0) completed.toFloat() / total else 0f
+                    updateFileAction(visualActionId, fraction.coerceIn(0f, 1f), currentName)
                     delay(300)
                     continue
                 }
@@ -1055,6 +1064,9 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                         else -> "Transfer failed or was interrupted. Inspect source and destination before retrying."
                     }
                 commandStore.clear(operationId)
+                val transferSucceeded = info.state == androidx.work.WorkInfo.State.SUCCEEDED &&
+                    finalOperation?.state == TransferOperationStore.OperationState.COMPLETED
+                finishFileAction(visualActionId, transferSucceeded, finalMessage)
                 repo.invalidateSearchCache()
                 _s.update { current ->
                     if (current.transferOperationId != operationId) current else current.copy(
