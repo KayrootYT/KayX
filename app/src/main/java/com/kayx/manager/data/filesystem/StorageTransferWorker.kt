@@ -230,7 +230,14 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
             durable = durable.copy(state = if (undoWarning && complete)
                 TransferOperationStore.OperationState.NEEDS_REVIEW else finalState)
             operations.update(durable)
-            if (complete && !undoWarning) recovery.clear() else recovery.markNeedsReview()
+            // A user-requested cancellation is a terminal outcome, not a crash.
+            // Never leave a recovery marker behind for an operation the user explicitly cancelled.
+            if (durable.state == TransferOperationStore.OperationState.CANCELLED ||
+                (complete && !undoWarning)) {
+                recovery.clear()
+            } else {
+                recovery.markNeedsReview()
+            }
             commands.clear(operationId)
             val message = buildString {
                 append(if (durable.moving && outcome?.cleanupWarnings.isNullOrEmpty()) "Moved " else "Copied ")
@@ -244,12 +251,24 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
             Result.success(workDataOf(KEY_MESSAGE to message, KEY_FINAL_STATE to durable.state.name))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             val latest = operations.list().firstOrNull { it.id == operationId }
-            if (latest != null) operations.update(latest.copy(
-                state = TransferOperationStore.OperationState.NEEDS_REVIEW,
-                items = latest.items.map { if (it.state == TransferOperationStore.ItemState.RUNNING)
-                    it.copy(state = TransferOperationStore.ItemState.NEEDS_REVIEW) else it }
-            ))
-            recovery.markNeedsReview()
+            // WorkManager may stop the worker while a user Cancel command is already
+            // persisted. Respect that explicit intent instead of converting it to NEEDS_REVIEW.
+            if (commands.command(operationId) == TransferCommandStore.Command.CANCEL) {
+                if (latest != null) operations.update(latest.copy(
+                    state = TransferOperationStore.OperationState.CANCELLED,
+                    items = latest.items.map { if (it.state == TransferOperationStore.ItemState.RUNNING)
+                        it.copy(state = TransferOperationStore.ItemState.FAILED) else it }
+                ))
+                recovery.clear()
+                commands.clear(operationId)
+            } else {
+                if (latest != null) operations.update(latest.copy(
+                    state = TransferOperationStore.OperationState.NEEDS_REVIEW,
+                    items = latest.items.map { if (it.state == TransferOperationStore.ItemState.RUNNING)
+                        it.copy(state = TransferOperationStore.ItemState.NEEDS_REVIEW) else it }
+                ))
+                recovery.markNeedsReview()
+            }
             throw cancelled
         } catch (failure: Throwable) {
             val latest = operations.list().firstOrNull { it.id == operationId }

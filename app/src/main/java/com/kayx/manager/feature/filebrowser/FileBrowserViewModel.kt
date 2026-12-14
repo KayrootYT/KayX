@@ -241,7 +241,18 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     it.state in setOf(TransferOperationStore.OperationState.COMPLETED,
                         TransferOperationStore.OperationState.FAILED, TransferOperationStore.OperationState.CANCELLED)
                 }.forEach { transferCommandStore?.clear(it.id) }
-                val interrupted = transferRecoveryStore?.markInterrupted()
+                val recoveryRecord = transferRecoveryStore?.load()
+                // Older builds incorrectly left a NEEDS_REVIEW recovery marker after an
+                // explicit user cancellation. Reconcile only an exact matching CANCELLED
+                // operation; never clear an unrelated or genuinely interrupted transfer.
+                val cancelledRecordMatches = recoveryRecord != null && recovered.any { operation ->
+                    operation.state == TransferOperationStore.OperationState.CANCELLED &&
+                        operation.destinationKey == recoveryRecord.destination &&
+                        operation.moving == recoveryRecord.moving &&
+                        operation.items.map { it.sourceKey } == recoveryRecord.sources
+                }
+                if (cancelledRecordMatches) transferRecoveryStore?.clear()
+                val interrupted = if (cancelledRecordMatches) null else transferRecoveryStore?.markInterrupted()
                 if (recovered.any { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW } || interrupted != null) {
                     withContext(Dispatchers.Main) {
                         _s.update { state -> state.copy(message =
