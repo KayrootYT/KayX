@@ -69,16 +69,23 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 
 private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
-    private val server = ServerSocket(0)
+    // Bind only to the selected Wi-Fi interface. If Wi-Fi is unavailable, keep the
+    // dormant socket on loopback rather than exposing a share listener on every interface.
+    private val wifiIp = localWifiIp()
+    private val server = ServerSocket().apply {
+        val bindAddress = wifiIp?.let(InetAddress::getByName) ?: InetAddress.getLoopbackAddress()
+        bind(InetSocketAddress(bindAddress, 0), 32)
+    }
     private val pool = Executors.newCachedThreadPool()
     private val token = UUID.randomUUID().toString().replace("-", "")
-    val url: String? = localWifiIp()?.let { "http://$it:${server.localPort}/$token" }
+    val url: String? = wifiIp?.let { "http://$it:${server.localPort}/$token" }
 
     init {
         pool.execute {
