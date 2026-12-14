@@ -87,8 +87,8 @@ class LocalWebServer(root: File) {
         var headOnly = false
         fun reply(code: Int, reason: String, body: String = reason) {
             val bytes = body.toByteArray(Charsets.UTF_8)
-            val header = ("HTTP/1.1 $code $reason\\r\\nContent-Type: text/plain; charset=utf-8\\r\\n" +
-                "Content-Length: ${bytes.size}\\r\\nConnection: close\\r\\n\\r\\n").toByteArray(Charsets.US_ASCII)
+            val header = ("HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.US_ASCII)
             output.write(header)
             if (!headOnly) output.write(bytes)
             output.flush()
