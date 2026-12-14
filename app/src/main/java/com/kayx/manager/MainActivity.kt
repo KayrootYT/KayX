@@ -119,7 +119,6 @@ class MainActivity : ComponentActivity() {
             KayXTheme {
                 // Saveable so rotation / dark-mode / font-scale changes don't drop the user back to Home.
                 var showSettings by rememberSaveable { mutableStateOf(false) }
-                var showGlassStudio by rememberSaveable { mutableStateOf(false) }
                 val safTree by selectedSafTree
                 var path by rememberSaveable {
                     mutableStateOf<String?>(
@@ -199,15 +198,12 @@ class MainActivity : ComponentActivity() {
                         }
                     } else if (safTree != null) {
                         com.kayx.manager.feature.storage.SafBrowserScreen(android.net.Uri.parse(safTree), onBack = { selectedSafTree.value = null })
-                    } else if (showGlassStudio) {
-                        com.kayx.manager.feature.settings.KayXLiquidGlassStudioScreen(onBack = { showGlassStudio = false })
                     } else if (showSettings) {
                         SettingsScreen(
                             storageGranted = granted.value,
                             onManageStorage = ::requestAccess,
                             onBack = { showSettings = false },
                             onOpenSaf = { selectedSafTree.value = it.toString() },
-                            onOpenGlassStudio = { showGlassStudio = true },
                             onOpenCloudStorage = { showSettings = false; push("", Tool.CLOUD) }
                         )
                     } else if (p != null) {
