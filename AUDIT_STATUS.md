@@ -77,3 +77,23 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Cleartext networking is limited to `127.0.0.1` and `localhost` for the in-app local preview server.
 - MobSF's task-hijacking warning must be cross-checked against the built/merged manifest: Gradle sets targetSdk 34 and MainActivity has an empty taskAffinity. Confirm this in the produced APK before release.
 - Informational MobSF checks for screenshots, root detection, TLS pinning and certificate transparency remain product-hardening decisions; they are not treated as build blockers for this offline file manager.
+## Repository-wide audit follow-up — 2026-12-14
+
+### Confirmed security issue fixed in audit branch
+- The latest MobSF report identified app-wide cleartext HTTP as an ERROR: network_security_config.xml permitted cleartext globally and the manifest repeated usesCleartextTraffic=true.
+- The app now defaults to TLS-only and grants cleartext HTTP only to 127.0.0.1 and localhost for the in-app HTML preview.
+- KayX Share receive previously used HttpURLConnection to contact a user-scanned private-LAN peer, which would be blocked by a strict cleartext policy. It now uses a bounded HTTP/1.1 raw-socket client restricted to numeric private/loopback IPv4 hosts, the expected token/index request path, HTTP 200 only, bounded headers, a required Content-Length, and exact-length reads. Redirects and truncated bodies are rejected.
+- Added JVM regression tests for valid response bodies, truncated transfers, redirects, public IP rejection, and malformed paths.
+- CI now asserts that global cleartext remains disabled and the only cleartext HTTP exceptions are loopback hostnames.
+
+### Scanner observations requiring interpretation
+- MobSF reports MD5/SHA-1 in the user-facing checksum utility; these are compatibility checksum choices, not authentication, signing, PIN storage, or duplicate-file proof.
+- PBKDF2-HMAC-SHA1 is used only to verify and migrate legacy PIN records; new PIN records use PBKDF2-HMAC-SHA256.
+- PackageInstaller's mutable PendingIntent is intentional because Android's installer fills result extras into the callback.
+- WebView JavaScript is restricted to a packaged local animation asset, network loads and content access are disabled, file-to-file/universal access is disabled, and all navigations are blocked. The JavaScript bridge exposes only ready/failed presentation callbacks.
+- MobSF's task-hijacking ERROR is a known scanner false positive against the source manifest: the app targets SDK 36 and MainActivity has an empty taskAffinity; the release workflow verifies targetSdk 36 in the built APK.
+- MobSF 1.2.0 emits a partial-parsing warning on a Kotlin when arrow in OfflineStorageScanCheckpoint.kt; Kotlin compilation and unit tests remain the compiler authority. The warning is retained as a scanner limitation, not silently treated as a clean parse.
+
+### Remaining full-audit gates
+- Android 16 physical-device validation, real network-server protocol matrix, SAF provider matrix, root/Shizuku lifecycle, TalkBack/font scaling/reduced-motion, and sustained memory/performance profiling remain unverified until executed on hardware or test servers.
+- A green CI run does not close those runtime gates.
