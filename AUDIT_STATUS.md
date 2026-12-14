@@ -85,6 +85,7 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - KayX Share receive previously used HttpURLConnection to contact a user-scanned private-LAN peer, which would be blocked by a strict cleartext policy. It now uses a bounded HTTP/1.1 raw-socket client restricted to numeric private/loopback IPv4 hosts, the expected token/index request path, HTTP 200 only, bounded headers, a required Content-Length, and exact-length reads. Redirects and truncated bodies are rejected.
 - Added JVM regression tests for valid response bodies, truncated transfers, redirects, public IP rejection, and malformed paths.
 - CI now asserts that global cleartext remains disabled and the only cleartext HTTP exceptions are loopback hostnames.
+- KayX Share's sender socket now binds only to the selected Wi-Fi IPv4 interface; when Wi-Fi is unavailable, its dormant listener binds to loopback instead of all interfaces.
 
 ### Scanner observations requiring interpretation
 - MobSF reports MD5/SHA-1 in the user-facing checksum utility; these are compatibility checksum choices, not authentication, signing, PIN storage, or duplicate-file proof.
