@@ -84,13 +84,13 @@ class LocalWebServer(root: File) {
         client.soTimeout = 15_000
         val reader = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
         val output = client.getOutputStream()
+        var headOnly = false
         fun reply(code: Int, reason: String, body: String = reason) {
             val bytes = body.toByteArray(Charsets.UTF_8)
-            output.write(
-                "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\n" +
-                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII)
-            )
-            if (client.isClosed.not()) output.write(bytes)
+            val header = ("HTTP/1.1 $code $reason\\r\\nContent-Type: text/plain; charset=utf-8\\r\\n" +
+                "Content-Length: ${bytes.size}\\r\\nConnection: close\\r\\n\\r\\n").toByteArray(Charsets.US_ASCII)
+            output.write(header)
+            if (!headOnly) output.write(bytes)
             output.flush()
         }
 
@@ -98,6 +98,7 @@ class LocalWebServer(root: File) {
         val parts = requestLine.split(' ', limit = 3)
         if (parts.size != 3 || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return@use reply(400, "Bad Request")
         val method = parts[0]
+        headOnly = method == "HEAD"
         val target = parts[1]
         if (method != "GET" && method != "HEAD") return@use reply(405, "Method Not Allowed")
 
