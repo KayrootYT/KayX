@@ -56,6 +56,7 @@ import com.kayx.manager.data.filesystem.FileOps
 import com.kayx.manager.data.filesystem.Conflict
 import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.ExternalOps
+import com.kayx.manager.data.network.openKayXShareHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -64,13 +65,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
@@ -149,16 +148,12 @@ private fun makeShareQr(value: String, size: Int = 640): Bitmap {
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }
 
-private fun openShareConnection(url: String): HttpURLConnection =
-    (URL(url).openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 10_000
-        readTimeout = 20_000
-        instanceFollowRedirects = false
-        setRequestProperty("Connection", "close")
-        connect()
-        check(responseCode == HttpURLConnection.HTTP_OK) { "Sender से connect नहीं हुआ (HTTP $responseCode)" }
-    }
+private fun openShareConnection(uri: Uri, suffix: String) =
+    openKayXShareHttp(
+        host = requireNotNull(uri.host),
+        port = uri.port,
+        path = "${uri.path.orEmpty().trimEnd('/')}/$suffix"
+    )
 
 private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
@@ -169,10 +164,11 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         token.matches(Regex("[a-fA-F0-9]{32}")) &&
         InetAddress.getByName(host).isSiteLocalAddress) { "यह मान्य KayX Share QR नहीं है" }
 
-    val listConnection = openShareConnection("$link/list")
+    val listConnection = openShareConnection(uri, "list")
     val list = try {
-        JSONArray(listConnection.inputStream.bufferedReader().use { it.readText() })
-    } finally { listConnection.disconnect() }
+        check(listConnection.contentLength <= 1L * 1024 * 1024) { "Sender file list is too large" }
+        JSONArray(listConnection.body.bufferedReader().use { it.readText() })
+    } finally { listConnection.close() }
 
     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "KayX")
     check(dir.isDirectory || dir.mkdirs()) { "Download/KayX folder नहीं बन पाया" }
@@ -188,13 +184,14 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         var suffix = 1
         while (target.exists()) target = File(dir, "(${suffix++}) $name")
         val part = File.createTempFile("kayx-share-", ".part", dir)
-        val connection = openShareConnection("$link/$i")
+        val connection = openShareConnection(uri, i.toString())
         try {
+            check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
             var done = 0L
             var shown = -1
             val startedAt = SystemClock.elapsedRealtime()
             var lastUpdate = startedAt
-            connection.inputStream.use { input ->
+            connection.body.use { input ->
                 part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -222,7 +219,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
             receivedFiles += target
             onReceived(target)
         } finally {
-            connection.disconnect()
+            connection.close()
             part.delete()
         }
     }
