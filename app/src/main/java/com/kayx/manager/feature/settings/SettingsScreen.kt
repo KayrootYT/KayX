@@ -53,7 +53,7 @@ private val Purple = Color(0xFFAF52DE)
 private val Teal = Color(0xFF30B0C7)
 
 @Composable
-fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenGlassStudio: () -> Unit = {}, onOpenCloudStorage: () -> Unit = {}) {
+fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenCloudStorage: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -123,12 +123,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
                 IosDivider()
                 KayXThemeStudio()
-                IosDivider()
-                IosRow(
-                    "Liquid Glass Studio", icon = Icons.Default.WaterDrop, iconBg = Blue, chevron = true,
-                    subtitle = "IOR, dispersion, ripples, backgrounds, custom image, shapes and material controls.",
-                    onClick = onOpenGlassStudio
-                )
                 IosDivider()
                 IosSwitchRow("3D icons", SettingsStore.icons3d, SettingsStore::updateIcons3d,
                     icon = Icons.Default.ViewInAr, iconBg = Purple, subtitle = "Glossy dimensional icons with a subtle flip on selection.")
