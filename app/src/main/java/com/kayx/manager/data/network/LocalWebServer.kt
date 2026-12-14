@@ -2,39 +2,70 @@ package com.kayx.manager.data.network
 
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import java.io.BufferedReader
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * Tiny static-file HTTP server bound to the loopback interface only. It lets the HTML preview use a chosen
- * "website root directory", so root-relative links (/css/app.css), fetch(), ES modules and video seeking
- * (Range requests) behave like on a real web server.
+ * Tiny static-file HTTP server bound to loopback only. It supports website-root paths,
+ * fetch(), ES modules and byte ranges for local HTML previews.
  */
 class LocalWebServer(root: File) {
     private val rootDir: File = root.canonicalFile
     private var server: ServerSocket? = null
+    private val pool = ThreadPoolExecutor(
+        2, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(16)
+    )
 
-    /** Starts listening on a free port and returns it. */
+    /** Starts listening on a free loopback port and returns it. */
+    @Synchronized
     fun start(): Int {
-        val s = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
-        server = s
+        check(server == null) { "Local preview server is already started" }
+        val listener = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+        server = listener
         thread(isDaemon = true, name = "kayx-web") {
-            while (!s.isClosed) {
-                val c = try { s.accept() } catch (_: Exception) { break }
-                thread(isDaemon = true, name = "kayx-web-conn") { runCatching { handle(c) } }
+            while (!listener.isClosed) {
+                val client = try { listener.accept() } catch (_: Exception) { break }
+                try {
+                    pool.execute { runCatching { handle(client) }.onFailure { runCatching { client.close() } } }
+                } catch (_: RejectedExecutionException) {
+                    runCatching { client.close() }
+                }
             }
         }
-        return s.localPort
+        return listener.localPort
     }
 
-    fun stop() { runCatching { server?.close() }; server = null }
+    @Synchronized
+    fun stop() {
+        runCatching { server?.close() }
+        server = null
+        pool.shutdownNow()
+    }
 
-    private fun mimeOf(f: File): String {
-        val ext = f.extension.lowercase()
+    private fun readLimitedLine(reader: BufferedReader, limit: Int): String? {
+        val line = StringBuilder(minOf(limit, 256))
+        while (true) {
+            val value = reader.read()
+            if (value < 0) return if (line.isEmpty()) null else line.toString()
+            if (value == '\n'.code) return line.toString()
+            if (value == '\r'.code) continue
+            if (line.length >= limit) throw IOException("HTTP request header line is too long")
+            line.append(value.toChar())
+        }
+    }
+
+    private fun mimeOf(file: File): String {
+        val ext = file.extension.lowercase()
         return when (ext) {
             "html", "htm", "xhtml" -> "text/html; charset=utf-8"
             "js", "mjs" -> "application/javascript; charset=utf-8"
@@ -49,75 +80,108 @@ class LocalWebServer(root: File) {
         }
     }
 
-    private fun handle(sock: Socket) = sock.use { c ->
-        c.soTimeout = 15_000
-        val inp = c.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-        val reqLine = inp.readLine() ?: return@use
+    private fun handle(socket: Socket) = socket.use { client ->
+        client.soTimeout = 15_000
+        val reader = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val output = client.getOutputStream()
+        var headOnly = false
+        fun reply(code: Int, reason: String, body: String = reason) {
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            val header = ("HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.US_ASCII)
+            output.write(header)
+            if (!headOnly) output.write(bytes)
+            output.flush()
+        }
+
+        val requestLine = readLimitedLine(reader, 8 * 1024) ?: return@use
+        val parts = requestLine.split(' ', limit = 3)
+        if (parts.size != 3 || parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return@use reply(400, "Bad Request")
+        val method = parts[0]
+        headOnly = method == "HEAD"
+        val target = parts[1]
+        if (method != "GET" && method != "HEAD") return@use reply(405, "Method Not Allowed")
+
         var range: String? = null
         var host: String? = null
         var origin: String? = null
+        var headerBytes = 0
+        var headerCount = 0
         while (true) {
-            val l = inp.readLine() ?: break
-            if (l.isEmpty()) break
+            val line = readLimitedLine(reader, 4 * 1024) ?: return@use reply(400, "Incomplete Headers")
+            headerBytes += line.length + 2
+            headerCount++
+            if (headerBytes > 16 * 1024 || headerCount > 64) return@use reply(431, "Request Header Fields Too Large")
+            if (line.isEmpty()) break
+            val separator = line.indexOf(':')
+            if (separator <= 0) return@use reply(400, "Malformed Header")
+            val name = line.substring(0, separator).trim()
+            val value = line.substring(separator + 1).trim()
             when {
-                l.startsWith("range:", ignoreCase = true) -> range = l.substringAfter(':').trim()
-                l.startsWith("host:", ignoreCase = true) -> host = l.substringAfter(':').trim()
-                l.startsWith("origin:", ignoreCase = true) -> origin = l.substringAfter(':').trim()
+                name.equals("range", true) -> range = value
+                name.equals("host", true) -> host = value
+                name.equals("origin", true) -> origin = value
             }
         }
-        val parts = reqLine.split(' ')
-        val method = parts.getOrNull(0) ?: "GET"
-        val target = parts.getOrNull(1) ?: "/"
-        val out = c.getOutputStream()
-        fun reply(code: Int, text: String, body: String = text) {
-            val b = body.toByteArray()
-            out.write("HTTP/1.1 $code $text\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n".toByteArray())
-            if (method != "HEAD") out.write(b)
-            out.flush()
-        }
-        if (method != "GET" && method != "HEAD") return@use reply(405, "Method Not Allowed")
-        val expectedHost = "127.0.0.1:${server?.localPort}"
+
+        val port = server?.localPort ?: return@use reply(503, "Server Stopped")
+        val expectedHost = "127.0.0.1:$port"
         val expectedOrigin = "http://$expectedHost"
         if (host != expectedHost) return@use reply(403, "Forbidden")
         if (origin != null && origin != expectedOrigin) return@use reply(403, "Forbidden")
-        var f = File(rootDir, Uri.decode(target.substringBefore('?').substringBefore('#')).trimStart('/')).canonicalFile
-        if (f.path != rootDir.path && !f.path.startsWith(rootDir.path + File.separator)) return@use reply(403, "Forbidden")
-        if (f.isDirectory) f = File(f, "index.html")
-        if (!f.isFile) return@use reply(404, "Not Found")
 
-        val len = f.length()
+        val decodedPath = Uri.decode(target.substringBefore('?').substringBefore('#')).trimStart('/')
+        var file = File(rootDir, decodedPath).canonicalFile
+        if (file.path != rootDir.path && !file.path.startsWith(rootDir.path + File.separator)) {
+            return@use reply(403, "Forbidden")
+        }
+        if (file.isDirectory) file = File(file, "index.html")
+        if (!file.isFile) return@use reply(404, "Not Found")
+
+        val length = file.length()
         var start = 0L
-        var end = len - 1
+        var end = length - 1
         var partial = false
-        range?.takeIf { it.startsWith("bytes=") }?.removePrefix("bytes=")?.substringBefore(',')?.let { r ->
-            val a = r.substringBefore('-').trim(); val b = r.substringAfter('-', "").trim()
-            if (a.isEmpty()) { b.toLongOrNull()?.let { start = (len - it).coerceAtLeast(0); partial = true } }
-            else a.toLongOrNull()?.let { start = it; end = b.toLongOrNull()?.coerceAtMost(len - 1) ?: (len - 1); partial = true }
+        range?.takeIf { it.startsWith("bytes=") }?.removePrefix("bytes=")?.substringBefore(',')?.let { value ->
+            val first = value.substringBefore('-').trim()
+            val last = value.substringAfter('-', "").trim()
+            if (first.isEmpty()) {
+                last.toLongOrNull()?.let { start = (length - it).coerceAtLeast(0); partial = true }
+            } else {
+                first.toLongOrNull()?.let {
+                    start = it
+                    end = last.toLongOrNull()?.coerceAtMost(length - 1) ?: (length - 1)
+                    partial = true
+                }
+            }
         }
-        if (partial && (start > end || start >= len)) {
-            out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$len\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-            out.flush(); return@use
+        if (partial && (start > end || start >= length)) {
+            output.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$length\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            output.flush()
+            return@use
         }
-        val count = if (len == 0L) 0L else end - start + 1
-        val head = StringBuilder(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
-            .append("Content-Type: ").append(mimeOf(f)).append("\r\n")
+
+        val count = if (length == 0L) 0L else end - start + 1
+        val headers = StringBuilder(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
+            .append("Content-Type: ").append(mimeOf(file)).append("\r\n")
             .append("Content-Length: ").append(count).append("\r\n")
             .append("Accept-Ranges: bytes\r\n")
             .append("Cache-Control: no-cache\r\n")
             .append("X-Content-Type-Options: nosniff\r\n")
-        if (partial) head.append("Content-Range: bytes $start-$end/$len\r\n")
-        head.append("Connection: close\r\n\r\n")
-        out.write(head.toString().toByteArray())
-        if (method == "GET" && count > 0) RandomAccessFile(f, "r").use { raf ->
-            raf.seek(start)
-            val buf = ByteArray(64 * 1024)
-            var left = count
-            while (left > 0) {
-                val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                if (n <= 0) break
-                out.write(buf, 0, n); left -= n
+        if (partial) headers.append("Content-Range: bytes $start-$end/$length\r\n")
+        headers.append("Connection: close\r\n\r\n")
+        output.write(headers.toString().toByteArray(Charsets.US_ASCII))
+        if (method == "GET" && count > 0) RandomAccessFile(file, "r").use { input ->
+            input.seek(start)
+            val buffer = ByteArray(64 * 1024)
+            var remaining = count
+            while (remaining > 0) {
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read <= 0) break
+                output.write(buffer, 0, read)
+                remaining -= read
             }
         }
-        out.flush()
+        output.flush()
     }
 }

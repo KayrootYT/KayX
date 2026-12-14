@@ -56,6 +56,7 @@ import com.kayx.manager.data.filesystem.FileOps
 import com.kayx.manager.data.filesystem.Conflict
 import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.ExternalOps
+import com.kayx.manager.data.network.openKayXShareHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -64,39 +65,72 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URL
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
+private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): String? {
+    val line = StringBuilder(minOf(limit, 256))
+    while (true) {
+        val value = reader.read()
+        if (value < 0) return if (line.isEmpty()) null else line.toString()
+        if (value == '\n'.code) return line.toString()
+        if (value == '\r'.code) continue
+        if (line.length >= limit) throw java.io.IOException("KayX Share request header is too long")
+        line.append(value.toChar())
+    }
+}
+
 private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
-    private val server = ServerSocket(0)
-    private val pool = Executors.newCachedThreadPool()
+    // Bind only to the selected Wi-Fi interface. If Wi-Fi is unavailable, keep the
+    // dormant socket on loopback rather than exposing a share listener on every interface.
+    private val wifiIp = localWifiIp()
+    private val server = ServerSocket().apply {
+        val bindAddress = wifiIp?.let(InetAddress::getByName) ?: InetAddress.getLoopbackAddress()
+        bind(InetSocketAddress(bindAddress, 0), 32)
+    }
+    private val pool = ThreadPoolExecutor(2, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(16))
     private val token = UUID.randomUUID().toString().replace("-", "")
-    val url: String? = localWifiIp()?.let { "http://$it:${server.localPort}/$token" }
+    val url: String? = wifiIp?.let { "http://$it:${server.localPort}/$token" }
 
     init {
         pool.execute {
             while (!server.isClosed) runCatching {
                 val socket = server.accept()
-                pool.execute { runCatching { handle(socket) } }
+                try {
+                    pool.execute { runCatching { handle(socket) }.onFailure { runCatching { socket.close() } } }
+                } catch (_: RejectedExecutionException) {
+                    runCatching { socket.close() }
+                }
             }
         }
     }
 
     private fun handle(socket: Socket) = socket.use { s ->
         s.soTimeout = 20_000
-        val input = s.getInputStream().bufferedReader()
-        val request = input.readLine()?.split(" ") ?: return@use
-        if (request.size < 2 || request[0] != "GET") return@use
+        val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val requestLine = readKayXShareLine(input, 8 * 1024) ?: return@use
+        val request = requestLine.split(' ', limit = 3)
+        if (request.size != 3 || request[0] != "GET" || request[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return@use
         val path = request[1].substringBefore('?')
-        while (!input.readLine().isNullOrEmpty()) Unit
+        var headerBytes = 0
+        var headerCount = 0
+        while (true) {
+            val line = readKayXShareLine(input, 4 * 1024) ?: return@use
+            headerBytes += line.length + 2
+            headerCount++
+            if (headerBytes > 16 * 1024 || headerCount > 64) return@use
+            if (line.isEmpty()) break
+        }
         val out = s.getOutputStream()
         fun respond(status: String, type: String, length: Long, extra: String = "") {
             out.write(("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: $length\r\n" +
@@ -149,16 +183,12 @@ private fun makeShareQr(value: String, size: Int = 640): Bitmap {
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }
 
-private fun openShareConnection(url: String): HttpURLConnection =
-    (URL(url).openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 10_000
-        readTimeout = 20_000
-        instanceFollowRedirects = false
-        setRequestProperty("Connection", "close")
-        connect()
-        check(responseCode == HttpURLConnection.HTTP_OK) { "Sender से connect नहीं हुआ (HTTP $responseCode)" }
-    }
+private fun openShareConnection(uri: Uri, suffix: String) =
+    openKayXShareHttp(
+        host = requireNotNull(uri.host),
+        port = uri.port,
+        path = "${uri.path.orEmpty().trimEnd('/')}/$suffix"
+    )
 
 private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
@@ -169,10 +199,11 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         token.matches(Regex("[a-fA-F0-9]{32}")) &&
         InetAddress.getByName(host).isSiteLocalAddress) { "यह मान्य KayX Share QR नहीं है" }
 
-    val listConnection = openShareConnection("$link/list")
+    val listConnection = openShareConnection(uri, "list")
     val list = try {
-        JSONArray(listConnection.inputStream.bufferedReader().use { it.readText() })
-    } finally { listConnection.disconnect() }
+        check(listConnection.contentLength <= 1L * 1024 * 1024) { "Sender file list is too large" }
+        JSONArray(listConnection.body.bufferedReader().use { it.readText() })
+    } finally { listConnection.close() }
 
     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "KayX")
     check(dir.isDirectory || dir.mkdirs()) { "Download/KayX folder नहीं बन पाया" }
@@ -188,13 +219,14 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         var suffix = 1
         while (target.exists()) target = File(dir, "(${suffix++}) $name")
         val part = File.createTempFile("kayx-share-", ".part", dir)
-        val connection = openShareConnection("$link/$i")
+        val connection = openShareConnection(uri, i.toString())
         try {
+            check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
             var done = 0L
             var shown = -1
             val startedAt = SystemClock.elapsedRealtime()
             var lastUpdate = startedAt
-            connection.inputStream.use { input ->
+            connection.body.use { input ->
                 part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -222,7 +254,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
             receivedFiles += target
             onReceived(target)
         } finally {
-            connection.disconnect()
+            connection.close()
             part.delete()
         }
     }

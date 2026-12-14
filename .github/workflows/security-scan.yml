@@ -25,6 +25,34 @@ jobs:
         run: python -m pip install --upgrade mobsfscan
       - name: Scan Android source and configuration
         run: mobsfscan . --type android --json --no-fail --output mobsfscan-report.json
+      - name: Gate unexpected high-severity findings
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          with open("mobsfscan-report.json", encoding="utf-8") as source:
+              report = json.load(source)
+          # MobSF 1.2.0 currently misclassifies the launcher task-affinity
+          # mitigation as task hijacking; targetSdk 36 and empty taskAffinity
+          # are separately verified against the built APK in build.yml.
+          reviewed_false_positives = {"android_task_hijacking2"}
+          failures = []
+          for rule, finding in report.get("results", {}).items():
+              severity = finding.get("metadata", {}).get("severity", "").upper()
+              if severity == "ERROR" and rule not in reviewed_false_positives:
+                  failures.append(f"{rule}: {finding.get('metadata', {}).get('description', 'high-severity finding')}")
+          parser_errors = [item for item in report.get("errors", []) if item.get("level") == "error"]
+          failures.extend(f"Parser error: {item.get('message', item.get('path', 'unknown'))}" for item in parser_errors)
+          if failures:
+              print("::error::Unreviewed MobSF high-severity findings:")
+              for failure in failures:
+                  print(f" - {failure}")
+              sys.exit(1)
+          warnings = [item for item in report.get("errors", []) if item.get("level") == "warn"]
+          for warning in warnings:
+              print(f"::warning::{warning.get('message', warning.get('path', 'MobSF partial parsing warning'))}")
+          print("No unreviewed MobSF ERROR findings.")
+          PY
       - name: Upload security report
         uses: actions/upload-artifact@v6
         with:

@@ -42,6 +42,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust/kayx-core
+      - name: Enforce loopback-only cleartext policy
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ns = {"android": "http://schemas.android.com/apk/res/android"}
+          net = ET.parse("app/src/main/res/xml/network_security_config.xml").getroot()
+          base = net.find("base-config")
+          assert base is not None and base.get("cleartextTrafficPermitted") == "false", "Global cleartext must remain disabled"
+          domains = net.findall("domain-config")
+          assert len(domains) == 1 and domains[0].get("cleartextTrafficPermitted") == "true", "Only one explicit loopback exception is allowed"
+          allowed = {d.text for d in domains[0].findall("domain")}
+          assert allowed == {"127.0.0.1", "localhost"}, f"Unexpected cleartext domains: {allowed}"
+          manifest = ET.parse("app/src/main/AndroidManifest.xml").getroot()
+          app = manifest.find("application")
+          assert app is not None and app.get("{http://schemas.android.com/apk/res/android}usesCleartextTraffic") != "true", "Manifest must not enable cleartext globally"
+          print("Cleartext policy verified: TLS by default; loopback preview only.")
+          PY
       - name: Rust unit tests
         run: cargo test --manifest-path rust/kayx-core/Cargo.toml
       - name: Install cargo-ndk
