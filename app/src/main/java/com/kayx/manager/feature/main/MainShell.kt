@@ -73,7 +73,6 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
     val amoledTheme = SettingsStore.themeMode == com.kayx.manager.data.settings.ThemeMode.AMOLED
     var tab by rememberSaveable { mutableStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var showGlassStudio by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searchOpen) { searchOpen = false }
     BackHandler(enabled = !searchOpen && tab != 0) { tab = 0 }
     Column(Modifier.fillMaxSize().glassBackground()) {
@@ -118,17 +117,12 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                 )
                 MainTab.STORAGE -> StorageTab(onPush)
                 MainTab.TOOLS -> ToolsTab(onPush)
-                MainTab.SETTINGS -> if (showGlassStudio) {
-                    com.kayx.manager.feature.settings.KayXLiquidGlassStudioScreen(onBack = { showGlassStudio = false })
-                } else {
-                    SettingsScreen(
-                        storageGranted, onManageStorage,
-                        onBack = { tab = 0 },
-                        showBack = false,
-                        onOpenGlassStudio = { showGlassStudio = true },
-                        onOpenCloudStorage = { onPush("", Tool.CLOUD) }
-                    )
-                }
+                MainTab.SETTINGS -> SettingsScreen(
+                    storageGranted, onManageStorage,
+                    onBack = { tab = 0 },
+                    showBack = false,
+                    onOpenCloudStorage = { onPush("", Tool.CLOUD) }
+                )
             }
             }
         }
