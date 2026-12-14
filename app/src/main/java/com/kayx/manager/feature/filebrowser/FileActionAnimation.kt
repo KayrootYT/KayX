@@ -100,7 +100,9 @@ internal fun FileActionAnimationCard(
             }
 
             // Native low-cost fallback while WebGL initializes or if the device cannot render it.
-            if (!sceneReady || sceneFailed) {
+            // Always draw the native courier on top of WebGL. WebView may report ready
+            // before its first stable frame, or lose its GL surface while progress continues.
+            run {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
@@ -129,8 +131,9 @@ internal fun FileActionAnimationCard(
                             cornerRadius = CornerRadius(4.dp.toPx())
                         )
                     }
-                    val robotX = w * (.12f + .76f * travel)
-                    val bob = if (progress == null && !paused) kotlin.math.sin(phase * Math.PI * 2).toFloat() * 2.5f else 0f
+                    val drift = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 5.dp.toPx()
+                    val robotX = w * (.12f + .76f * travel) + drift
+                    val bob = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 3.5f
                     val robotY = roadY - 23.dp.toPx() + bob
                     // Glossy courier head, visor, body and limbs
                     drawLine(Color.White.copy(alpha = .9f), Offset(robotX, robotY - 22.dp.toPx()), Offset(robotX, robotY - 28.dp.toPx()), 2.dp.toPx())
