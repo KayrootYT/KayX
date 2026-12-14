@@ -142,7 +142,7 @@ internal fun DualPaneBrowser(
         modifier = Modifier.glassBackground(), containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
         topBar = { DualHeader(s, vm, onExit, onSettings, onBrowseSaf, onOpenFile, onDialog) },
-        bottomBar = { DualBottomBar(s, vm, onDialog, actionMenu, { actionMenu = it }, onOpenWith, onProperties) }
+        bottomBar = { DualBottomBar(s, vm, onExit, onDialog, actionMenu, { actionMenu = it }, onOpenWith, onProperties) }
     ) { pad ->
         PanePager(s, vm, pad, onOpenItem, onItemMenu)
     }
@@ -446,7 +446,7 @@ private fun PaneRow(f: FileItem, selected: Boolean, fresh: Boolean, query: Strin
 
 @Composable
 private fun DualBottomBar(
-    s: BrowserState, vm: FileBrowserViewModel, onDialog: (Dlg) -> Unit,
+    s: BrowserState, vm: FileBrowserViewModel, onExit: () -> Unit, onDialog: (Dlg) -> Unit,
     actionOpen: Boolean, setActionOpen: (Boolean) -> Unit,
     onOpenWith: (FileItem) -> Unit, onProperties: (FileItem) -> Unit
 ) {
@@ -500,7 +500,7 @@ private fun DualBottomBar(
                     }
                 }
                 IconButton(vm::swapPanes, Modifier.weight(1f)) { Icon(Icons.Default.SwapHoriz, "Swap panes") }
-                IconButton(vm::goUp, Modifier.weight(1f)) { Icon(Icons.Default.ArrowUpward, "Parent folder") }
+                IconButton(onExit, Modifier.weight(1f)) { Icon(Icons.Default.Home, "Home") }
             }
         }
         if (actionOpen && s.selected.isNotEmpty()) ActionPopup(s, vm, { setActionOpen(false) }, onDialog, onOpenWith, onProperties)

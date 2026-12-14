@@ -1,5 +1,6 @@
 package com.kayx.manager.feature.filebrowser
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.TextSnippet
@@ -563,8 +564,8 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 }
             } else if (s.clipboard.isEmpty()) GlassCard(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(2.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconButton({ if (!vm.up()) onExit() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    IconButton({ vm.goUp() }) { Icon(Icons.Default.ArrowUpward, "Parent folder") }
+                    IconButton(vm::goBack, enabled = s.canBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(vm::goForward, enabled = s.canForward) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Forward") }
                     Box {
                         var addMenu by remember { mutableStateOf(false) }
                         IconButton({ addMenu = true }) { Icon(Icons.Default.Add, "New") }
