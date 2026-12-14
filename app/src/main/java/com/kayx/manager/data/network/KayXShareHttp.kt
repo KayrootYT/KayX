@@ -49,7 +49,7 @@ internal class KayXShareHttpResponse internal constructor(
 }
 
 internal fun openKayXShareHttp(host: String, port: Int, path: String): KayXShareHttpResponse {
-    require(host.matches(Regex("[0-9]{1,3}(\\\\.[0-9]{1,3}){3}"))) { "KayX Share requires a numeric IPv4 address" }
+    require(host.matches(Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}"))) { "KayX Share requires a numeric IPv4 address" }
     require(port in 1..65535) { "Invalid KayX Share port" }
     require(path.matches(Regex("/[a-fA-F0-9]{32}/(?:list|[0-9]{1,6})"))) { "Invalid KayX Share request path" }
     val address = InetAddress.getByName(host)
