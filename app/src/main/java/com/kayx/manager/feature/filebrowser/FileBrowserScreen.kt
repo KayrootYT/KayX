@@ -464,7 +464,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             }
         },
         bottomBar = {
-            if (s.fileAction != null) Column(
+            if (s.fileAction != null && s.retryTransfer == null) Column(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
