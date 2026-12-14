@@ -60,7 +60,7 @@ internal fun openKayXShareHttp(host: String, port: Int, path: String): KayXShare
         socket.connect(InetSocketAddress(address, port), 10_000)
         socket.soTimeout = 20_000
         val source = BufferedInputStream(socket.getInputStream())
-        val request = "GET $path HTTP/1.1\\r\\nHost: $host:$port\\r\\nConnection: close\\r\\n\\r\\n"
+        val request = "GET $path HTTP/1.1\r\nHost: $host:$port\r\nConnection: close\r\n\r\n"
         socket.getOutputStream().apply {
             write(request.toByteArray(Charsets.US_ASCII))
             flush()
