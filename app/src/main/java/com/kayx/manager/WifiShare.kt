@@ -72,8 +72,23 @@ import java.net.ServerSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
+
+private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): String? {
+    val line = StringBuilder(minOf(limit, 256))
+    while (true) {
+        val value = reader.read()
+        if (value < 0) return if (line.isEmpty()) null else line.toString()
+        if (value == '\n'.code) return line.toString()
+        if (value == '\r'.code) continue
+        if (line.length >= limit) throw java.io.IOException("KayX Share request header is too long")
+        line.append(value.toChar())
+    }
+}
 
 private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
     // Bind only to the selected Wi-Fi interface. If Wi-Fi is unavailable, keep the
@@ -83,7 +98,7 @@ private class KayXShareServer(private val files: List<File>, private val onFileS
         val bindAddress = wifiIp?.let(InetAddress::getByName) ?: InetAddress.getLoopbackAddress()
         bind(InetSocketAddress(bindAddress, 0), 32)
     }
-    private val pool = Executors.newCachedThreadPool()
+    private val pool = ThreadPoolExecutor(2, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(16))
     private val token = UUID.randomUUID().toString().replace("-", "")
     val url: String? = wifiIp?.let { "http://$it:${server.localPort}/$token" }
 
@@ -91,18 +106,31 @@ private class KayXShareServer(private val files: List<File>, private val onFileS
         pool.execute {
             while (!server.isClosed) runCatching {
                 val socket = server.accept()
-                pool.execute { runCatching { handle(socket) } }
+                try {
+                    pool.execute { runCatching { handle(socket) }.onFailure { runCatching { socket.close() } } }
+                } catch (_: RejectedExecutionException) {
+                    runCatching { socket.close() }
+                }
             }
         }
     }
 
     private fun handle(socket: Socket) = socket.use { s ->
         s.soTimeout = 20_000
-        val input = s.getInputStream().bufferedReader()
-        val request = input.readLine()?.split(" ") ?: return@use
-        if (request.size < 2 || request[0] != "GET") return@use
+        val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val requestLine = readKayXShareLine(input, 8 * 1024) ?: return@use
+        val request = requestLine.split(' ', limit = 3)
+        if (request.size != 3 || request[0] != "GET" || request[2] !in setOf("HTTP/1.0", "HTTP/1.1")) return@use
         val path = request[1].substringBefore('?')
-        while (!input.readLine().isNullOrEmpty()) Unit
+        var headerBytes = 0
+        var headerCount = 0
+        while (true) {
+            val line = readKayXShareLine(input, 4 * 1024) ?: return@use
+            headerBytes += line.length + 2
+            headerCount++
+            if (headerBytes > 16 * 1024 || headerCount > 64) return@use
+            if (line.isEmpty()) break
+        }
         val out = s.getOutputStream()
         fun respond(status: String, type: String, length: Long, extra: String = "") {
             out.write(("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: $length\r\n" +
