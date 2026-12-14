@@ -86,6 +86,7 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Added JVM regression tests for valid response bodies, truncated transfers, redirects, public IP rejection, and malformed paths.
 - CI now asserts that global cleartext remains disabled and the only cleartext HTTP exceptions are loopback hostnames.
 - KayX Share's sender socket now binds only to the selected Wi-Fi IPv4 interface; when Wi-Fi is unavailable, its dormant listener binds to loopback instead of all interfaces.
+- KayX Share sender also uses a bounded worker pool/queue and limits request-line/header sizes and counts; excess connections are closed instead of creating unbounded threads.
 - The local HTML preview server now uses a bounded worker pool/queue and enforces request-line, header-line, total-header-byte, and header-count limits; saturated queues close excess clients instead of spawning unbounded threads.
 - Security CI now fails on any MobSF ERROR finding except the reviewed task-affinity false positive; parser warnings remain visible in logs.
 
