@@ -181,10 +181,28 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
     }
 
     private fun finishFileAction(id: String, success: Boolean, detail: String? = null) {
-        // The operation has ended: remove its progress UI and transfer controls immediately.
-        // Guard by id so a late completion cannot dismiss a newer operation's card.
+        val current = _s.value.fileAction
+        if (current?.id != id) return
+        val finalTitle = if (success) current.title else "${current.title} failed"
         _s.update { state ->
-            if (state.fileAction?.id == id) state.copy(fileAction = null) else state
+            val active = state.fileAction
+            if (active?.id != id) state else state.copy(
+                fileAction = active.copy(
+                    title = finalTitle,
+                    progress = if (success) 1f else active.progress,
+                    detail = detail ?: if (success) "Completed" else "Failed",
+                    complete = true
+                )
+            )
+        }
+        // Keep the final result (and any Retry affordance) visible for five seconds.
+        // Operation-id guard prevents this timer from clearing a newer action.
+        viewModelScope.launch {
+            delay(5_000)
+            _s.update { state ->
+                if (state.fileAction?.id == id) state.copy(fileAction = null, retryTransfer = null)
+                else state
+            }
         }
     }
     val state: StateFlow<BrowserState> = _s
