@@ -454,7 +454,7 @@ private fun DualBottomBar(
     Column(Modifier.fillMaxWidth().background(p.surface).navigationBarsPadding()) {
         HorizontalDivider(color = p.separator)
         when {
-            s.fileAction != null -> Column(
+            s.fileAction != null && s.retryTransfer == null -> Column(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
