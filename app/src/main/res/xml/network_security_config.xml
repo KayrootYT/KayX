@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Wi-Fi Share connects to a private LAN IP selected at runtime, so a static domain
-         allowlist cannot express the peer address. Cleartext is used only by the local
-         HTTP share protocol; cloud APIs and credentials use HTTPS. -->
-    <base-config cleartextTrafficPermitted="true">
+    <!-- Default to TLS. KayX's in-app HTML preview uses only the loopback server;
+         plain FTP and user-selected LAN protocols use raw sockets and are not HTTP cleartext exceptions. -->
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>
