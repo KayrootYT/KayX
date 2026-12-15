@@ -33,6 +33,8 @@ import com.kayx.manager.ui.theme.isKayXDark
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.KayXTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val ToolStackSaver = listSaver<List<Pair<String, Tool>>, String>(
     save = { list -> list.map { "${it.second.name}|${it.first}" } },
@@ -100,14 +102,10 @@ class MainActivity : ComponentActivity() {
             privateSessionActive.value = true
             privateNeedsUnlock.value = true
         }
-        selectedSafTree.value = savedInstanceState?.getString(ACTIVE_SAF_TREE_STATE)?.let { saved ->
-            com.kayx.manager.data.filesystem.SafRepository.persistedTrees(this@MainActivity)
-                .firstOrNull { it.toString() == saved }?.toString()
-        }
+        val restoredSafTree = savedInstanceState?.getString(ACTIVE_SAF_TREE_STATE)
+        val shortcutPath = intent?.getStringExtra("path")
+        val isFreshLaunch = savedInstanceState == null
         enableEdgeToEdge()
-        val shortcutFile = intent?.getStringExtra("path")?.let { java.io.File(it) }?.takeIf { it.exists() }
-        val startDir: String? = shortcutFile?.let { if (it.isDirectory) it.absolutePath else it.parent }
-        if (shortcutFile != null && shortcutFile.isFile && savedInstanceState == null) window.decorView.post { com.kayx.manager.data.filesystem.ExternalOps.openWith(this, shortcutFile) }
         setContent {
             // Keep status/navigation bar icons readable in Light vs Dark/AMOLED.
             val dark = isKayXDark()
@@ -120,20 +118,32 @@ class MainActivity : ComponentActivity() {
                 // Saveable so rotation / dark-mode / font-scale changes don't drop the user back to Home.
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val safTree by selectedSafTree
-                var path by rememberSaveable {
-                    mutableStateOf<String?>(
-                        startDir ?: SettingsStore.browserPath.takeIf { saved ->
+                var path by rememberSaveable { mutableStateOf<String?>(null) }
+                LaunchedEffect(shortcutPath, restoredSafTree) {
+                    val resolved = withContext(Dispatchers.IO) {
+                        val persistedTrees = com.kayx.manager.data.filesystem.SafRepository.persistedTrees(this@MainActivity)
+                        val validSafTree = restoredSafTree?.let { saved ->
+                            persistedTrees.firstOrNull { it.toString() == saved }?.toString()
+                        }
+                        val shortcut = shortcutPath?.let { java.io.File(it) }?.takeIf { it.exists() }
+                        val shortcutDirectory = shortcut?.let { if (it.isDirectory) it.absolutePath else it.parent }
+                        val savedPath = if (shortcutDirectory == null) SettingsStore.browserPath.takeIf { saved ->
                             saved.isNotBlank() && (
                                 java.io.File(saved).isDirectory ||
                                     runCatching {
                                         val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(saved)
                                             as? com.kayx.manager.data.filesystem.StorageLocation.Saf
-                                        saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(this)
-                                            .contains(android.net.Uri.parse(saf.treeUri))
+                                        saf != null && persistedTrees.contains(android.net.Uri.parse(saf.treeUri))
                                     }.getOrDefault(false)
                                 )
-                        }
-                    )
+                        } else null
+                        Triple(validSafTree, shortcut, shortcutDirectory ?: savedPath)
+                    }
+                    selectedSafTree.value = resolved.first
+                    resolved.third?.let { path = it }
+                    if (isFreshLaunch && resolved.second?.isFile == true) {
+                        com.kayx.manager.data.filesystem.ExternalOps.openWith(this@MainActivity, resolved.second)
+                    }
                 }
                 var stack by rememberSaveable(stateSaver = ToolStackSaver) { mutableStateOf(listOf<Pair<String, Tool>>()) }
                 val push = { f: String, k: Tool -> stack = stack + (f to k) }
