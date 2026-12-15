@@ -19,6 +19,7 @@ import androidx.compose.animation.core.Spring
 import java.util.TimeZone
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -740,9 +741,23 @@ private fun CleanRow(
     buttonText: String = "Clean up",
     detail: String? = null,
     onClean: () -> Unit
-) {
+ ) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) .985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-cleanup-row-press"
+    )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationX = if (pressed) 1f else 0f
+                cameraDistance = 20f * density
+            }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClean),
         verticalAlignment = Alignment.CenterVertically
     ) {
         com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = name)
