@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.data.settings.BgStyle
 import com.kayx.manager.data.settings.SettingsStore
+import com.kayx.manager.data.settings.GlassMaterial
 import com.kayx.manager.ui.theme.LocalPalette
 
 /**
@@ -121,6 +122,7 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val p = LocalPalette.current
+    val material = SettingsStore.glassMaterial
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -140,10 +142,16 @@ fun GlassCard(
     )
 
     val customTint = tint != Color.Unspecified && tint != p.fg
-    val fill = remember(customTint, tint, p.dark, p.amoled, p.surface, p.groupFill) {
+    val fill = remember(customTint, tint, material, p.dark, p.amoled, p.surface, p.groupFill) {
         when {
             customTint -> Brush.verticalGradient(
                 listOf(tint.copy(alpha = if (p.dark) .12f else .075f), tint.copy(alpha = .025f))
+            )
+            material == GlassMaterial.TRANSPARENT -> Brush.verticalGradient(
+                listOf(p.surface.copy(alpha = if (p.dark) .09f else .18f), p.groupFill.copy(alpha = if (p.dark) .035f else .07f))
+            )
+            material == GlassMaterial.DARK -> Brush.verticalGradient(
+                listOf(p.surface.copy(alpha = if (p.dark) .58f else .68f), p.groupFill.copy(alpha = if (p.dark) .34f else .42f))
             )
             // Shared translucent surface: let the page/background remain visible.
             p.amoled -> Brush.verticalGradient(
@@ -157,10 +165,16 @@ fun GlassCard(
             )
         }
     }
-    val edge = remember(customTint, tint, p.dark, p.amoled, p.accent, p.separator) {
+    val edge = remember(customTint, tint, material, p.dark, p.amoled, p.accent, p.separator) {
         when {
             customTint -> Brush.linearGradient(
                 listOf(Color.White.copy(alpha = .48f), tint.copy(alpha = .24f), Color.White.copy(alpha = .18f))
+            )
+            material == GlassMaterial.TRANSPARENT -> Brush.linearGradient(
+                listOf(Color.White.copy(alpha = .14f), p.separator.copy(alpha = .45f), p.accent.copy(alpha = .10f))
+            )
+            material == GlassMaterial.DARK -> Brush.linearGradient(
+                listOf(Color.White.copy(alpha = .28f), p.accent.copy(alpha = .20f), p.separator)
             )
             p.amoled -> Brush.linearGradient(
                 listOf(Color.White.copy(alpha = .22f), p.separator, p.accent.copy(alpha = .18f))

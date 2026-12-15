@@ -15,6 +15,16 @@ class SettingsBackupTest {
         assertEquals(86400000L, decoded["search_age"])
     }
 
+    @Test fun acceptsAndValidatesGlassMaterialPreference() {
+        val decoded = SettingsBackup.decode(
+            """{"format":"kayx-settings","version":1,"settings":{"liquid_glass_material":"TRANSPARENT"}}"""
+        )
+        assertEquals("TRANSPARENT", decoded["liquid_glass_material"])
+        assertThrows(IllegalArgumentException::class.java) {
+            SettingsBackup.decode("""{"format":"kayx-settings","version":1,"settings":{"liquid_glass_material":"INVISIBLE"}}""")
+        }
+    }
+
     @Test fun rejectsBrowserPathsAndCredentialLikeKeys() {
         val pathBackup = """{"format":"kayx-settings","version":1,"settings":{"browser_path":"/storage/emulated/0"}}"""
         val secretBackup = """{"format":"kayx-settings","version":1,"settings":{"network_password":"secret"}}"""

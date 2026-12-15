@@ -10,33 +10,15 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import com.kayx.manager.data.settings.GlassMaterial
+import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class KayXGlassOption(val label: String, val storedValue: String) {
-    LIGHT("Light", "LIGHT"),
-    DARK("Dark", "DARK"),
-    TRANSPARENT("Transparent", "CLEAR")
-}
-
 @Composable
 internal fun KayXThemeStudio() {
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("kayx_settings", android.content.Context.MODE_PRIVATE) }
-    var selected by remember {
-        mutableStateOf(
-            KayXGlassOption.values().firstOrNull {
-                it.storedValue == prefs.getString("liquid_glass_material", "LIGHT")
-            } ?: KayXGlassOption.LIGHT
-        )
-    }
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -49,14 +31,11 @@ internal fun KayXThemeStudio() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            KayXGlassOption.values().forEachIndexed { index, option ->
+            GlassMaterial.values().forEachIndexed { index, option ->
                 SegmentedButton(
-                    selected = selected == option,
-                    onClick = {
-                        selected = option
-                        prefs.edit().putString("liquid_glass_material", option.storedValue).apply()
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, KayXGlassOption.values().size)
+                    selected = SettingsStore.glassMaterial == option,
+                    onClick = { SettingsStore.updateGlassMaterial(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, GlassMaterial.values().size)
                 ) { Text(option.label, maxLines = 1) }
             }
         }
