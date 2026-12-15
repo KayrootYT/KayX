@@ -611,13 +611,16 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
 
     actionEntry?.let { entry ->
+        val actionFileAvailable by produceState(initialValue = false, entry.path) {
+            value = withContext(Dispatchers.IO) { File(entry.path).isFile }
+        }
         AlertDialog(
             onDismissRequest = { actionEntry = null },
             title = { Text(entry.name, maxLines = 2) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (File(entry.path).exists()) "File available" else "File not found at saved path",
-                        color = if (File(entry.path).exists()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text(if (actionFileAvailable) "File available" else "File not found at saved path",
+                        color = if (actionFileAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     Text("Choose an action")
                 }
             },
@@ -758,7 +761,9 @@ private fun WifiShareHistoryRow(
     onOpen: () -> Unit,
     onMore: () -> Unit
 ) {
-    val file = File(entry.path)
+    val fileAvailable by produceState(initialValue = false, entry.path) {
+        value = withContext(Dispatchers.IO) { File(entry.path).isFile }
+    }
     GlassCard(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             FileThumb(entry.path, size = 58.dp)
@@ -768,7 +773,7 @@ private fun WifiShareHistoryRow(
                     maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                if (!file.exists()) Text("File unavailable", color = MaterialTheme.colorScheme.error,
+                if (!fileAvailable) Text("File unavailable", color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
             }
             IconButton(onClick = onMore) { Icon(Icons.Default.MoreVert, contentDescription = "File actions") }
@@ -789,8 +794,9 @@ private fun ShareDestinationPicker(
 
     LaunchedEffect(current) {
         loading = true
+        val requestedDirectory = current
         val snapshot = withContext(Dispatchers.IO) {
-            val resolved = current.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()
+            val resolved = requestedDirectory.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()
             val children = resolved.listFiles()
                 ?.filter { it.isDirectory && !it.isHidden }
                 ?.sortedBy { it.name.lowercase() }
