@@ -297,8 +297,7 @@ fun FileListScreen(
 }
 
 /** Pick an existing tag or type a new one and attach it to [paths]. */
-@Composable
-fun AddTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: () -> Unit) {
+@Composablefun AddTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(onDismiss, title = { Text("Add tag to ${paths.size} item(s)") },
         text = {
@@ -444,146 +443,357 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     var showUnused by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var usageOk by remember { mutableStateOf(hasUsageAccess(ctx)) }
-    val analysis by produceState<CleanupAnalysis?>(StorageScanner.cachedAnalysis(), refresh) { value = withContext(Dispatchers.IO) { StorageScanner.analyze() } }
-    val unused by produceState(emptyList<UnusedApp>(), usageOk, refresh) { value = if (usageOk) withContext(Dispatchers.IO) { unusedApps(ctx) } else emptyList() }
+
+    val analysis by produceState<CleanupAnalysis?>(StorageScanner.cachedAnalysis(), refresh) {
+        value = withContext(Dispatchers.IO) { StorageScanner.analyze() }
+    }
+    val unused by produceState(emptyList<UnusedApp>(), usageOk, refresh) {
+        value = if (usageOk) withContext(Dispatchers.IO) { unusedApps(ctx) } else emptyList()
+    }
+    val device by produceState<Pair<Long, Long>?>(null, refresh) {
+        value = withContext(Dispatchers.IO) { StorageScanner.deviceStorage() }
+    }
     val a = analysis
-    val device = remember(refresh) { StorageScanner.deviceStorage() }
-    val reclaim = a?.let { (it.duplicates + it.oldVideos + it.whatsappJunk + it.temporaryFiles).distinctBy { f -> f.path } }.orEmpty()
-    val unusedBytes = unused.sumOf { it.size }
+    // App APK size is not a reliable estimate of space reclaimed by uninstalling an app,
+    // so it is intentionally excluded from this file-cleanup estimate.
+    val reclaim = remember(a) {
+        a?.let { (it.duplicates + it.oldVideos + it.whatsappJunk + it.temporaryFiles).distinctBy { f -> f.path } }.orEmpty()
+    }
+    val reclaimBytes = reclaim.sumOf { it.size }
 
-    fun ask(title: String, files: List<ScanFile>) { if (deleting) return; if (files.isEmpty()) scope.launch { snack.showSnackbar("Nothing to clean up") } else confirm = title to files }
+    fun ask(title: String, files: List<ScanFile>) {
+        if (deleting) return
+        val unique = files.distinctBy { it.path }
+        if (unique.isEmpty()) scope.launch { snack.showSnackbar("Nothing to clean up") }
+        else confirm = title to unique
+    }
 
-    ToolScaffold("Space cleanup", onBack, snack) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            GlassCard(Modifier.size(170.dp), shape = CircleShape) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (a == null) CircularProgressIndicator(color = Accent) else {
-                        val t = reclaim.sumOf { it.size } + unusedBytes
-                        val s = formatBytes(t).split(' ')
-                        Text(s[0], fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                        Text(s.getOrElse(1) { "" }, color = TextMuted)
+    ToolScaffold("Space cleanup", onBack, snack, actions = {
+        IconButton(onClick = { if (!deleting) { refresh++; freed = null } }, enabled = !deleting) {
+            Icon(Icons.Default.Refresh, contentDescription = "Refresh cleanup scan")
+        }
+    }) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Premium recovery summary with restrained depth and a lightweight spring response.
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent) {
+                Column(
+                    Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("SPACE RECOVERY", style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted, fontWeight = FontWeight.Bold)
+                            Text("Find room to breathe", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 48.dp,
+                            contentDescription = "Space recovery")
                     }
-                }
-            }
-            Text("Can be freed up", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-            Button({ ask("Clean up all", reclaim) }, Modifier.fillMaxWidth(.7f), enabled = a != null && !deleting) { Text("Clean up all") }
-            if (deleting) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
-                    Text("Deleting selected files…", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                }
-            }
-
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp)) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Device storage", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-                    if (device != null) {
-                        Text("${formatBytes(device.second)} of ${formatBytes(device.first)} available", fontWeight = FontWeight.SemiBold)
-                        LinearProgressIndicator({ ((device.first - device.second).toFloat() / device.first).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(6.dp), color = Accent, trackColor = Fg.copy(.10f))
-                    }
-                }
-            }
-            freed?.let { GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Done. ${formatBytes(it)} freed up.", Modifier.padding(15.dp)) } }
-
-            Section("Recommended to clean up") {
-                CleanRow(Icons.Default.FileCopy, "Duplicate files", a?.duplicateBytes, onClean = { ask("Duplicate files", a?.duplicates.orEmpty()) })
-                CleanRow(Icons.Default.Movie, "Old videos", a?.oldVideoBytes, onClean = { ask("Old videos (6+ months)", a?.oldVideos.orEmpty()) })
-                CleanRow(Icons.Default.CleaningServices, "Old temporary files (30+ days)", a?.temporaryBytes,
-                    onClean = { ask("Old temporary files", a?.temporaryFiles.orEmpty()) })
-                CleanRow(Icons.Default.Apps, "Unused apps", if (usageOk) unusedBytes else null, if (usageOk) "Clean up" else "Allow access",
-                    onClean = { if (usageOk) { if (unused.isEmpty()) scope.launch { snack.showSnackbar("No unused apps") } else showUnused = true } else
-                        runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }.onFailure { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } })
-            }
-
-            Section("Apps") {
-                CleanRow(Icons.AutoMirrored.Filled.Chat, "WhatsApp cleanup", a?.whatsappBytes, onClean = { ask("WhatsApp cache & status files", a?.whatsappJunk.orEmpty()) })
-                CleanRow(Icons.Default.Layers, "Manage installed apps", null, "Open", onClean = { onOpenTool("", Tool.APPS) })
-            }
-
-            Section("File cleanup") {
-                val tiles = listOf(
-                    Triple("Image cleanup", Icons.Default.Image, "IMAGES"), Triple("Video cleanup", Icons.Default.Movie, "VIDEOS"), Triple("Audio cleanup", Icons.Default.MusicNote, "AUDIO"),
-                    Triple("APKs", Icons.Default.Android, "APKS"), Triple("Large files", Icons.Default.Folder, "LARGE")
-                )
-                tiles.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (name, icon, id) ->
-                            val bytes = a?.let { an -> when (id) {
-                                "LARGE" -> an.large.sumOf { it.size }
-                                else -> an.of(Category.valueOf(id)).sumOf { it.size } } }
-                            GlassCard(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), onClick = { onOpenTool(id, Tool.CATEGORY) }) {
-                                Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(icon, null, tint = Accent)
-                                    Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                    Text(bytes?.let(::formatBytes) ?: "…", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                }
-                            }
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (a == null) {
+                            CircularProgressIndicator(Modifier.size(28.dp), color = Accent, strokeWidth = 2.dp)
+                            Text("Analyzing storage…", color = TextMuted)
+                        } else {
+                            Text(formatBytes(reclaimBytes), fontSize = 34.sp, lineHeight = 38.sp,
+                                fontWeight = FontWeight.Bold, color = Fg)
+                            Text("potentially recoverable", style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted, modifier = Modifier.padding(bottom = 5.dp))
                         }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (a == null) "Scanning files safely" else "${reclaim.size} reviewed file candidates",
+                            Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        if (a != null) Text(StorageScanner.status, style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (a == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                    Button(
+                        onClick = { ask("Clean up all", reclaim) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = a != null && reclaim.isNotEmpty() && !deleting
+                    ) {
+                        Icon(Icons.Default.CleaningServices, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Review all cleanup")
+                    }
+                    if (deleting) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
+                        Text("Deleting selected files…", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                }
+            }
+
+            // Device usage is loaded on IO and kept separate from the estimated reclaimable amount.
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.kayx.manager.ui.Icon3D(Icons.Default.Storage, Accent, size = 38.dp,
+                            contentDescription = "Device storage")
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Device storage", fontWeight = FontWeight.SemiBold)
+                            Text("Internal shared storage", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
+                        if (device != null) Text("${((device!!.first - device!!.second).toDouble() / device!!.first.coerceAtLeast(1L) * 100).toInt()}% used",
+                            style = MaterialTheme.typography.labelMedium, color = Accent)
+                    }
+                    if (device != null) {
+                        val used = (device!!.first - device!!.second).coerceAtLeast(0L)
+                        LinearProgressIndicator(
+                            progress = { (used.toDouble() / device!!.first.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = Accent, trackColor = Fg.copy(.10f)
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${formatBytes(used)} used", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text("${formatBytes(device!!.second)} free", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
+                    } else {
+                        Text("Storage information unavailable", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    }
+                }
+            }
+
+            freed?.let {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), tint = Accent) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Cleanup completed", fontWeight = FontWeight.SemiBold)
+                            Text("${formatBytes(it)} actually freed", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
+                    }
+                }
+            }
+
+            Section("Recommended cleanup") {
+                CleanRow(Icons.Default.FileCopy, "Duplicate files", a?.duplicateBytes,
+                    buttonText = "Review", onClean = { onOpenTool("DUPES", Tool.CATEGORY) })
+                CleanRow(Icons.Default.Movie, "Old videos · 6+ months", a?.oldVideoBytes,
+                    onClean = { ask("Old videos (6+ months)", a?.oldVideos.orEmpty()) })
+                CleanRow(Icons.Default.DeleteSweep, "Temporary files · 30+ days", a?.temporaryBytes,
+                    onClean = { ask("Old temporary files", a?.temporaryFiles.orEmpty()) })
+            }
+
+            Section("Apps & messaging") {
+                CleanRow(Icons.AutoMirrored.Filled.Chat, "WhatsApp media & status", a?.whatsappBytes,
+                    onClean = { ask("WhatsApp cache & status files", a?.whatsappJunk.orEmpty()) })
+                CleanRow(Icons.Default.Apps, "Unused apps · 30+ days", null,
+                    if (usageOk) "Review" else "Allow access",
+                    onClean = {
+                        if (usageOk) {
+                            if (unused.isEmpty()) scope.launch { snack.showSnackbar("No unused apps found") }
+                            else showUnused = true
+                        } else {
+                            runCatching {
+                                ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                                    Uri.parse("package:${ctx.packageName}")))
+                            }.onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
+                        }
+                    })
+                CleanRow(Icons.Default.Layers, "Manage installed apps", null, "Open",
+                    onClean = { onOpenTool("", Tool.APPS) })
+            }
+
+            Section("Browse by category") {
+                val tiles = listOf(
+                    Triple("Images", Icons.Default.Image, Category.IMAGES),
+                    Triple("Videos", Icons.Default.Movie, Category.VIDEOS),
+                    Triple("Audio", Icons.Default.MusicNote, Category.AUDIO),
+                    Triple("Documents", Icons.Default.Description, Category.DOCUMENTS),
+                    Triple("APK files", Icons.Default.Android, Category.APKS),
+                    Triple("Archives", Icons.Default.Archive, Category.ARCHIVES)
+                )
+                tiles.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        row.forEach { (name, icon, category) ->
+                            val files = a?.of(category).orEmpty()
+                            CleanupTile(
+                                modifier = Modifier.weight(1f),
+                                icon = icon,
+                                title = name,
+                                subtitle = "${files.size} files",
+                                amount = if (a == null) "Scanning…" else formatBytes(files.sumOf { it.size }),
+                                onClick = { onOpenTool(category.name, Tool.CATEGORY) }
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                val large = a?.large.orEmpty()
+                CleanupTile(
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Default.Folder,
+                    title = "Large files · 100 MB+",
+                    subtitle = "${large.size} files",
+                    amount = if (a == null) "Scanning…" else formatBytes(large.sumOf { it.size }),
+                    onClick = { onOpenTool("LARGE", Tool.CATEGORY) }
+                )
+            }
+
+            if (deleting) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Please keep KayX open until cleanup finishes.", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                 }
             }
         }
     }
 
     confirm?.let { (title, files) ->
-        AlertDialog(onDismissRequest = { if (!deleting) confirm = null }, title = { Text(title) },
-            text = { Text("Permanently delete ${files.size} file(s) (${formatBytes(files.sumOf { it.size })})? This cannot be undone." +
-                if (title.startsWith("Duplicate") || title == "Clean up all") "\nOne original copy of each duplicate is kept." else if (title == "Old temporary files") "\nOnly temporary/partial files older than 30 days and larger than 1 MB are included." else "") },
-            confirmButton = { TextButton(onClick = {
-                if (!deleting) {
-                    deleting = true
-                    scope.launch {
-                        try {
-                            val r = withContext(Dispatchers.IO) { StorageScanner.delete(ctx, files) }
-                            freed = r.second
-                            refresh++
-                            snack.showSnackbar("Deleted ${r.first} file(s)")
-                        } catch (error: Exception) {
-                            snack.showSnackbar("Cleanup failed: ${error.message ?: "Unknown error"}")
-                        } finally {
-                            deleting = false
+        AlertDialog(
+            onDismissRequest = { if (!deleting) confirm = null },
+            shape = RoundedCornerShape(26.dp),
+            title = { Text(title) },
+            text = {
+                Text("Permanently delete ${files.size} file(s) (${formatBytes(files.sumOf { it.size })})? This cannot be undone." +
+                    if (title.startsWith("Duplicate") || title == "Clean up all")
+                        "\\nOne original copy of each duplicate is kept."
+                    else if (title == "Old temporary files")
+                        "\\nOnly temporary/partial files older than 30 days and larger than 1 MB are included."
+                    else "")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (!deleting) {
+                        deleting = true
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) { StorageScanner.delete(ctx, files) }
+                                freed = result.second
+                                confirm = null
+                                refresh++
+                                snack.showSnackbar("Deleted ${result.first} file(s) · ${formatBytes(result.second)} freed")
+                            } catch (error: Exception) {
+                                snack.showSnackbar("Cleanup failed: ${error.message ?: "Unknown error"}")
+                            } finally {
+                                deleting = false
+                            }
                         }
                     }
+                }, enabled = !deleting) {
+                    if (deleting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Delete permanently", color = DANGER)
                 }
-            }, enabled = !deleting) {
-                if (deleting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Text("Delete", color = DANGER)
-            } },
-            dismissButton = { TextButton(onClick = { if (!deleting) confirm = null }, enabled = !deleting) { Text("Cancel") } })
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!deleting) confirm = null }, enabled = !deleting) { Text("Cancel") }
+            }
+        )
     }
-    if (showUnused) AlertDialog({ showUnused = false }, title = { Text("Unused apps (30+ days)") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            unused.forEach { u ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(u.label, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(formatBytes(u.size), style = MaterialTheme.typography.labelSmall, color = TextMuted) }
-                    TextButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${u.pkg}"))) } }) { Text("Uninstall", color = DANGER) }
+
+    if (showUnused) AlertDialog(
+        onDismissRequest = { showUnused = false },
+        shape = RoundedCornerShape(26.dp),
+        title = { Text("Unused apps · 30+ days") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("These apps have not been used recently. Android will handle the uninstall confirmation; app data and final reclaimed space depend on the app and system.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Spacer(Modifier.height(8.dp))
+                unused.forEach { app ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Installed package · ${formatBytes(app.size)} APK", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                        }
+                        TextButton(onClick = {
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}"))) }
+                                .onFailure { scope.launch { snack.showSnackbar("Could not open Android uninstall screen") } }
+                        }) { Text("Uninstall", color = DANGER) }
+                    }
                 }
             }
-        } },
-        confirmButton = {}, dismissButton = { TextButton({ showUnused = false; usageOk = hasUsageAccess(ctx); refresh++ }) { Text("Close") } })
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { showUnused = false; usageOk = hasUsageAccess(ctx); refresh++ }) { Text("Close") }
+        }
+    )
 }
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp)) { Column(Modifier.padding(vertical = 4.dp), content = content) }
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Fg)
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(vertical = 5.dp), content = content)
+        }
     }
 }
 
 @Composable
-private fun CleanRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, bytes: Long?, buttonText: String = "Clean up", onClean: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = name)
+private fun CleanRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    name: String,
+    bytes: Long?,
+    buttonText: String = "Clean up",
+    onClean: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = name)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, fontWeight = FontWeight.Medium)
-            Text(bytes?.let(::formatBytes) ?: "—", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(bytes?.let(::formatBytes) ?: "Review system access",
+                style = MaterialTheme.typography.labelSmall, color = TextMuted)
         }
-        FilledTonalButton(onClean, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) { Text(buttonText) }
+        FilledTonalButton(onClick = onClean, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.dp)) {
+            Text(buttonText)
+        }
     }
 }
 
+@Composable
+private fun CleanupTile(
+    modifier: Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    amount: String,
+    onClick: () -> Unit
+) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) .965f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "kayx-cleanup-tile-press"
+    )
+    GlassCard(
+        modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationX = if (pressed) 2f else 0f
+            cameraDistance = 18f * density
+        },
+        shape = RoundedCornerShape(21.dp),
+        onClick = onClick
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = title)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    Text(amount, style = MaterialTheme.typography.labelMedium, color = Accent, fontWeight = FontWeight.SemiBold)
+                }
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open $title",
+                    tint = TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
 
 /** Gallery-style grid grouped by day, like the system file manager's Images and Videos tabs. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -597,8 +807,7 @@ private fun ThumbGrid(list: List<ScanFile>, selected: Set<String>, onTap: (ScanF
         val today = day(now)
         val fmt = DateFormat.getDateInstance(DateFormat.LONG)
         list.groupBy { day(it.modified) }.map { (d, files) ->
-            (when (d) { today -> "Today"; today - 1 -> "Yesterday"; else -> fmt.format(Date(files.first().modified)) }) to files
-        }
+            (when (d) { today -> "Today"; today - 1 -> "Yesterday"; else -> fmt.format(Date(files.first().modified)) }) to files        }
     }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         androidx.compose.foundation.lazy.grid.GridCells.Fixed(4), Modifier.fillMaxSize(),
