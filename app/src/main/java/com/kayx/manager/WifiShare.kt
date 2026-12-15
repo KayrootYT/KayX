@@ -671,7 +671,13 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
 
     detailsEntry?.let { entry ->
-        val file = File(entry.path)
+        val fileDetails by produceState(initialValue = Triple(false, entry.size, 0L), entry.path) {
+            value = withContext(Dispatchers.IO) {
+                val file = File(entry.path)
+                val exists = file.isFile
+                Triple(exists, if (exists) file.length() else entry.size, if (exists) file.lastModified() else 0L)
+            }
+        }
         AlertDialog(
             onDismissRequest = { detailsEntry = null },
             title = { Text("File details") },
@@ -679,11 +685,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(entry.name, style = MaterialTheme.typography.titleMedium)
                     Text("Path: ${entry.path}", style = MaterialTheme.typography.bodySmall)
-                    Text("Size: ${android.text.format.Formatter.formatShortFileSize(context, if (file.exists()) file.length() else entry.size)}")
-                    Text("Modified: ${if (file.exists()) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())) else "Unavailable"}")
+                    Text("Size: ${android.text.format.Formatter.formatShortFileSize(context, fileDetails.second)}")
+                    Text("Modified: ${if (fileDetails.first) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(fileDetails.third)) else "Unavailable"}")
                     Text("Transfer: ${entry.direction.replaceFirstChar { it.uppercase() }}")
                     Text("Date: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp))}")
-                    Text("Status: ${if (file.exists()) "Available" else "Missing"}")
+                    Text("Status: ${if (fileDetails.first) "Available" else "Missing"}")
                 }
             },
             confirmButton = { TextButton(onClick = { detailsEntry = null }) { Text("Close") } }
