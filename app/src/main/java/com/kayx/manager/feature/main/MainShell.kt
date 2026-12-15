@@ -493,6 +493,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                 }
             }
         }
+        }
         SectionTitle("FILE-BASED TOOLS", Icons.Default.Description, Color(0xFFAA8BFF))
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
