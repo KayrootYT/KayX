@@ -646,12 +646,13 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = Accent)
             }
-            if (snapshot == null) {
+            val currentSnapshot = snapshot
+            if (currentSnapshot == null) {
                 Text("Checking storage details…", color = TextMuted, style = MaterialTheme.typography.bodySmall)
-            } else if (snapshot.first <= 0L) {
+            } else if (currentSnapshot.first <= 0L) {
                 Text("Storage details unavailable", color = TextMuted, style = MaterialTheme.typography.bodySmall)
             } else {
-                val (total, free, used) = snapshot
+                val (total, free, used) = currentSnapshot
                 val fraction = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(formatBytes(free), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
