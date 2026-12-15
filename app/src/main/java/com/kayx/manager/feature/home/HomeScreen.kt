@@ -45,6 +45,7 @@ import com.kayx.manager.data.filesystem.RecentFiles
 import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -213,14 +214,14 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
                 Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
-            Box(Modifier.size(52.dp).clickable {
+            Box(Modifier.size(52.dp).clickable(role = Role.Button) {
                 showQrScanner = true
                 if (hasCameraHardware && !hasCameraPermission) {
                     cameraPermissionRequested = true
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }, contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
+                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan QR code")
             }
             Spacer(Modifier.width(9.dp))
             Box(Modifier.size(52.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
