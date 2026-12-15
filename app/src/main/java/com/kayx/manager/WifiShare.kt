@@ -301,8 +301,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     var copied by remember { mutableStateOf(false) }
     val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
     fun refreshHistory() {
-        history.clear()
-        history.addAll(historyStore.list())
+        scope.launch {
+            val entries = withContext(Dispatchers.IO) { historyStore.list() }
+            history.clear()
+            history.addAll(entries)
+        }
     }
     LaunchedEffect(historyStore) { refreshHistory() }
 
@@ -628,7 +631,14 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                             refreshHistory()
                         }
                     }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { historyStore.remove(entry.id); refreshHistory(); actionEntry = null }) { Text("Remove from history") }
+                    TextButton(onClick = {
+                        val id = entry.id
+                        actionEntry = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { historyStore.remove(id) }
+                            refreshHistory()
+                        }
+                    }) { Text("Remove from history") }
                 }
             },
             dismissButton = { TextButton(onClick = { actionEntry = null }) { Text("Close") } }
