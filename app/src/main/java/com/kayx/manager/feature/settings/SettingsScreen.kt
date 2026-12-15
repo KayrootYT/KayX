@@ -34,6 +34,7 @@ import com.kayx.manager.data.settings.AccentChoice
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.data.settings.SettingsBackup
 import com.kayx.manager.data.settings.ThemeMode
+import com.kayx.manager.data.settings.KayXDesignTheme
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.domain.model.SearchMode
 import com.kayx.manager.domain.model.SortBy
@@ -129,6 +130,47 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosDivider()
                 IosSwitchRow("Folder icons reflect contents", SettingsStore.folderIcons, SettingsStore::updateFolderIcons,
                     icon = Icons.Default.Folder, iconBg = Orange, subtitle = "Use image, video, music or document artwork for folders when available.")
+            }
+
+            IosSection("Design theme", "Choose the visual style used across KayX. This is independent of Light, Dark and AMOLED appearance mode.") {
+                KayXDesignTheme.values().forEachIndexed { index, theme ->
+                    IosRow(
+                        title = theme.label,
+                        subtitle = theme.subtitle,
+                        icon = Icons.Default.Palette,
+                        iconBg = when (theme) {
+                            KayXDesignTheme.LIQUID_GLASS -> Blue
+                            KayXDesignTheme.NOTHING_MATRIX -> Green
+                            KayXDesignTheme.TITANIUM_LUXURY -> Gray
+                            KayXDesignTheme.AURORA_GLASS -> Purple
+                            KayXDesignTheme.CRYSTAL_LIGHT -> Teal
+                            KayXDesignTheme.AMOLED_PRO -> Color.Black
+                        },
+                        onClick = { SettingsStore.updateDesignTheme(theme) }
+                    ) {
+                        RadioButton(
+                            selected = SettingsStore.designTheme == theme,
+                            onClick = { SettingsStore.updateDesignTheme(theme) }
+                        )
+                    }
+                    if (index != KayXDesignTheme.values().lastIndex) IosDivider(58.dp)
+                }
+            }
+
+            IosSection("Accent & background", "Customize the accent color and the static background artwork. Effects remain lightweight while scrolling.") {
+                val accents = AccentChoice.values()
+                IosSegmentedRow(
+                    "Accent color",
+                    accents.map { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+                    accents.indexOf(SettingsStore.accent)
+                ) { SettingsStore.updateAccent(accents[it]) }
+                IosDivider()
+                val backgrounds = BgStyle.values()
+                IosSegmentedRow(
+                    "Background effect",
+                    backgrounds.map { it.label },
+                    backgrounds.indexOf(SettingsStore.bgStyle)
+                ) { SettingsStore.updateBgStyle(backgrounds[it]) }
             }
 
             // ---------------- File manager ----------------
