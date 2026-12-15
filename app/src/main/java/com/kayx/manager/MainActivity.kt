@@ -137,11 +137,11 @@ class MainActivity : ComponentActivity() {
                                     }.getOrDefault(false)
                                 )
                         } else null
-                        Triple(validSafTree, shortcut, shortcutDirectory ?: savedPath)
+                        Triple(validSafTree, shortcut?.takeIf { it.isFile }, shortcutDirectory ?: savedPath)
                     }
                     selectedSafTree.value = resolved.first
                     resolved.third?.let { path = it }
-                    if (isFreshLaunch && resolved.second?.isFile == true) {
+                    if (isFreshLaunch && resolved.second != null) {
                         com.kayx.manager.data.filesystem.ExternalOps.openWith(this@MainActivity, resolved.second)
                     }
                 }
