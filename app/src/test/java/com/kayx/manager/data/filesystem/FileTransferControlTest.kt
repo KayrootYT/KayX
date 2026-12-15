@@ -224,12 +224,18 @@ class FileTransferControlTest {
             assertTrue(failedResult.isFailure)
             assertFalse(File(destination, source.name).exists())
             assertTrue(source.exists())
+            val failedMove = FileOps.transfer(listOf(source), destination, true, Conflict.KEEP_BOTH, control = failed)
+            assertTrue(failedMove.isFailure)
+            assertTrue("A failed control must not rename the source", source.exists())
 
             val completed = FileOps.TransferControl().apply { complete() }
             val completedResult = FileOps.transfer(listOf(source), destination, false, Conflict.KEEP_BOTH, control = completed)
             assertTrue(completedResult.isFailure)
             assertFalse(File(destination, source.name).exists())
             assertTrue(source.exists())
+            val completedMove = FileOps.transfer(listOf(source), destination, true, Conflict.KEEP_BOTH, control = completed)
+            assertTrue(completedMove.isFailure)
+            assertTrue("A completed control must not rename the source", source.exists())
         } finally {
             base.deleteRecursively()
         }
