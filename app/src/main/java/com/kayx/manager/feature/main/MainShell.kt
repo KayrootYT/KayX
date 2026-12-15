@@ -313,7 +313,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("A focused workspace for apps, system and network tasks", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("A clear home for app, file, system, network and media utilities", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 }
             }
         }
@@ -322,8 +322,9 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Installed apps", "Manage apps", Icons.Default.Apps) { onPush("", Tool.APPS) } }
             Box(Modifier.weight(1f)) { ToolTile("Signing keys", "APK certificates", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) } }
         }
-        SectionTitle("FILE & CODE")
+        SectionTitle("FILE OPERATIONS")
         ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
+        SectionTitle("CODE & REFERENCE")
         ToolRow("Smali reference", "Instruction look-up", Icons.Default.Code) { onPush("", Tool.SMALI) }
         SectionTitle("SYSTEM")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
