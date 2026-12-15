@@ -267,13 +267,35 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val historyStore = remember(context) { WifiShareHistoryStore(context.applicationContext) }
-    val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
-    val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
-    val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(initialFiles.map { it.absolutePath }) } }
+    // File metadata checks can touch slow removable storage; never perform them during composition.
+    val initialFiles by produceState(initialValue = emptyList<File>(), selected) {
+        value = withContext(Dispatchers.IO) {
+            selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+        }
+    }
+    val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>() }
+    val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    LaunchedEffect(initialFiles) {
+        if (initialFiles.isNotEmpty()) {
+            selectedFiles.clear()
+            selectedFiles.addAll(initialFiles)
+            selectedPaths.clear()
+            selectedPaths.addAll(initialFiles.map { it.absolutePath })
+        }
+    }
+    val selectedFileSnapshot = selectedFiles.toList()
+    val selectedFileSizes by produceState(initialValue = emptyMap<String, Long>(), selectedFileSnapshot) {
+        value = withContext(Dispatchers.IO) {
+            selectedFileSnapshot.associate { it.absolutePath to it.length() }
+        }
+    }
 
     var confirmedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var retry by remember { mutableIntStateOf(0) }
-    var mode by remember { mutableStateOf(if (initialFiles.isNotEmpty()) "send" else "receive") }
+    var mode by remember { mutableStateOf("receive") }
+    LaunchedEffect(initialFiles) {
+        if (initialFiles.isNotEmpty() && mode == "receive") mode = "send"
+    }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -418,7 +440,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                 FileThumb(file.absolutePath, size = 52.dp)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(file.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                                    Text(android.text.format.Formatter.formatShortFileSize(context, file.length()),
+                                    val size = selectedFileSizes[file.absolutePath]
+                                    Text(size?.let { android.text.format.Formatter.formatShortFileSize(context, it) } ?: "Checking size…",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                 }
                                 IconButton(onClick = {
