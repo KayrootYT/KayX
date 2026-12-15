@@ -212,7 +212,10 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
             Box(Modifier.size(52.dp).clickable {
                 showQrScanner = true
-                if (hasCameraHardware && !hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                if (hasCameraHardware && !hasCameraPermission) {
+                    cameraPermissionRequested = true
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                }
             }, contentAlignment = Alignment.Center) {
                 com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
             }
