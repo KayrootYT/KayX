@@ -587,6 +587,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                     onClean = { ask("WhatsApp cache & status files", a?.whatsappJunk.orEmpty()) })
                 CleanRow(Icons.Default.Apps, "Unused apps · 30+ days", null,
                     if (usageOk) "Review" else "Allow access",
+                    detail = if (usageOk) "${unused.size} apps found · APK size only" else "Usage access required",
                     onClean = {
                         if (usageOk) {
                             if (unused.isEmpty()) scope.launch { snack.showSnackbar("No unused apps found") }
@@ -599,6 +600,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                         }
                     })
                 CleanRow(Icons.Default.Layers, "Manage installed apps", null, "Open",
+                    detail = "Installed apps and app details",
                     onClean = { onOpenTool("", Tool.APPS) })
             }
 
@@ -735,6 +737,7 @@ private fun CleanRow(
     name: String,
     bytes: Long?,
     buttonText: String = "Clean up",
+    detail: String? = null,
     onClean: () -> Unit
 ) {
     Row(
@@ -745,7 +748,7 @@ private fun CleanRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(bytes?.let(::formatBytes) ?: "Review system access",
+            Text(bytes?.let(::formatBytes) ?: detail ?: "Review system access",
                 style = MaterialTheme.typography.labelSmall, color = TextMuted)
         }
         FilledTonalButton(onClick = onClean, contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.dp)) {
