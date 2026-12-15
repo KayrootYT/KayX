@@ -304,25 +304,39 @@ fun SearchScreen(
                     }
                     items(recent, key = { it }) { path ->
                         val file = remember(path) { File(path) }
-                        val exists = remember(path) { file.exists() }
+                        // File metadata checks can touch storage; never run them during composition.
+                        val fileState by produceState<Pair<Boolean, Boolean>?>(initialValue = null, path) {
+                            value = withContext(Dispatchers.IO) { file.exists() to file.isDirectory }
+                        }
+                        val exists = fileState?.first
+                        val isDirectory = fileState?.second ?: false
                         GlassCard(
                             Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
                             onClick = {
-                                if (exists) {
-                                    val item = FileItem(path, file.name, file.isDirectory, file.length(), file.lastModified(), file.isHidden)
-                                    if (file.isDirectory) onOpenDirectory(path) else onOpenFile(item)
+                                if (exists == true) {
+                                    val item = FileItem(path, file.name, isDirectory, file.length(), file.lastModified(), file.isHidden)
+                                    if (isDirectory) onOpenDirectory(path) else onOpenFile(item)
                                 }
                             }
                         ) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, file.isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                    Icon(searchFileIcon(file.name, file.isDirectory), null, tint = if (exists) searchFileTint(file.name, file.isDirectory) else TextMuted, modifier = Modifier.size(25.dp))
+                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(searchFileIcon(file.name, isDirectory), null, tint = if (exists == true) searchFileTint(file.name, isDirectory) else TextMuted, modifier = Modifier.size(25.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(if (exists) file.name else "File unavailable", color = if (exists) Fg else TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (exists) file.parent ?: path else path, color = TextMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        when (exists) {
+                                            true -> file.name
+                                            false -> "File unavailable"
+                                            null -> "Checking file…"
+                                        },
+                                        color = if (exists == true) Fg else TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(file.parent ?: path, color = TextMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                             }

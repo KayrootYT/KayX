@@ -210,8 +210,15 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
+        // Count existing tagged files off the UI thread; tag edits refresh this snapshot.
+        val tagSnapshot = TagStore.tags
+        val taggedFileCount by produceState(initialValue = 0, tagSnapshot) {
+            value = withContext(Dispatchers.IO) {
+                tagSnapshot.values.asSequence().flatten().distinct().count { File(it).exists() }
+            }
+        }
         val organizeTiles = listOf(
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString()) { onTool(Tool.TAGS) },
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), taggedFileCount.toString()) { onTool(Tool.TAGS) },
             CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) }
         )
         Text("Organise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
