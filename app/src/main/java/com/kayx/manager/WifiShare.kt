@@ -782,8 +782,28 @@ private fun ShareDestinationPicker(
     onDismiss: () -> Unit,
     onChoose: (File) -> Unit
 ) {
-    var current by remember { mutableStateOf(initial.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()) }
-    val folders = remember(current) { current.listFiles()?.filter { it.isDirectory && !it.isHidden }?.sortedBy { it.name.lowercase() }.orEmpty() }
+    var current by remember { mutableStateOf(initial) }
+    var folders by remember { mutableStateOf<List<File>>(emptyList()) }
+    var parentFolder by remember { mutableStateOf<File?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(current) {
+        loading = true
+        val snapshot = withContext(Dispatchers.IO) {
+            val resolved = current.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()
+            val children = resolved.listFiles()
+                ?.filter { it.isDirectory && !it.isHidden }
+                ?.sortedBy { it.name.lowercase() }
+                .orEmpty()
+            val parent = resolved.parentFile?.takeIf { it.isDirectory }
+            Triple(resolved, children, parent)
+        }
+        current = snapshot.first
+        folders = snapshot.second
+        parentFolder = snapshot.third
+        loading = false
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose destination") },
@@ -791,12 +811,16 @@ private fun ShareDestinationPicker(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(current.absolutePath, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { current.parentFile?.takeIf { it.isDirectory }?.let { current = it } },
-                        enabled = current.parentFile?.isDirectory == true) { Text("Up") }
-                    Button(onClick = { onChoose(current) }) { Text("Choose here") }
+                    OutlinedButton(onClick = { parentFolder?.let { current = it } },
+                        enabled = !loading && parentFolder != null) { Text("Up") }
+                    Button(onClick = { onChoose(current) }, enabled = !loading) { Text("Choose here") }
                 }
                 Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    folders.take(80).forEach { folder ->
+                    if (loading) {
+                        Text("Loading folders…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (folders.isEmpty()) {
+                        Text("No subfolders", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else folders.take(80).forEach { folder ->
                         TextButton(onClick = { current = folder }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp))
                             Text(folder.name, modifier = Modifier.weight(1f), maxLines = 1)
