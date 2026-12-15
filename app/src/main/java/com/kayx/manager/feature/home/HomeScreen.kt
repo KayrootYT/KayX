@@ -590,7 +590,11 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
                 Text("  ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = Accent)
             }
             Text(
-                if (systemRoot) "${formatBytes(total)} system partition  ·  read-only" else "${formatBytes(used)} used, ${formatBytes(avail)} available",
+                when {
+                    storageStats == null -> "Checking storage details…"
+                    systemRoot -> "${formatBytes(total)} system partition  ·  read-only"
+                    else -> "${formatBytes(used)} used, ${formatBytes(avail)} available"
+                },
                 style = MaterialTheme.typography.labelSmall, color = TextMuted
             )
         }
@@ -627,7 +631,9 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = Accent)
             }
-            if (snapshot == null || snapshot.first <= 0L) {
+            if (snapshot == null) {
+                Text("Checking storage details…", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+            } else if (snapshot.first <= 0L) {
                 Text("Storage details unavailable", color = TextMuted, style = MaterialTheme.typography.bodySmall)
             } else {
                 val (total, free, used) = snapshot
