@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import com.kayx.manager.data.filesystem.RecentFiles
 import com.kayx.manager.data.settings.SettingsStore
@@ -93,6 +94,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val root = Environment.getExternalStorageDirectory()
     val hasCameraHardware = remember(ctx) { ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var showQrScanner by remember { mutableStateOf(false) }
+    var recentFilesExpanded by rememberSaveable { mutableStateOf(false) }
     var cameraPermissionRequested by remember { mutableStateOf(false) }
     var hasCameraPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -444,27 +446,44 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
-        // Recent files
+        // Recent files stay compact until the user asks to see the full list.
         val recent by produceState(emptyList<RecentFiles.Item>(), ctx) { value = withContext(Dispatchers.IO) { RecentFiles.query(ctx) } }
         if (recent.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("${recent.size} items", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-            }
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            GlassCard(
+                Modifier.fillMaxWidth().animateContentSize(),
+                shape = RoundedCornerShape(24.dp)
+            ) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    recent.forEachIndexed { index, r ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button) { recentFilesExpanded = !recentFilesExpanded }
+                            .padding(horizontal = 5.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (recentFilesExpanded) "${recent.size} files" else "Showing ${minOf(2, recent.size)} of ${recent.size} files",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+                        Icon(
+                            if (recentFilesExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (recentFilesExpanded) "Collapse recent files" else "Expand recent files",
+                            tint = Accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    val visibleRecent = if (recentFilesExpanded) recent else recent.take(2)
+                    visibleRecent.forEachIndexed { index, r ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable { File(r.path).parent?.let(onOpen) }
                                 .padding(horizontal = 5.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier.size(42.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                                 com.kayx.manager.ui.Icon3D(
                                     Icons.Default.Description,
                                     Accent,
@@ -482,11 +501,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = TextMuted.copy(alpha = .72f), modifier = Modifier.size(18.dp))
                         }
-                        if (index < recent.lastIndex) {
-                            HorizontalDivider(
-                                Modifier.padding(start = 56.dp),
-                                color = Fg.copy(alpha = .07f)
-                            )
+                        if (index < visibleRecent.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 56.dp), color = Fg.copy(alpha = .07f))
                         }
                     }
                 }
