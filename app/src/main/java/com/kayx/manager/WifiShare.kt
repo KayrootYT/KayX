@@ -469,10 +469,12 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         ) { Text("Cancel") }
                         Button(
                             onClick = {
+                                val filesToCheck = selectedFiles.toList()
+                                val pathsToSend = selectedPaths.toSet()
                                 busy = true
                                 scope.launch {
                                     val chosen = withContext(Dispatchers.IO) {
-                                        selectedFiles.filter { it.absolutePath in selectedPaths && it.isFile && it.canRead() }
+                                        filesToCheck.filter { it.absolutePath in pathsToSend && it.isFile && it.canRead() }
                                     }
                                     if (chosen.isEmpty()) status = "Select at least one readable file"
                                     else {
