@@ -298,7 +298,8 @@ fun FileListScreen(
 }
 
 /** Pick an existing tag or type a new one and attach it to [paths]. */
-@Composablefun AddTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: () -> Unit) {
+@Composable
+fun AddTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(onDismiss, title = { Text("Add tag to ${paths.size} item(s)") },
         text = {
