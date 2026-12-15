@@ -341,7 +341,8 @@ private data class ToolCategory(
 private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    val categories = listOf(
+    val categories = remember {
+        listOf(
         ToolCategory("Apps & APK", "Installed apps and signing", Icons.Default.Apps, Color(0xFF43C98B), listOf(
             ToolShortcut("Installed apps", "Manage installed apps", Icons.Default.Apps, Tool.APPS),
             ToolShortcut("Signing keys", "APK certificates and keys", Icons.Default.VpnKey, Tool.SIGNKEY)
@@ -364,7 +365,8 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         ToolCategory("Media", "Play network media", Icons.Default.Movie, Color(0xFFE879A8), listOf(
             ToolShortcut("Streaming player", "Play media from a network link", Icons.Default.Movie, Tool.STREAM)
         ))
-    )
+        )
+    }
     val filtered = remember(query, selectedCategory, categories) {
         categories.mapNotNull { category ->
             if (selectedCategory != "All" && category.title != selectedCategory) return@mapNotNull null
