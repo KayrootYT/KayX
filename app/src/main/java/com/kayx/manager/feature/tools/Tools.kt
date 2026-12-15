@@ -191,7 +191,7 @@ fun HexViewerScreen(path: String, onBack: () -> Unit) {
             items(rows) { i ->
                 // File reads are moved off the UI thread. Each visible row owns a short-lived
                 // reader so concurrent lazy-item loads never race on a shared seek position.
-                val line by produceState<String?>(null, path, i, per) {
+                val line by produceState("Loading row…", path, i, per) {
                     value = withContext(Dispatchers.IO) {
                         runCatching {
                             RandomAccessFile(file, "r").use { reader ->
@@ -207,11 +207,11 @@ fun HexViewerScreen(path: String, onBack: () -> Unit) {
                                 }.joinToString("")
                                 "%08X  %s  %s".format(i.toLong() * per, hex, ascii)
                             }
-                        }.getOrNull()
+                        }.getOrElse { "Unable to read row" }
                     }
                 }
                 Text(
-                    line ?: "Loading row…",
+                    line,
                     fontFamily = FontFamily.Monospace,
                     fontSize = if (per > 8) 9.sp else 12.sp,
                     color = Fg.copy(.9f)
