@@ -140,7 +140,8 @@ class MainActivity : ComponentActivity() {
                         Triple(validSafTree, shortcut?.takeIf { it.isFile }, shortcutDirectory ?: savedPath)
                     }
                     selectedSafTree.value = resolved.first
-                    resolved.third?.let { path = it }
+                    // Preserve a path restored by rememberSaveable (for example after rotation).
+                    if (path == null) resolved.third?.let { path = it }
                     if (isFreshLaunch && resolved.second != null) {
                         com.kayx.manager.data.filesystem.ExternalOps.openWith(this@MainActivity, resolved.second)
                     }
