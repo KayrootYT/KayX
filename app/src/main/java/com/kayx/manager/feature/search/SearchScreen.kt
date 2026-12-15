@@ -305,22 +305,24 @@ fun SearchScreen(
                     items(recent, key = { it }) { path ->
                         val file = remember(path) { File(path) }
                         // File metadata checks can touch storage; never run them during composition.
-                        val exists by produceState<Boolean?>(initialValue = null, path) {
-                            value = withContext(Dispatchers.IO) { file.exists() }
+                        val fileState by produceState<Pair<Boolean, Boolean>?>(initialValue = null, path) {
+                            value = withContext(Dispatchers.IO) { file.exists() to file.isDirectory }
                         }
+                        val exists = fileState?.first
+                        val isDirectory = fileState?.second ?: false
                         GlassCard(
                             Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
                             onClick = {
                                 if (exists == true) {
                                     val item = FileItem(path, file.name, file.isDirectory, file.length(), file.lastModified(), file.isHidden)
-                                    if (file.isDirectory) onOpenDirectory(path) else onOpenFile(item)
+                                    if (isDirectory) onOpenDirectory(path) else onOpenFile(item)
                                 }
                             }
                         ) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, false).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                    Icon(searchFileIcon(file.name, false), null, tint = if (exists == true) searchFileTint(file.name, false) else TextMuted, modifier = Modifier.size(25.dp))
+                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(searchFileIcon(file.name, isDirectory), null, tint = if (exists == true) searchFileTint(file.name, false) else TextMuted, modifier = Modifier.size(25.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
