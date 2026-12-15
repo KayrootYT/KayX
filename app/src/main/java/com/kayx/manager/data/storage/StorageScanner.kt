@@ -361,4 +361,7 @@ internal fun filesHaveSameContent(left: File, right: File): Boolean = runCatchin
             true
         }
     }
-}.getOrDefault(false)
+}.getOrElse { error ->
+    if (error is InterruptedException) throw error
+    false
+}
