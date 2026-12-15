@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -293,6 +294,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     var confirmedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var retry by remember { mutableIntStateOf(0) }
     var mode by remember { mutableStateOf("receive") }
+    var receivedListExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(initialFiles) {
         if (initialFiles.isNotEmpty() && mode == "receive") mode = "send"
     }
@@ -559,11 +561,35 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 }
             }
             val received = history.filter { it.direction == "received" }
-            Text("Recently received · ${received.size}", style = MaterialTheme.typography.titleMedium)
-            received.take(8).forEach { entry -> WifiShareHistoryRow(context, entry, onOpen = {
-                val file = File(entry.path)
-                if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
-            }, onMore = { actionEntry = entry }) }
+            if (received.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { receivedListExpanded = !receivedListExpanded }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recently received", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (receivedListExpanded) "${received.size} files" else "Showing ${minOf(2, received.size)} of ${received.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            if (receivedListExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (receivedListExpanded) "Collapse received files" else "Expand received files",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    (if (receivedListExpanded) received else received.take(2)).forEach { entry ->
+                        WifiShareHistoryRow(context, entry, onOpen = {
+                            val file = File(entry.path)
+                            if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
+                        }, onMore = { actionEntry = entry })
+                    }
+                }
+            }
         }
 
         if (mode == "history") {
