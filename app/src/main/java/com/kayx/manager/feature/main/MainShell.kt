@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -198,17 +199,37 @@ private fun TabPage(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun SectionTitle(text: String) =
-    Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
+private fun SectionTitle(
+    text: String,
+    icon: ImageVector? = null,
+    tint: Color = TextMuted
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
+    }
+}
 
 @Composable
-private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+private fun ToolRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tint: Color = Accent,
+    onClick: () -> Unit
+) {
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), onClick = onClick) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = title)
+            com.kayx.manager.ui.Icon3D(icon, tint, size = 40.dp, contentDescription = title)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
@@ -220,14 +241,25 @@ private fun ToolRow(title: String, subtitle: String, icon: ImageVector, onClick:
 }
 
 @Composable
-private fun ToolTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+private fun ToolTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tint: Color = Accent,
+    onClick: () -> Unit
+) {
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp), onClick = onClick) {
         Column(
-            Modifier.fillMaxWidth().height(142.dp).padding(14.dp),
+            Modifier.fillMaxWidth().height(132.dp).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 38.dp, contentDescription = title)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(
+                Modifier.size(48.dp).background(tint.copy(alpha = .10f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                com.kayx.manager.ui.Icon3D(icon, tint, size = 40.dp, contentDescription = title)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
             }
@@ -283,69 +315,174 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
                 }
             }
         }
-        SectionTitle("Inventory")
-        ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch) { onPush("", Tool.INVENTORY) }
-        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
-        SectionTitle("Clean up")
+        SectionTitle("Inventory", Icons.Default.FolderOpen, Color(0xFF4D9EFF))
+        ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch, Color(0xFF4D9EFF)) { onPush("", Tool.INVENTORY) }
+        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz, Color(0xFF38BFC4)) { onPush("", Tool.TRANSFERS) }
+        SectionTitle("Clean up", Icons.Default.CleaningServices, Color(0xFFFFA34D))
         ToolRow(
             "Space cleanup",
             a?.let { "${formatBytes((it.duplicates + it.oldVideos + it.whatsappJunk).distinctBy { f -> f.path }.sumOf { f -> f.size })} can be freed up" }
                 ?: "Duplicates, old videos, junk and more",
-            Icons.Default.CleaningServices
+            Icons.Default.CleaningServices,
+            Color(0xFFFFA34D)
         ) { onPush("", Tool.CLEANUP) }
-        ToolRow("Large files", a?.let { "${it.large.size} files · ${formatBytes(it.large.sumOf { f -> f.size })}" } ?: "100 MB and bigger", Icons.Default.Storage) { onPush("LARGE", Tool.CATEGORY) }
-        ToolRow("Duplicate files", a?.let { "${it.duplicates.size} files · ${formatBytes(it.duplicateBytes)}" } ?: "Identical copies of the same file", Icons.Default.FileCopy) { onPush("DUPES", Tool.CATEGORY) }
-        ToolRow("Old videos", a?.let { "${it.oldVideos.size} files · ${formatBytes(it.oldVideoBytes)}" } ?: "Videos older than 6 months", Icons.Default.VideoLibrary) { onPush("OLDVIDEOS", Tool.CATEGORY) }
-        SectionTitle("Organise")
-        ToolRow("Tags", "Group files with your own labels", Icons.AutoMirrored.Filled.Label) { onPush("", Tool.TAGS) }
-        ToolRow("Private space", "PIN-protected folder", Icons.Default.Lock) { onPush("", Tool.PRIVATE) }
-        SectionTitle("Deleted")
-        ToolRow("Recycle bin", "Restore or permanently delete", Icons.Default.Delete) { onPush("", Tool.RECYCLE) }
+        ToolRow("Large files", a?.let { "${it.large.size} files · ${formatBytes(it.large.sumOf { f -> f.size })}" } ?: "100 MB and bigger", Icons.Default.Storage, Color(0xFFFFA34D)) { onPush("LARGE", Tool.CATEGORY) }
+        ToolRow("Duplicate files", a?.let { "${it.duplicates.size} files · ${formatBytes(it.duplicateBytes)}" } ?: "Identical copies of the same file", Icons.Default.FileCopy, Color(0xFFE87979)) { onPush("DUPES", Tool.CATEGORY) }
+        ToolRow("Old videos", a?.let { "${it.oldVideos.size} files · ${formatBytes(it.oldVideoBytes)}" } ?: "Videos older than 6 months", Icons.Default.VideoLibrary, Color(0xFFE879A8)) { onPush("OLDVIDEOS", Tool.CATEGORY) }
+        SectionTitle("Organise", Icons.AutoMirrored.Filled.Label, Color(0xFFAA8BFF))
+        ToolRow("Tags", "Group files with your own labels", Icons.AutoMirrored.Filled.Label, Color(0xFFAA8BFF)) { onPush("", Tool.TAGS) }
+        ToolRow("Private space", "PIN-protected folder", Icons.Default.Lock, Color(0xFF43C98B)) { onPush("", Tool.PRIVATE) }
+        SectionTitle("Deleted", Icons.Default.Delete, Color(0xFFE87979))
+        ToolRow("Recycle bin", "Restore or permanently delete", Icons.Default.Delete, Color(0xFFE87979)) { onPush("", Tool.RECYCLE) }
     }
 }
 
+private data class ToolShortcut(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val destination: Tool
+)
+
+private data class ToolCategory(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val shortcuts: List<ToolShortcut>
+)
+
 @Composable
 private fun ToolsTab(onPush: (String, Tool) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    val categories = remember {
+        listOf(
+        ToolCategory("Apps & APK", "Installed apps and signing", Icons.Default.Apps, Color(0xFF43C98B), listOf(
+            ToolShortcut("Installed apps", "Manage installed apps", Icons.Default.Apps, Tool.APPS),
+            ToolShortcut("Signing keys", "APK certificates and keys", Icons.Default.VpnKey, Tool.SIGNKEY)
+        )),
+        ToolCategory("File operations", "Track background transfers", Icons.Default.SwapHoriz, Color(0xFF4D9EFF), listOf(
+            ToolShortcut("Transfer history", "Progress, pause, resume and cancel", Icons.Default.SwapHoriz, Tool.TRANSFERS)
+        )),
+        ToolCategory("Developer", "Inspect and reference code", Icons.Default.Code, Color(0xFFAA8BFF), listOf(
+            ToolShortcut("Smali reference", "Browse Dalvik instructions", Icons.Default.Code, Tool.SMALI)
+        )),
+        ToolCategory("System", "Advanced device utilities", Icons.Default.AdminPanelSettings, Color(0xFFFFA34D), listOf(
+            ToolShortcut("Terminal", "Commands and scripts", Icons.Default.Terminal, Tool.TERMINAL),
+            ToolShortcut("Root explorer", "Root / Shizuku access", Icons.Default.AdminPanelSettings, Tool.ROOT)
+        )),
+        ToolCategory("Network & cloud", "Connect and share across devices", Icons.Default.Cloud, Color(0xFF38BFC4), listOf(
+            ToolShortcut("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns, Tool.FTP),
+            ToolShortcut("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud, Tool.CLOUD),
+            ToolShortcut("Wi-Fi Share", "Send and receive using QR", Icons.Default.Wifi, Tool.WIFI_SHARE)
+        )),
+        ToolCategory("Media", "Play network media", Icons.Default.Movie, Color(0xFFE879A8), listOf(
+            ToolShortcut("Streaming player", "Play media from a network link", Icons.Default.Movie, Tool.STREAM)
+        ))
+        )
+    }
+    val filtered = remember(query, selectedCategory, categories) {
+        categories.mapNotNull { category ->
+            if (selectedCategory != "All" && category.title != selectedCategory) return@mapNotNull null
+            val matching = category.shortcuts.filter { shortcut ->
+                query.isBlank() || listOf(category.title, category.subtitle, shortcut.title, shortcut.subtitle)
+                    .any { it.contains(query.trim(), ignoreCase = true) }
+            }
+            if (matching.isEmpty()) null else category.copy(shortcuts = matching)
+        }
+    }
     TabPage("Tools") {
-        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), tint = Accent.copy(alpha = .07f)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 42.dp, contentDescription = "Tools")
+                Box(
+                    Modifier.size(54.dp).background(Accent.copy(alpha = .12f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 44.dp, contentDescription = "Tools")
+                }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Power tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("A clear home for app, file, system, network and media utilities", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("Your toolkit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Useful utilities, neatly organised by task", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text("${categories.sumOf { it.shortcuts.size }} tools · ${categories.size} categories", style = MaterialTheme.typography.labelSmall, color = Accent)
                 }
             }
         }
-        SectionTitle("APPS & APK")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Installed apps", "Manage apps", Icons.Default.Apps) { onPush("", Tool.APPS) } }
-            Box(Modifier.weight(1f)) { ToolTile("Signing keys", "APK certificates", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) } }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            placeholder = { Text("Search tools and categories…") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                }
+            }
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            (listOf("All") + categories.map { it.title }).forEach { label ->
+                FilterChip(
+                    selected = selectedCategory == label,
+                    onClick = { selectedCategory = label },
+                    label = { Text(label) },
+                    leadingIcon = if (selectedCategory == label) ({ Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }) else null
+                )
+            }
         }
-        SectionTitle("FILE OPERATIONS")
-        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
-        SectionTitle("CODE & REFERENCE")
-        ToolRow("Smali reference", "Instruction look-up", Icons.Default.Code) { onPush("", Tool.SMALI) }
-        SectionTitle("SYSTEM")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Terminal", "Commands & scripts", Icons.Default.Terminal) { onPush("", Tool.TERMINAL) } }
-            Box(Modifier.weight(1f)) { ToolTile("Root explorer", "Root / Shizuku access", Icons.Default.AdminPanelSettings) { onPush("", Tool.ROOT) } }
+        if (filtered.isEmpty()) {
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.SearchOff, null, tint = TextMuted, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("No matching tools", fontWeight = FontWeight.SemiBold)
+                    Text("Try another keyword or choose All.", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            filtered.forEach { category ->
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(34.dp).background(category.tint.copy(alpha = .12f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(category.icon, null, tint = category.tint, modifier = Modifier.size(19.dp)) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(category.subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                    Text("${category.shortcuts.size}", style = MaterialTheme.typography.labelMedium, color = category.tint, fontWeight = FontWeight.Bold)
+                }
+                if (category.shortcuts.size == 1) {
+                    val item = category.shortcuts.first()
+                    ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                } else {
+                    category.shortcuts.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { item ->
+                                Box(Modifier.weight(1f)) {
+                                    ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                                }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         }
-        SectionTitle("NETWORK")
-        ToolRow("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud) { onPush("", Tool.CLOUD) } }
-            Box(Modifier.weight(1f)) { ToolTile("Wi-Fi Share", "Send and receive by QR", Icons.Default.Wifi) { onPush("", Tool.WIFI_SHARE) } }
-        }
-        SectionTitle("MEDIA")
-        ToolRow("Streaming player", "Play media from a network link", Icons.Default.Movie) { onPush("", Tool.STREAM) }
-        SectionTitle("FILE TOOLS")
+        SectionTitle("FILE-BASED TOOLS", Icons.Default.Description, Color(0xFFAA8BFF))
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Default.Info, null, tint = Accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Text editor, Hex editor, Archive, APK, DEX, Resources (arsc), Checksums, Image, Audio, Video, Font and more open from a file: choose a file in Files, then Open with…",
+                    "Text editor, Hex editor, Archive, APK, DEX, Resources, Checksums, Image, Audio, Video and Font tools open from Files. Select a file and choose Open with…",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted
                 )
             }
