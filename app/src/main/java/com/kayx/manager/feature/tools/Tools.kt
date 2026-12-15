@@ -3,6 +3,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.ui.theme.Fg
+import com.kayx.manager.ui.theme.TextMuted
 import androidx.compose.ui.platform.LocalContext
 
 import android.graphics.BitmapFactory
