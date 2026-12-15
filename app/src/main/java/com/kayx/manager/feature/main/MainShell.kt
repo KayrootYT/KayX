@@ -322,6 +322,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Installed apps", "Manage apps", Icons.Default.Apps) { onPush("", Tool.APPS) } }
             Box(Modifier.weight(1f)) { ToolTile("Signing keys", "APK certificates", Icons.Default.VpnKey) { onPush("", Tool.SIGNKEY) } }
         }
+        SectionTitle("FILE & CODE")
         ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
         ToolRow("Smali reference", "Instruction look-up", Icons.Default.Code) { onPush("", Tool.SMALI) }
         SectionTitle("SYSTEM")
@@ -329,22 +330,21 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             Box(Modifier.weight(1f)) { ToolTile("Terminal", "Commands & scripts", Icons.Default.Terminal) { onPush("", Tool.TERMINAL) } }
             Box(Modifier.weight(1f)) { ToolTile("Root explorer", "Root / Shizuku access", Icons.Default.AdminPanelSettings) { onPush("", Tool.ROOT) } }
         }
-        SectionTitle("NETWORK & MEDIA")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { ToolTile("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) } }
-            Box(Modifier.weight(1f)) { ToolTile("Streaming player", "Play from a link", Icons.Default.Movie) { onPush("", Tool.STREAM) } }
-        }
+        SectionTitle("NETWORK")
+        ToolRow("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns) { onPush("", Tool.FTP) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { ToolTile("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud) { onPush("", Tool.CLOUD) } }
             Box(Modifier.weight(1f)) { ToolTile("Wi-Fi Share", "Send and receive by QR", Icons.Default.Wifi) { onPush("", Tool.WIFI_SHARE) } }
         }
+        SectionTitle("MEDIA")
+        ToolRow("Streaming player", "Play media from a network link", Icons.Default.Movie) { onPush("", Tool.STREAM) }
         SectionTitle("FILE TOOLS")
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Default.Info, null, tint = Accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Text editor, Hex editor, Archive, APK, DEX, Resources (arsc), Checksums, Image, Font and more open from a file: choose a file in Files, then Open with…",
+                    "Text editor, Hex editor, Archive, APK, DEX, Resources (arsc), Checksums, Image, Audio, Video, Font and more open from a file: choose a file in Files, then Open with…",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted
                 )
             }
