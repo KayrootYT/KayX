@@ -452,7 +452,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                 val categoryExpanded = expandedCategory == category.title || query.isNotBlank() || selectedCategory != "All"
                 Row(
                     Modifier.fillMaxWidth().padding(top = 5.dp)
-                        .clickable { expandedCategory = if (expandedCategory) "" else category.title }
+                        .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
                         .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
