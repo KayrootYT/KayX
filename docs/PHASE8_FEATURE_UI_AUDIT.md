@@ -36,7 +36,7 @@ Audited the repository source tree and cross-checked the main navigation routes,
 | Tools | Terminal, root explorer, Shizuku-backed access | Tools tab; backend selection in Settings | Present; privileged-device verification remains |
 | Tools | FTP, explicit FTPS, SFTP, SMB3 and WebDAV | Tools → Network storage | Present; protocol integration/device tests remain |
 | Tools | Streaming player | Tools → Streaming player | Present |
-| Settings | System/Light/Dark/AMOLED, theme studio, Liquid Glass studio, 3D icons | Settings → Appearance | Present |
+| Settings | System/Light/Dark/AMOLED, appearance material selector, design themes, 3D icons | Settings → Appearance | Present; standalone Liquid Glass Studio removed |
 | Settings | Content-aware folder icons | Settings → Appearance | Added in this phase |
 | Settings | Hidden files, dual-pane defaults, swipe-tab mode, delete confirmation, Recycle Bin policy, operation sounds, default sort | Settings → File manager | Recycle Bin and folder-icon controls were missing and are now exposed |
 | Settings | Filename matching and modified-age filter | Settings → File search | Present |
@@ -58,6 +58,8 @@ Audited the repository source tree and cross-checked the main navigation routes,
 - Pause/resume/cancel controls persist commands for the existing worker. Resume/cancel first verify that the worker is still active; if it is not, the operation is marked for manual review rather than being replayed unsafely.
 - Completed/cancelled/failed history entries can be removed. `NEEDS_REVIEW` records remain visible with explicit inspect-source-and-destination guidance; the UI does not offer a blind retry.
 - Exposed existing persisted settings that had no Settings-screen control: content-aware folder icons, Recycle Bin behavior, editor soft-wrap, code completion, smooth editor mode, and HTML-file tap action.
+- Removed the standalone Liquid Glass Studio screen and its scene/backdrop generator. Shared Liquid Glass rendering used by app icons and the Light/Dark/Transparent appearance selector remains intact.
+- Removed the Studio-only custom scene picker, preview controls, shader tuning screen and its generated scene resources; no file-operation, storage or theme-rendering routes depend on that screen.
 - No new backend toggle was added for automatic cache limits, thumbnail memory trimming, scan caps, or worker safety limits.
 
 ## Safety and regression constraints

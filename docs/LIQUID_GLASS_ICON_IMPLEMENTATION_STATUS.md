@@ -1,12 +1,8 @@
 ## Photorealistic Liquid Glass icon system
 
-- [x] Preserve existing Compose Icon3D as fast path.
-- [x] Add isolated Filament PBR viewport.
-- [x] Bundle local glTF transmission/IOR/volume material.
-- [x] Bundle local studio HDR environment source.
-- [x] Add Clear and Gradient preview backings.
-- [x] Integrate live preview into Theme Studio.
-- [ ] Run CI build, unit tests, security scan and release/minification checks.
-- [ ] Validate GPU compatibility and lifecycle on a physical Android device.
+- [x] Preserve the lightweight Compose icon path for dense grids.
+- [x] Keep the shared runtime glass material renderer used by app icons.
+- [x] Keep Light, Dark and Transparent appearance selection in Settings.
+- [x] Remove the standalone Liquid Glass Studio screen and its scene/backdrop generator; no interactive Studio preview or custom-scene editor remains.
 
-The live 3D renderer is intentionally limited to Theme Studio. Dense icon grids remain on the lightweight Compose path. PR #86's Home preview is not restored.
+The app-wide Liquid Glass icon/material rendering is separate from the removed Studio feature. Dense icon grids continue to use the lightweight Compose path.
