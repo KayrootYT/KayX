@@ -115,6 +115,16 @@ class FileTransferControlTest {
             assertTrue(control.isStopped())
             assertFalse(File(destination, source.name).exists())
             assertTrue(source.exists())
+
+            val moveSource = File(base, "move-source.bin").apply { writeBytes(ByteArray(1024) { 4 }) }
+            val moveControl = FileOps.TransferControl()
+            val moveResult = FileOps.transfer(
+                listOf(moveSource), destination, move = true, policy = Conflict.KEEP_BOTH,
+                onProgress = { _, _, _ -> moveControl.cancel() }, control = moveControl
+            )
+            assertTrue(moveResult.isFailure)
+            assertTrue("Cancellation from progress must prevent fast rename moves", moveSource.exists())
+            assertFalse(File(destination, moveSource.name).exists())
         } finally {
             base.deleteRecursively()
         }
