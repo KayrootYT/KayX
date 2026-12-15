@@ -82,6 +82,7 @@ fun SearchScreen(
     var truncated by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadList(context, HISTORY_KEY)) }
     var recent by remember { mutableStateOf(loadList(context, RECENT_KEY)) }
+    var recentExpanded by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(SortBy.NAME) }
     var showSort by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
@@ -293,16 +294,30 @@ fun SearchScreen(
                 if (recent.isNotEmpty()) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Recently opened", color = Fg, style = MaterialTheme.typography.titleMedium)
-                                Text("Your latest files and folders", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                Modifier.weight(1f).clickable { recentExpanded = !recentExpanded },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Recently opened", color = Fg, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (recentExpanded) "${recent.size} items" else "Showing ${minOf(3, recent.size)} of ${recent.size}",
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Icon(
+                                    if (recentExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = if (recentExpanded) "Collapse recently opened" else "Expand recently opened",
+                                    tint = Accent
+                                )
                             }
                             IconButton(onClick = { recent = emptyList(); saveList(context, RECENT_KEY, recent) }) {
                                 Icon(Icons.Default.DeleteOutline, "Clear recent files", tint = TextMuted)
                             }
                         }
                     }
-                    items(recent, key = { it }) { path ->
+                    items(if (recentExpanded) recent else recent.take(3), key = { it }) { path ->
                         val file = remember(path) { File(path) }
                         val exists = remember(path) { file.exists() }
                         GlassCard(
