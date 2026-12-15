@@ -322,7 +322,7 @@ fun SearchScreen(
                         ) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(45.dp).background(searchFileTint(file.name, isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                    Icon(searchFileIcon(file.name, isDirectory), null, tint = if (exists == true) searchFileTint(file.name, false) else TextMuted, modifier = Modifier.size(25.dp))
+                                    Icon(searchFileIcon(file.name, isDirectory), null, tint = if (exists == true) searchFileTint(file.name, isDirectory) else TextMuted, modifier = Modifier.size(25.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
