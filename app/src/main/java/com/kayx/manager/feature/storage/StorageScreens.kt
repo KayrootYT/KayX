@@ -19,6 +19,7 @@ import androidx.compose.animation.core.Spring
 import java.util.TimeZone
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -788,7 +789,7 @@ private fun CleanupTile(
                     Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     Text(amount, style = MaterialTheme.typography.labelMedium, color = Accent, fontWeight = FontWeight.SemiBold)
                 }
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Open $title",
+                Icon(Icons.Default.ArrowForward, contentDescription = "Open $title",
                     tint = TextMuted, modifier = Modifier.size(18.dp))
             }
         }
