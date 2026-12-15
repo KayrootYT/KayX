@@ -87,6 +87,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val root = Environment.getExternalStorageDirectory()
+    val hasCameraHardware = remember(ctx) { ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var showQrScanner by remember { mutableStateOf(false) }
     var cameraPermissionRequested by remember { mutableStateOf(false) }
     var hasCameraPermission by remember {
@@ -136,7 +137,10 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                         Text("Scan QR code", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(onClick = { showQrScanner = false }) { Icon(Icons.Default.Close, contentDescription = "Close scanner") }
                     }
-                    if (hasCameraPermission) {
+                    if (!hasCameraHardware) {
+                        Icon(Icons.Default.NoPhotography, contentDescription = null, tint = TextMuted, modifier = Modifier.size(44.dp))
+                        Text("This device does not have a camera available for scanning.", color = TextMuted, textAlign = TextAlign.Center)
+                    } else if (hasCameraPermission) {
                         AndroidView(
                             modifier = Modifier.fillMaxWidth().height(300.dp),
                             factory = { viewContext ->
@@ -208,7 +212,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
             Box(Modifier.size(52.dp).clickable {
                 showQrScanner = true
-                if (!hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                if (hasCameraHardware && !hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             }, contentAlignment = Alignment.Center) {
                 com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
             }
