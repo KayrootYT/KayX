@@ -645,15 +645,25 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 TextButton(onClick = {
                     val source = File(entry.path)
                     val clean = File(renameText).name
-                    val target = File(source.parentFile, clean)
-                    if (clean.isBlank() || clean in setOf(".", "..") || target.exists()) {
-                        status = "Invalid name or destination already exists"
-                    } else if (source.renameTo(target)) {
-                        historyStore.updatePath(entry.id, target)
-                        refreshHistory()
-                        status = "Renamed to ${target.name}"
-                        renameEntry = null
-                    } else status = "Rename failed"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            val target = File(source.parentFile, clean)
+                            when {
+                                clean.isBlank() || clean in setOf(".", "..") || target.exists() ->
+                                    "Invalid name or destination already exists"
+                                source.renameTo(target) -> {
+                                    historyStore.updatePath(entry.id, target)
+                                    "Renamed to ${target.name}"
+                                }
+                                else -> "Rename failed"
+                            }
+                        }
+                        status = result
+                        if (result.startsWith("Renamed to ")) {
+                            refreshHistory()
+                            renameEntry = null
+                        }
+                    }
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renameEntry = null }) { Text("Cancel") } }
