@@ -254,7 +254,9 @@ object StorageScanner {
     }
 
     private fun findDuplicates(all: List<ScanFile>): List<ScanFile> {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
         NativeCore.duplicateGroups(all.filter { it.size >= 10 * 1024 }.map { it.path }.toTypedArray())?.let { groups ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
             val byPath = all.associateBy { it.path }
             val res = ArrayList<ScanFile>()
             for (g in groups) {
@@ -268,11 +270,15 @@ object StorageScanner {
         val out = ArrayList<ScanFile>()
         all.filter { it.size >= 10 * 1024 }.groupBy { it.size }.values.filter { it.size > 1 }.forEach { group ->
             val byHash = HashMap<String, MutableList<ScanFile>>()
-            for (s in group) hash(File(s.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(s) }
+            for (s in group) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
+                hash(File(s.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(s) }
+            }
             byHash.values.filter { it.size > 1 }.forEach { same ->
                 // SHA-256 is only a candidate filter; verify actual bytes before reporting duplicates.
                 val exactGroups = ArrayList<MutableList<ScanFile>>()
                 for (candidate in same) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
                     val matching = exactGroups.firstOrNull { group ->
                         filesHaveSameContent(File(candidate.path), File(group.first().path))
                     }
