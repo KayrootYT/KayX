@@ -5,6 +5,7 @@ import java.nio.file.Files
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class StorageSafetyTest {
@@ -59,4 +60,24 @@ class StorageSafetyTest {
         assertFalse(PrivateSpacePin.constantTimeEquals(derived, differentPin))
         assertNotEquals(derived, differentSalt)
     }
+    @Test
+    fun duplicateByteComparisonPropagatesCancellation() {
+        val base = createTempDir(prefix = "kayx-duplicate-cancel-")
+        try {
+            val left = File(base, "left.bin").apply { writeBytes(ByteArray(256 * 1024) { (it % 251).toByte() }) }
+            val right = File(base, "right.bin").apply { writeBytes(left.readBytes()) }
+            Thread.currentThread().interrupt()
+            try {
+                filesHaveSameContent(left, right)
+                fail("Interrupted duplicate comparison must not be reported as a normal mismatch")
+            } catch (_: InterruptedException) {
+                // Expected: cancellation must propagate to the caller.
+            } finally {
+                Thread.interrupted()
+            }
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
 }
