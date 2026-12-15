@@ -196,22 +196,28 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             CatTile("Audio", Icons.Default.GraphicEq, Color(0xFF5A5F6B), cnt(Category.AUDIO)) { onPush(Category.AUDIO.name, Tool.CATEGORY) },
             CatTile("Documents", Icons.Default.Description, Color(0xFFF5B82E), cnt(Category.DOCUMENTS)) { onPush(Category.DOCUMENTS.name, Tool.CATEGORY) },
             CatTile("APKs", Icons.Default.Android, Color(0xFF2ECC71), cnt(Category.APKS)) { onPush(Category.APKS.name, Tool.CATEGORY) },
-            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES)) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) },
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString()) { onTool(Tool.TAGS) },
-            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) },
+            CatTile("Archives", Icons.Default.FolderZip, Color(0xFFF2B01E), cnt(Category.ARCHIVES)) { onPush(Category.ARCHIVES.name, Tool.CATEGORY) }
         )
-        // One shared Liquid Glass container around the complete four-column category grid.
+        Text("File categories", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        // File types stay together; three columns give each label and icon room on phone screens.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(vertical = 14.dp, horizontal = 9.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                cats.chunked(4).forEachIndexed { rowIndex, row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEachIndexed { columnIndex, tile ->
-                            val key = "category-${rowIndex * 4 + columnIndex}-${tile.name}"
-                            CategoryTileView(tile, Modifier.weight(1f))
-                        }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                cats.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { tile -> CategoryTileView(tile, Modifier.weight(1f)) }
                     }
                 }
+            }
+        }
+
+        val organizeTiles = listOf(
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString()) { onTool(Tool.TAGS) },
+            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) }
+        )
+        Text("Organise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
+        GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                organizeTiles.forEach { tile -> CategoryTileView(tile, Modifier.weight(1f)) }
             }
         }
 
