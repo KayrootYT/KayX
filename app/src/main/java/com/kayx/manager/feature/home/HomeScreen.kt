@@ -585,7 +585,7 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (!systemRoot) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!systemRoot && total > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
                 LinearProgressIndicator({ animatedFrac }, Modifier.weight(1f).height(5.dp), color = Accent, trackColor = Fg.copy(.18f))
                 Text("  ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = Accent)
             }
