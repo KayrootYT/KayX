@@ -165,19 +165,57 @@ fun TextEditorScreen(path: String, onBack: () -> Unit) {
 @Composable
 fun HexViewerScreen(path: String, onBack: () -> Unit) {
     val file = remember(path) { File(path) }
-    val raf = remember(path) { runCatching { RandomAccessFile(file, "r") }.getOrNull() }
-    DisposableEffect(path) { onDispose { runCatching { raf?.close() } } }
     ToolScaffold(file.name, onBack) { pad ->
-        if (raf == null || file.length() == 0L) { Center(pad, if (raf == null) "Cannot open file" else "Empty file"); return@ToolScaffold }
-        val per = SettingsStore.hexBytesPerRow
-        val rows = ((file.length() + per - 1) / per).toInt()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, pad.calculateTopPadding() + 4.dp, 16.dp, 24.dp)) {
+        if (!file.isFile || file.length() == 0L) {
+            Center(pad, if (file.isFile) "Empty file" else "Cannot open file")
+            return@ToolScaffold
+        }
+        val per = SettingsStore.hexBytesPerRow.coerceIn(4, 12)
+        val totalRows = (file.length() + per - 1L) / per
+        // LazyColumn uses Int item counts. Keep pathological multi-terabyte files bounded.
+        val rows = totalRows.coerceAtMost(1_000_000L).toInt()
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, pad.calculateTopPadding() + 4.dp, 16.dp, 24.dp)
+        ) {
+            if (totalRows > rows) {
+                item {
+                    Text(
+                        "Showing the first 1,000,000 rows of this very large file.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
+            }
             items(rows) { i ->
-                val buf = ByteArray(per)
-                val n = runCatching { raf.seek(i * per.toLong()); raf.read(buf) }.getOrDefault(0).coerceAtLeast(0)
-                val hex = (0 until per).joinToString(" ") { if (it < n) "%02X".format(buf[it]) else "  " }
-                val ascii = (0 until n).map { val c = buf[it].toInt() and 0xFF; if (c in 32..126) c.toChar() else '.' }.joinToString("")
-                Text("%08X  %s  %s".format(i * per.toLong(), hex, ascii), fontFamily = FontFamily.Monospace, fontSize = if (per > 8) 9.sp else 12.sp, color = Fg.copy(.9f))
+                // File reads are moved off the UI thread. Each visible row owns a short-lived
+                // reader so concurrent lazy-item loads never race on a shared seek position.
+                val line by produceState<String?>(null, path, i, per) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            RandomAccessFile(file, "r").use { reader ->
+                                val buffer = ByteArray(per)
+                                reader.seek(i.toLong() * per)
+                                val count = reader.read(buffer).coerceAtLeast(0)
+                                val hex = (0 until per).joinToString(" ") {
+                                    if (it < count) "%02X".format(buffer[it]) else "  "
+                                }
+                                val ascii = (0 until count).map {
+                                    val char = buffer[it].toInt() and 0xFF
+                                    if (char in 32..126) char.toChar() else '.'
+                                }.joinToString("")
+                                "%08X  %s  %s".format(i.toLong() * per, hex, ascii)
+                            }
+                        }.getOrNull()
+                    }
+                }
+                Text(
+                    line ?: "Loading row…",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (per > 8) 9.sp else 12.sp,
+                    color = Fg.copy(.9f)
+                )
             }
         }
     }
