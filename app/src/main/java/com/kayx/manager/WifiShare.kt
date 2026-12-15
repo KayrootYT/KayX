@@ -469,13 +469,19 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         ) { Text("Cancel") }
                         Button(
                             onClick = {
-                                val chosen = selectedFiles.filter { it.absolutePath in selectedPaths && it.isFile && it.canRead() }
-                                if (chosen.isEmpty()) status = "Select at least one readable file"
-                                else {
-                                    confirmedFiles = chosen
-                                    copied = false
-                                    retry++
-                                    status = "${chosen.size} file(s) ready. Scan QR on the receiving device."
+                                busy = true
+                                scope.launch {
+                                    val chosen = withContext(Dispatchers.IO) {
+                                        selectedFiles.filter { it.absolutePath in selectedPaths && it.isFile && it.canRead() }
+                                    }
+                                    if (chosen.isEmpty()) status = "Select at least one readable file"
+                                    else {
+                                        confirmedFiles = chosen
+                                        copied = false
+                                        retry++
+                                        status = "${chosen.size} file(s) ready. Scan QR on the receiving device."
+                                    }
+                                    busy = false
                                 }
                             },
                             modifier = Modifier.weight(1f), enabled = !busy && selectedPaths.isNotEmpty()
@@ -578,9 +584,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             } else {
                 history.forEach { entry ->
                     WifiShareHistoryRow(context, entry, onOpen = {
-                        val file = File(entry.path)
-                        if (file.isFile) ExternalOps.openWith(context, file)
-                        else status = "File is missing from its recorded location"
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) { File(entry.path).takeIf { it.isFile } }
+                            if (file != null) ExternalOps.openWith(context, file)
+                            else status = "File is missing from its recorded location"
+                        }
                     }, onMore = { actionEntry = entry })
                 }
             }
@@ -614,8 +622,13 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = {
-                        val file = File(entry.path); actionEntry = null
-                        if (file.isFile) ExternalOps.openWith(context, file)
+                        val path = entry.path
+                        actionEntry = null
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) { File(path).takeIf { it.isFile } }
+                            if (file != null) ExternalOps.openWith(context, file)
+                            else status = "File is missing from its recorded location"
+                        }
                     }) { Text("Open") }
                     TextButton(onClick = { detailsEntry = entry; actionEntry = null }) { Text("File details") }
                     TextButton(onClick = {
