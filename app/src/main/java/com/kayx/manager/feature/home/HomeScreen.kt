@@ -7,6 +7,8 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Environment
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -29,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +59,10 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -76,8 +84,44 @@ import kotlinx.coroutines.runInterruptible
 @Composable
 fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -> Unit = {}, onPush: (String, Tool) -> Unit = { _, _ -> }, onOpen: (String) -> Unit, onSearch: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val root = Environment.getExternalStorageDirectory()
     var showQrScanner by remember { mutableStateOf(false) }
+    var cameraPermissionRequested by remember { mutableStateOf(false) }
+    var hasCameraPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var scannerView by remember { mutableStateOf<DecoratedBarcodeView?>(null) }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCameraPermission = granted
+        if (!granted) Toast.makeText(ctx, "Camera permission is required to scan codes", Toast.LENGTH_LONG).show()
+    }
+
+    // The camera must be paused whenever the Activity leaves the foreground.
+    DisposableEffect(lifecycleOwner, showQrScanner, hasCameraPermission, scannerView) {
+        val view = scannerView
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    hasCameraPermission = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (showQrScanner && hasCameraPermission) view?.resume()
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> view?.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (showQrScanner && hasCameraPermission && view != null &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            view.resume()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view?.pause()
+        }
+    }
+
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
@@ -91,28 +135,58 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                         Text("Scan QR code", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(onClick = { showQrScanner = false }) { Icon(Icons.Default.Close, contentDescription = "Close scanner") }
                     }
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                        factory = { viewContext ->
-                            DecoratedBarcodeView(viewContext).apply {
-                                decodeSingle(object : BarcodeCallback {
-                                    override fun barcodeResult(result: com.journeyapps.barcodescanner.BarcodeResult?) {
-                                        val scanned = result?.text?.takeIf { it.isNotBlank() } ?: return
-                                        post {
-                                            val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
-                                            Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
-                                            showQrScanner = false
+                    if (hasCameraPermission) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxWidth().height(300.dp),
+                            factory = { viewContext ->
+                                DecoratedBarcodeView(viewContext).apply {
+                                    decodeSingle(object : BarcodeCallback {
+                                        override fun barcodeResult(result: com.journeyapps.barcodescanner.BarcodeResult?) {
+                                            val scanned = result?.text?.takeIf { it.isNotBlank() } ?: return
+                                            post {
+                                                val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
+                                                Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
+                                                showQrScanner = false
+                                            }
                                         }
-                                    }
-                                    override fun possibleResultPoints(points: List<com.google.zxing.ResultPoint>?) = Unit
-                                })
-                                resume()
+                                        override fun possibleResultPoints(points: List<com.google.zxing.ResultPoint>?) = Unit
+                                    })
+                                    scannerView = this
+                                }
+                            },
+                            onRelease = { view ->
+                                view.pause()
+                                if (scannerView === view) scannerView = null
                             }
-                        },
-                        onRelease = { it.pause() }
-                    )
-                    Text("Point your camera at a QR code or barcode", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        )
+                        Text("Point your camera at a QR code or barcode", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    } else {
+                        Icon(Icons.Default.NoPhotography, contentDescription = null, tint = TextMuted, modifier = Modifier.size(44.dp))
+                        Text(
+                            "KayX needs camera access to scan QR codes and barcodes.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center
+                        )
+                        Button(onClick = {
+                            cameraPermissionRequested = true
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }) {
+                            Text(if (cameraPermissionRequested) "Try camera permission again" else "Allow camera access")
+                        }
+                        if (cameraPermissionRequested) {
+                            TextButton(onClick = {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = android.net.Uri.fromParts("package", ctx.packageName, null)
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                ctx.startActivity(intent)
+                            }) {
+                                Text("Open app settings")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -131,7 +205,10 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
                 Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
-            Box(Modifier.size(52.dp).clickable { showQrScanner = true }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).clickable {
+                showQrScanner = true
+                if (!hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }, contentAlignment = Alignment.Center) {
                 com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
             }
             Spacer(Modifier.width(9.dp))
