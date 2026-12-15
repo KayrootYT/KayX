@@ -288,8 +288,15 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
+        // Resolve tagged paths away from composition; the observable snapshot refreshes this count.
+        val tagSnapshot = TagStore.tags
+        val taggedFileCount by produceState(initialValue = 0, tagSnapshot) {
+            value = withContext(Dispatchers.IO) {
+                tagSnapshot.values.asSequence().flatten().distinct().count { File(it).exists() }
+            }
+        }
         val organizeTiles = listOf(
-            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), TagStore.totalFiles().toString()) { onTool(Tool.TAGS) },
+            CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), taggedFileCount.toString()) { onTool(Tool.TAGS) },
             CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) }
         )
         Text("Organise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
@@ -350,16 +357,18 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val savedHome = SettingsStore.homePath
-                val homeLocationValid = remember(savedHome, ctx) {
-                    savedHome.isNotBlank() && (
-                        File(savedHome).isDirectory ||
-                            runCatching {
-                                val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
-                                    as? com.kayx.manager.data.filesystem.StorageLocation.Saf
-                                saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
-                                    .contains(android.net.Uri.parse(saf.treeUri))
-                            }.getOrDefault(false)
-                    )
+                val homeLocationValid by produceState(initialValue = false, savedHome, ctx) {
+                    value = withContext(Dispatchers.IO) {
+                        savedHome.isNotBlank() && (
+                            File(savedHome).isDirectory ||
+                                runCatching {
+                                    val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
+                                        as? com.kayx.manager.data.filesystem.StorageLocation.Saf
+                                    saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
+                                        .contains(android.net.Uri.parse(saf.treeUri))
+                                }.getOrDefault(false)
+                        )
+                    }
                 }
                 val homeTarget = if (homeLocationValid) savedHome else root.absolutePath
                 val homeStatsPath = if (homeTarget.startsWith("/")) homeTarget else root.absolutePath
@@ -531,9 +540,16 @@ private fun CategoryTileView(
 
 @Composable
 private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path: String, onClick: () -> Unit) {
-    val stat = remember(path) { runCatching { StatFs(path) }.getOrNull() }
-    val total = stat?.totalBytes ?: 0L
-    val avail = stat?.availableBytes ?: 0L
+    val storageStats by produceState<Pair<Long, Long>?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val stat = StatFs(path)
+                stat.totalBytes to stat.availableBytes
+            }.getOrNull()
+        }
+    }
+    val total = storageStats?.first ?: 0L
+    val avail = storageStats?.second ?: 0L
     val used = (total - avail).coerceAtLeast(0L)
     val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val animatedFrac by animateFloatAsState(
@@ -580,13 +596,15 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
 
 @Composable
 private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
-    val snapshot = remember(path) {
-        runCatching {
-            val fs = StatFs(path)
-            val total = fs.totalBytes.coerceAtLeast(0L)
-            val free = fs.availableBytes.coerceIn(0L, total)
-            Triple(total, free, (total - free).coerceAtLeast(0L))
-        }.getOrNull()
+    val snapshot by produceState<Triple<Long, Long, Long>?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val fs = StatFs(path)
+                val total = fs.totalBytes.coerceAtLeast(0L)
+                val free = fs.availableBytes.coerceIn(0L, total)
+                Triple(total, free, (total - free).coerceAtLeast(0L))
+            }.getOrNull()
+        }
     }
     val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), onClick = onClick) {
