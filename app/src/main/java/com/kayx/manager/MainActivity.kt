@@ -142,8 +142,9 @@ class MainActivity : ComponentActivity() {
                     selectedSafTree.value = resolved.first
                     // Preserve a path restored by rememberSaveable (for example after rotation).
                     if (path == null) resolved.third?.let { path = it }
-                    if (isFreshLaunch && resolved.second != null) {
-                        com.kayx.manager.data.filesystem.ExternalOps.openWith(this@MainActivity, resolved.second)
+                    val launchFile = resolved.second
+                    if (isFreshLaunch && launchFile != null) {
+                        com.kayx.manager.data.filesystem.ExternalOps.openWith(this@MainActivity, launchFile)
                     }
                 }
                 var stack by rememberSaveable(stateSaver = ToolStackSaver) { mutableStateOf(listOf<Pair<String, Tool>>()) }
