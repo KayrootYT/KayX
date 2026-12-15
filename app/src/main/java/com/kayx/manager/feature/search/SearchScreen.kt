@@ -315,7 +315,7 @@ fun SearchScreen(
                             shape = RoundedCornerShape(18.dp),
                             onClick = {
                                 if (exists == true) {
-                                    val item = FileItem(path, file.name, file.isDirectory, file.length(), file.lastModified(), file.isHidden)
+                                    val item = FileItem(path, file.name, isDirectory, file.length(), file.lastModified(), file.isHidden)
                                     if (isDirectory) onOpenDirectory(path) else onOpenFile(item)
                                 }
                             }
