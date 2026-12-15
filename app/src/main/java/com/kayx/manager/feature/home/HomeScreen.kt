@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.kayx.manager.data.filesystem.RecentFiles
@@ -81,11 +82,13 @@ import com.kayx.manager.data.storage.MediaCounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -> Unit = {}, onPush: (String, Tool) -> Unit = { _, _ -> }, onOpen: (String) -> Unit, onSearch: () -> Unit = {}) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val homeScope = rememberCoroutineScope()
     val root = Environment.getExternalStorageDirectory()
     val hasCameraHardware = remember(ctx) { ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var showQrScanner by remember { mutableStateOf(false) }
@@ -324,8 +327,11 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
         fun open(target: QuickAccess.Target) {
-            val f = QuickAccess.firstExisting(target)
-            if (f != null) onOpen(f.absolutePath) else Toast.makeText(ctx, "${target.name} folder not found", Toast.LENGTH_SHORT).show()
+            homeScope.launch {
+                val folder = withContext(Dispatchers.IO) { QuickAccess.firstExisting(target) }
+                if (folder != null) onOpen(folder.absolutePath)
+                else Toast.makeText(ctx, "${target.name} folder not found", Toast.LENGTH_SHORT).show()
+            }
         }
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
@@ -342,7 +348,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath) {
+                homeScope.launch {
+                    withContext(Dispatchers.IO) { folder.mkdirs() }
+                    onOpen(folder.absolutePath)
+                }
+            }
         }
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
