@@ -199,8 +199,22 @@ private fun TabPage(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun SectionTitle(text: String) =
-    Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
+private fun SectionTitle(
+    text: String,
+    icon: ImageVector? = null,
+    tint: Color = TextMuted
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
+    }
+}
 
 @Composable
 private fun ToolRow(
@@ -301,24 +315,25 @@ private fun StorageTab(onPush: (String, Tool) -> Unit) {
                 }
             }
         }
-        SectionTitle("Inventory")
-        ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch) { onPush("", Tool.INVENTORY) }
-        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz) { onPush("", Tool.TRANSFERS) }
-        SectionTitle("Clean up")
+        SectionTitle("Inventory", Icons.Default.FolderOpen, Color(0xFF4D9EFF))
+        ToolRow("Storage inventory", "Scan local storage and granted SAF folders · bounded and cancellable", Icons.Default.ManageSearch, Color(0xFF4D9EFF)) { onPush("", Tool.INVENTORY) }
+        ToolRow("Transfer history", "Background copy/move progress, pause, resume and cancel", Icons.Default.SwapHoriz, Color(0xFF38BFC4)) { onPush("", Tool.TRANSFERS) }
+        SectionTitle("Clean up", Icons.Default.CleaningServices, Color(0xFFFFA34D))
         ToolRow(
             "Space cleanup",
             a?.let { "${formatBytes((it.duplicates + it.oldVideos + it.whatsappJunk).distinctBy { f -> f.path }.sumOf { f -> f.size })} can be freed up" }
                 ?: "Duplicates, old videos, junk and more",
-            Icons.Default.CleaningServices
+            Icons.Default.CleaningServices,
+            Color(0xFFFFA34D)
         ) { onPush("", Tool.CLEANUP) }
-        ToolRow("Large files", a?.let { "${it.large.size} files · ${formatBytes(it.large.sumOf { f -> f.size })}" } ?: "100 MB and bigger", Icons.Default.Storage) { onPush("LARGE", Tool.CATEGORY) }
-        ToolRow("Duplicate files", a?.let { "${it.duplicates.size} files · ${formatBytes(it.duplicateBytes)}" } ?: "Identical copies of the same file", Icons.Default.FileCopy) { onPush("DUPES", Tool.CATEGORY) }
-        ToolRow("Old videos", a?.let { "${it.oldVideos.size} files · ${formatBytes(it.oldVideoBytes)}" } ?: "Videos older than 6 months", Icons.Default.VideoLibrary) { onPush("OLDVIDEOS", Tool.CATEGORY) }
-        SectionTitle("Organise")
-        ToolRow("Tags", "Group files with your own labels", Icons.AutoMirrored.Filled.Label) { onPush("", Tool.TAGS) }
-        ToolRow("Private space", "PIN-protected folder", Icons.Default.Lock) { onPush("", Tool.PRIVATE) }
-        SectionTitle("Deleted")
-        ToolRow("Recycle bin", "Restore or permanently delete", Icons.Default.Delete) { onPush("", Tool.RECYCLE) }
+        ToolRow("Large files", a?.let { "${it.large.size} files · ${formatBytes(it.large.sumOf { f -> f.size })}" } ?: "100 MB and bigger", Icons.Default.Storage, Color(0xFFFFA34D)) { onPush("LARGE", Tool.CATEGORY) }
+        ToolRow("Duplicate files", a?.let { "${it.duplicates.size} files · ${formatBytes(it.duplicateBytes)}" } ?: "Identical copies of the same file", Icons.Default.FileCopy, Color(0xFFE87979)) { onPush("DUPES", Tool.CATEGORY) }
+        ToolRow("Old videos", a?.let { "${it.oldVideos.size} files · ${formatBytes(it.oldVideoBytes)}" } ?: "Videos older than 6 months", Icons.Default.VideoLibrary, Color(0xFFE879A8)) { onPush("OLDVIDEOS", Tool.CATEGORY) }
+        SectionTitle("Organise", Icons.AutoMirrored.Filled.Label, Color(0xFFAA8BFF))
+        ToolRow("Tags", "Group files with your own labels", Icons.AutoMirrored.Filled.Label, Color(0xFFAA8BFF)) { onPush("", Tool.TAGS) }
+        ToolRow("Private space", "PIN-protected folder", Icons.Default.Lock, Color(0xFF43C98B)) { onPush("", Tool.PRIVATE) }
+        SectionTitle("Deleted", Icons.Default.Delete, Color(0xFFE87979))
+        ToolRow("Recycle bin", "Restore or permanently delete", Icons.Default.Delete, Color(0xFFE87979)) { onPush("", Tool.RECYCLE) }
     }
 }
 
@@ -461,7 +476,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                 }
             }
         }
-        SectionTitle("FILE-BASED TOOLS")
+        SectionTitle("FILE-BASED TOOLS", Icons.Default.Description, Color(0xFFAA8BFF))
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Default.Info, null, tint = Accent, modifier = Modifier.size(22.dp))
