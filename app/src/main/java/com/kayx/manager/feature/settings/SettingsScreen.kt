@@ -38,6 +38,7 @@ import com.kayx.manager.data.settings.KayXDesignTheme
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.domain.model.SearchMode
 import com.kayx.manager.domain.model.SortBy
+import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.ios.*
 import com.kayx.manager.ui.theme.LocalPalette
@@ -116,7 +117,25 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            IosLargeTitle("Settings")
+            KayXPageHeader(
+                title = "Settings",
+                eyebrow = "KAYX CONTROL CENTER",
+                subtitle = "Personalize the way your file workspace looks and behaves",
+                modifier = Modifier.padding(horizontal = 20.dp),
+                actions = {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 46.dp, contentDescription = "Settings controls")
+                }
+            )
+            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp), tint = p.accent) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelSmall, color = p.accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text("KayX preferences", style = MaterialTheme.typography.titleMedium, color = p.fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Version $versionName · Build $versionCode", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                    }
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 42.dp, contentDescription = null)
+                }
+            }
 
             // ---------------- Appearance ----------------
             IosSection("Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.") {
