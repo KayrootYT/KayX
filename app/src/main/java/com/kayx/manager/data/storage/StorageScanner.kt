@@ -108,6 +108,10 @@ object MediaCounts {
 }
 
 object StorageScanner {
+    /** Hard ceiling shared by MediaStore, native and Kotlin fallback scans. */
+    const val MAX_SCAN_FILES = 50_000
+    private const val MAX_DUPLICATE_CANDIDATES = 500
+    private const val MAX_DUPLICATE_HASH_BYTES = 512L * 1024 * 1024
     private const val LARGE_BYTES = 100L * 1024 * 1024
     private const val OLD_VIDEO_MS = 180L * 24 * 3600 * 1000
     private val lock = Any()
@@ -153,7 +157,8 @@ object StorageScanner {
     private fun fromMediaStore(root: File): List<ScanFile>? {
         val ctx = appCtx ?: run { status = "No context"; return null }
         return try {
-            val out = ArrayList<ScanFile>(20_000)
+            val out = ArrayList<ScanFile>(minOf(MAX_SCAN_FILES, 8_192))
+            var capped = false
             val q = ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
                 "${MediaStore.MediaColumns.SIZE} > 0 AND ${MediaStore.MediaColumns.DATA} LIKE ?", arrayOf(root.path + "/%"), null)
             if (q == null) { status = "MediaStore returned null"; return null }
@@ -162,13 +167,15 @@ object StorageScanner {
                 val skip = root.path + "/Android/"
                 while (it.moveToNext()) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
+                    if (out.size >= MAX_SCAN_FILES) { capped = true; break }
                     val path = it.getString(ip) ?: continue
                     if (path.startsWith(skip) || path.contains("/.")) continue
                     out.add(ScanFile(path, it.getLong(isz), it.getLong(id) * 1000, Category.of(path.substringAfterLast('/'))))
                     progress.set(out.size)
                 }
             }
-            if (out.size < 50) { status = "MediaStore gave only ${out.size} files, scanning folders"; null } else { status = "MediaStore"; out }
+            if (out.size < 50) { status = "MediaStore gave only ${out.size} files, scanning folders"; null }
+            else { status = if (capped) "MediaStore · capped at $MAX_SCAN_FILES files" else "MediaStore"; out }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             throw e
@@ -188,7 +195,7 @@ object StorageScanner {
             if (p.size == 3) out.add(ScanFile(p[2], p[0].toLongOrNull() ?: 0L, p[1].toLongOrNull() ?: 0L, Category.of(p[2].substringAfterLast('/'))))
         }
         progress.set(out.size)
-        status = "Rust scan"
+        status = if (out.size >= MAX_SCAN_FILES) "Rust scan · capped at $MAX_SCAN_FILES files" else "Rust scan"
         return out
     }
 
@@ -203,6 +210,7 @@ object StorageScanner {
             root,
             maxDepth = 22,
             parallelism = 4,
+            maxFiles = MAX_SCAN_FILES,
             onFileFound = { progress.incrementAndGet() },
             includeDirectory = ::includeDirectory
         )
@@ -211,6 +219,7 @@ object StorageScanner {
             if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
             results += ScanFile(file.absolutePath, file.length(), file.lastModified(), Category.of(file.name))
         }
+        if (files.size >= MAX_SCAN_FILES) status = "Folder scan · capped at $MAX_SCAN_FILES files"
         return results
     }
 
@@ -255,27 +264,35 @@ object StorageScanner {
 
     private fun findDuplicates(all: List<ScanFile>): List<ScanFile> {
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
-        NativeCore.duplicateGroups(all.filter { it.size >= 10 * 1024 }.map { it.path }.toTypedArray())?.let { groups ->
+        // Duplicate analysis is deliberately a bounded sample: never hash every file on disk.
+        val candidates = all.asSequence().filter { it.size >= 10 * 1024 }
+            .take(MAX_DUPLICATE_CANDIDATES).toList()
+        NativeCore.duplicateGroups(candidates.map { it.path }.toTypedArray())?.let { groups ->
             if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
-            val byPath = all.associateBy { it.path }
+            val byPath = candidates.associateBy { it.path }
             val res = ArrayList<ScanFile>()
             for (g in groups) {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
                 val files = g.split('\u001f').mapNotNull { byPath[it] }
-                // keep the oldest copy as the original
                 if (files.size > 1) res += files.sortedBy { it.modified }.drop(1)
             }
-            return res.sortedByDescending { it.size }
+            return res.sortedByDescending { it.size }.take(MAX_DUPLICATE_CANDIDATES)
         }
         val out = ArrayList<ScanFile>()
-        all.filter { it.size >= 10 * 1024 }.groupBy { it.size }.values.filter { it.size > 1 }.forEach { group ->
+        var hashedCount = 0
+        var hashedBytes = 0L
+        val buckets = candidates.groupBy { it.size }.values.filter { it.size > 1 }
+        for (group in buckets) {
             val byHash = HashMap<String, MutableList<ScanFile>>()
-            for (s in group) {
+            for (file in group) {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
-                hash(File(s.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(s) }
+                if (hashedCount >= MAX_DUPLICATE_CANDIDATES ||
+                    file.size > MAX_DUPLICATE_HASH_BYTES - hashedBytes) break
+                hashedCount++
+                hashedBytes += file.size
+                hash(File(file.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(file) }
             }
             byHash.values.filter { it.size > 1 }.forEach { same ->
-                // SHA-256 is only a candidate filter; verify actual bytes before reporting duplicates.
                 val exactGroups = ArrayList<MutableList<ScanFile>>()
                 for (candidate in same) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
@@ -285,14 +302,13 @@ object StorageScanner {
                     if (matching != null) matching += candidate else exactGroups += mutableListOf(candidate)
                 }
                 exactGroups.filter { it.size > 1 }.forEach { exact ->
-                    // keep the oldest copy as the original
                     out += exact.sortedBy { it.modified }.drop(1)
                 }
             }
+            if (hashedCount >= MAX_DUPLICATE_CANDIDATES || hashedBytes >= MAX_DUPLICATE_HASH_BYTES) break
         }
-        return out.sortedByDescending { it.size }
+        return out.sortedByDescending { it.size }.take(MAX_DUPLICATE_CANDIDATES)
     }
-
     private fun hash(f: File): String? = runCatching {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().buffered().use { ins ->
