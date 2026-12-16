@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -28,11 +34,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kayx.manager.data.storage.OfflineStorageInventory
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXMetricTile
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.glass.glassBackground
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -101,14 +111,19 @@ fun StorageInventoryScreen(onBack: () -> Unit) {
         Modifier.fillMaxSize().glassBackground().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Storage inventory", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            OutlinedButton(onClick = onBack) { Text("Back") }
-        }
-        Text(
-            "A bounded inventory of readable shared storage and folders you have granted through SAF. This scan is read-only.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        KayXPageHeader(
+            title = "Storage inventory",
+            eyebrow = "DEVICE INTELLIGENCE",
+            subtitle = "A read-only, bounded view of shared storage and folders granted through SAF",
+            leading = {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    androidx.compose.material3.Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                }
+            },
+            actions = {
+                com.kayx.manager.ui.Icon3D(Icons.Default.Storage, MaterialTheme.colorScheme.primary,
+                    size = 44.dp, contentDescription = "Storage inventory")
+            }
         )
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -142,21 +157,58 @@ fun StorageInventoryScreen(onBack: () -> Unit) {
             }
         }
         result?.let { inventory ->
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("${inventory.entries.size} entries · ${formatBytes(inventory.totalBytes)}", style = MaterialTheme.typography.titleMedium)
-                    Text("${inventory.largeFiles.size} large · ${inventory.oldFiles.size} old · ${inventory.duplicateCandidates.size} duplicate candidates · ${inventory.duplicateGroups.size} duplicate groups", style = MaterialTheme.typography.bodySmall)
-                    Text("${inventory.scannedRoots} roots scanned · ${inventory.inaccessibleRoots} inaccessible", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (inventory.truncated) Text("Partial inventory — resume scan to continue.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KayXMetricTile(
+                        label = "Entries",
+                        value = inventory.entries.size.toString(),
+                        icon = Icons.Default.Folder,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                        detail = formatBytes(inventory.totalBytes)
+                    )
+                    KayXMetricTile(
+                        label = "Large files",
+                        value = inventory.largeFiles.size.toString(),
+                        icon = Icons.Default.Storage,
+                        tint = Color(0xFFE29A47),
+                        modifier = Modifier.weight(1f)
+                    )
+                    KayXMetricTile(
+                        label = "Duplicate groups",
+                        value = inventory.duplicateGroups.size.toString(),
+                        icon = Icons.Default.ContentCopy,
+                        tint = Color(0xFF8A82E8),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.kayx.manager.ui.Icon3D(Icons.Default.WarningAmber, MaterialTheme.colorScheme.primary,
+                            size = 30.dp, contentDescription = "Scan coverage")
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${inventory.scannedRoots} roots scanned · ${inventory.inaccessibleRoots} inaccessible",
+                                style = MaterialTheme.typography.labelMedium)
+                            if (inventory.truncated) Text("Partial inventory — resume scan to continue.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
             Text("Largest files", style = MaterialTheme.typography.titleSmall)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(inventory.largeFiles.take(200), key = { it.key }) { entry ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(11.dp)) {
-                            Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                            Text(formatBytes(entry.size) + " · " + entry.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            com.kayx.manager.ui.Icon3D(Icons.Default.Storage, MaterialTheme.colorScheme.primary,
+                                size = 34.dp, contentDescription = "Large file")
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                Text(formatBytes(entry.size) + " · " + entry.path, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            }
                         }
                     }
                 }
