@@ -75,10 +75,22 @@ private enum class MainTab(val label: String, val icon: ImageVector, val lightAr
 fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (String) -> Unit, onPush: (String, Tool) -> Unit, onOpenExternal: (String) -> Unit = {}) {
     val darkTheme = isKayXDark()
     val amoledTheme = SettingsStore.themeMode == com.kayx.manager.data.settings.ThemeMode.AMOLED
-    var tab by rememberSaveable { mutableStateOf(0) }
+    // Keep a real tab history instead of forcing every Back press to Files/Home.
+    // A compact string keeps the history saveable across recreation and process restore.
+    var tabHistoryState by rememberSaveable { mutableStateOf("0") }
+    val tabHistory = tabHistoryState.split(',').mapNotNull { it.toIntOrNull() }
+        .filter { it in MainTab.values().indices }.ifEmpty { listOf(0) }
+    val tab = tabHistory.last()
+    val navigateToTab: (Int) -> Unit = { destination ->
+        if (destination in MainTab.values().indices && destination != tab) {
+            tabHistoryState = (tabHistory + destination).takeLast(16).joinToString(",")
+        }
+    }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searchOpen) { searchOpen = false }
-    BackHandler(enabled = !searchOpen && tab != 0) { tab = 0 }
+    BackHandler(enabled = !searchOpen && tabHistory.size > 1) {
+        tabHistoryState = tabHistory.dropLast(1).joinToString(",")
+    }
     Column(Modifier.fillMaxSize().glassBackground()) {
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) {
             AnimatedContent(
@@ -112,7 +124,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                         }
                     )
                 } else HomeScreen(
-                    onSettings = { tab = 3 },
+                    onSettings = { navigateToTab(3) },
                     onApps = { onPush("", Tool.APPS) },
                     onTool = { onPush("", it) },
                     onPush = onPush,
@@ -123,7 +135,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                 MainTab.TOOLS -> ToolsTab(onPush)
                 MainTab.SETTINGS -> SettingsScreen(
                     storageGranted, onManageStorage,
-                    onBack = { tab = 0 },
+                    onBack = { if (tabHistory.size > 1) tabHistoryState = tabHistory.dropLast(1).joinToString(",") },
                     showBack = false,
                     onOpenCloudStorage = { onPush("", Tool.CLOUD) }
                 )
@@ -152,7 +164,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                                 Brush.verticalGradient(listOf(Accent.copy(alpha = if (darkTheme) .25f else .15f), Color.White.copy(alpha = if (darkTheme) .07f else .66f))),
                                 RoundedCornerShape(22.dp)
                             ).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(if (darkTheme) .30f else .92f), Accent.copy(.24f), Color.White.copy(.18f))), RoundedCornerShape(22.dp)) else Modifier)
-                            .clickable(interactionSource = navInteraction, indication = null) { tab = i }
+                            .clickable(interactionSource = navInteraction, indication = null) { navigateToTab(i) }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
