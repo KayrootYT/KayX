@@ -116,4 +116,21 @@ class BoundedFileTreeWalkerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun stopsAtTheConfiguredFileLimitAcrossConcurrentWorkers() {
+        val root = Files.createTempDirectory("kayx-file-limit").toFile()
+        try {
+            repeat(120) { index ->
+                File(root, "folder-$index").apply { mkdirs() }
+                    .let { File(it, "item.txt").writeText("x") }
+            }
+            val progress = AtomicInteger()
+            val result = walkFilesBounded(root, maxDepth = 2, parallelism = 4, maxFiles = 17,
+                onFileFound = { progress.incrementAndGet() })
+            assertEquals(17, result.size)
+            assertEquals(17, progress.get())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
