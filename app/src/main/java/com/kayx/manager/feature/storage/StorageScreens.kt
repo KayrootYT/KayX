@@ -18,6 +18,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import java.util.TimeZone
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -446,6 +449,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     var showUnused by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var usageOk by remember { mutableStateOf(hasUsageAccess(ctx)) }
+    var showTutorial by remember { mutableStateOf(!SettingsStore.cleanupTutorialSeen) }
 
     val analysis by produceState<CleanupAnalysis?>(StorageScanner.cachedAnalysis(), refresh) {
         value = withContext(Dispatchers.IO) { StorageScanner.analyze() }
@@ -472,6 +476,9 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
     }
 
     ToolScaffold("Space cleanup", onBack, snack, actions = {
+        IconButton(onClick = { showTutorial = true }) {
+            Icon(Icons.Default.HelpOutline, contentDescription = "Space cleanup tutorial")
+        }
         IconButton(onClick = { if (!deleting) { refresh++; freed = null } }, enabled = !deleting) {
             Icon(Icons.Default.Refresh, contentDescription = "Refresh cleanup scan")
         }
@@ -482,7 +489,23 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Premium recovery summary with restrained depth and a lightweight spring response.
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent) {
+            GlassCard(
+                Modifier.fillMaxWidth().pointerInput(deleting) {
+                    var horizontalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount -> horizontalDrag += amount; change.consume() },
+                        onDragEnd = {
+                            when {
+                                horizontalDrag > 80f && !deleting -> { refresh++; freed = null }
+                                horizontalDrag < -80f -> showTutorial = true
+                            }
+                            horizontalDrag = 0f
+                        },
+                        onDragCancel = { horizontalDrag = 0f }
+                    )
+                },
+                shape = RoundedCornerShape(28.dp), tint = Accent
+            ) {
                 Column(
                     Modifier.fillMaxWidth().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -650,6 +673,78 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                 }
             }
         }
+    }
+
+
+    if (showTutorial) {
+        AlertDialog(
+            onDismissRequest = {
+                showTutorial = false
+                SettingsStore.markCleanupTutorialSeen()
+            },
+            shape = RoundedCornerShape(26.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Explore, Accent, size = 38.dp,
+                        contentDescription = "Cleanup guide")
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Space cleanup guide")
+                        Text("A faster, safer way to reclaim storage",
+                            style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                    }
+                }
+            },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.SwipeRight, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Swipe right on the recovery card", fontWeight = FontWeight.SemiBold)
+                            Text("Run a fresh storage analysis. Swipe left to reopen this guide.",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.TouchApp, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Tap a category", fontWeight = FontWeight.SemiBold)
+                            Text("Open Images, Videos, Audio, Documents, APKs, Archives or Large files.",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.FactCheck, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Review before deleting", fontWeight = FontWeight.SemiBold)
+                            Text("Check the candidate list and confirm permanent deletion. Duplicate review keeps one original copy.",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Your files stay in control", fontWeight = FontWeight.SemiBold)
+                            Text("Unused-app suggestions never uninstall silently. Android always asks for confirmation.",
+                                style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTutorial = false
+                    SettingsStore.markCleanupTutorialSeen()
+                }) { Text("Got it") }
+            }
+        )
     }
 
     confirm?.let { (title, files) ->
