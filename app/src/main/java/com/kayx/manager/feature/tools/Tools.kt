@@ -54,6 +54,7 @@ import com.kayx.manager.data.checksum.ChecksumRepository
 import com.kayx.manager.data.checksum.Hashes
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
+import com.kayx.manager.ui.ios.KayXToolTopBar
 import com.kayx.manager.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,13 +91,12 @@ fun ToolScaffold(
         snackbarHost = { if (snack != null) SnackbarHost(snack) },
         bottomBar = bottomBar,
         topBar = {
-            GlassCard(Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    actions()
-                }
-            }
+            KayXToolTopBar(
+                title = title,
+                onBack = onBack,
+                modifier = Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                actions = actions
+            )
         }, content = content
     )
 }

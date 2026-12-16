@@ -82,6 +82,7 @@ fun SearchScreen(
     var truncated by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadList(context, HISTORY_KEY)) }
     var recent by remember { mutableStateOf(loadList(context, RECENT_KEY)) }
+    var recentExpanded by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(SortBy.NAME) }
     var showSort by remember { mutableStateOf(false) }
     var showFilter by remember { mutableStateOf(false) }
@@ -293,50 +294,50 @@ fun SearchScreen(
                 if (recent.isNotEmpty()) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Recently opened", color = Fg, style = MaterialTheme.typography.titleMedium)
-                                Text("Your latest files and folders", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                Modifier.weight(1f).clickable { recentExpanded = !recentExpanded },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Recently opened", color = Fg, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (recentExpanded) "${recent.size} items" else "Showing ${minOf(3, recent.size)} of ${recent.size}",
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Icon(
+                                    if (recentExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = if (recentExpanded) "Collapse recently opened" else "Expand recently opened",
+                                    tint = Accent
+                                )
                             }
                             IconButton(onClick = { recent = emptyList(); saveList(context, RECENT_KEY, recent) }) {
                                 Icon(Icons.Default.DeleteOutline, "Clear recent files", tint = TextMuted)
                             }
                         }
                     }
-                    items(recent, key = { it }) { path ->
+                    items(if (recentExpanded) recent else recent.take(3), key = { it }) { path ->
                         val file = remember(path) { File(path) }
-                        // File metadata checks can touch storage; never run them during composition.
-                        val fileState by produceState<Pair<Boolean, Boolean>?>(initialValue = null, path) {
-                            value = withContext(Dispatchers.IO) { file.exists() to file.isDirectory }
-                        }
-                        val exists = fileState?.first
-                        val isDirectory = fileState?.second ?: false
+                        val exists = remember(path) { file.exists() }
                         GlassCard(
                             Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
                             onClick = {
-                                if (exists == true) {
-                                    val item = FileItem(path, file.name, isDirectory, file.length(), file.lastModified(), file.isHidden)
-                                    if (isDirectory) onOpenDirectory(path) else onOpenFile(item)
+                                if (exists) {
+                                    val item = FileItem(path, file.name, file.isDirectory, file.length(), file.lastModified(), file.isHidden)
+                                    if (file.isDirectory) onOpenDirectory(path) else onOpenFile(item)
                                 }
                             }
                         ) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                    Icon(searchFileIcon(file.name, isDirectory), null, tint = if (exists == true) searchFileTint(file.name, isDirectory) else TextMuted, modifier = Modifier.size(25.dp))
+                                Box(Modifier.size(45.dp).background(searchFileTint(file.name, file.isDirectory).copy(.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(searchFileIcon(file.name, file.isDirectory), null, tint = if (exists) searchFileTint(file.name, file.isDirectory) else TextMuted, modifier = Modifier.size(25.dp))
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        when (exists) {
-                                            true -> file.name
-                                            false -> "File unavailable"
-                                            null -> "Checking file…"
-                                        },
-                                        color = if (exists == true) Fg else TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(file.parent ?: path, color = TextMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (exists) file.name else "File unavailable", color = if (exists) Fg else TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (exists) file.parent ?: path else path, color = TextMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
                             }

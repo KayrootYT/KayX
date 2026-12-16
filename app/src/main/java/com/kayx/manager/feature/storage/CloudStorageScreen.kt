@@ -45,6 +45,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXToolTopBar
 import com.kayx.manager.ui.glass.glassBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -236,7 +237,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var category by remember { mutableStateOf(CloudCategory.ALL) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var connected by remember { mutableStateOf(vault.get("google_connected") == "1") }
     var folderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
@@ -258,8 +258,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
         }
-        connected = true
-        vault.put("google_connected", "1")
         status = "Synced just now"
     }
     fun finishAuthorization(token: String) {
@@ -277,7 +275,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             total = data.second.second
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
-            connected = true
             status = "Synced just now"
         }
     }
@@ -307,24 +304,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                     ?: run { status = "Google did not return an access token." }
             }
             .addOnFailureListener { e -> status = "Google sign-in failed: ${e.message ?: "Unknown error"}" }
-    }
-
-    LaunchedEffect(Unit) {
-        val saved = vault.get("google_access_token")
-        val savedAt = vault.get("google_token_saved_at")?.toLongOrNull() ?: 0L
-        if (connected && !saved.isNullOrBlank() && System.currentTimeMillis() - savedAt < 50 * 60 * 1000L) {
-            val provider = GoogleDrive(context.applicationContext, saved)
-            runTask {
-                val data = withContext(Dispatchers.IO) { Triple(provider.list("root"), provider.quota(), provider.accountEmail()) }
-                account = data.third
-                vault.put("google_account", data.third)
-                drive = provider; items = data.first; used = data.second.first; total = data.second.second
-                status = "Synced just now"
-            }
-        } else if (connected) {
-            // Re-authorize through the existing Google grant; this normally refreshes silently.
-            authorize()
-        }
     }
 
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -363,32 +342,31 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { backFolder() }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = com.kayx.manager.ui.theme.Fg)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Cloud Storage", style = MaterialTheme.typography.titleLarge,
-                    color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(
-                        if (connected) Color(0xFF43D6A2) else com.kayx.manager.ui.theme.TextMuted
-                    ))
-                    Text(if (connected) "Google Drive • ${status.ifBlank { "Connected" }}" else "Google Drive • Not connected",
-                        style = MaterialTheme.typography.labelSmall, color = com.kayx.manager.ui.theme.TextMuted, maxLines = 1)
+        KayXToolTopBar(
+            title = if (drive == null) "Cloud storage" else folderNames.lastOrNull() ?: "Google Drive",
+            onBack = { backFolder() },
+            actions = {
+                if (drive != null) {
+                    OutlinedButton(
+                        onClick = { load(drive!!, folderStack.last()) },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Sync", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-            OutlinedButton(
-                onClick = { if (drive != null) load(drive!!, folderStack.last()) else authorize() },
-                enabled = !busy,
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Sync", fontWeight = FontWeight.SemiBold)
-            }
-        }
+        )
+        Text(
+            if (drive != null) "Google Drive • ${status.ifBlank { "Connected" }}" else "Google Drive • Not connected",
+            modifier = Modifier.padding(start = 8.dp, top = 1.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = com.kayx.manager.ui.theme.TextMuted,
+            maxLines = 1
+        )
 
         if (drive == null) {
             Spacer(Modifier.height(4.dp))
@@ -399,11 +377,11 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                         contentDescription = "Google Drive")
                     Text("Google Drive", style = MaterialTheme.typography.headlineSmall,
                         color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
-                    Text("Connect once. Your encrypted Google session is restored when you return to KayX.",
+                    Text(if (account.isNotBlank()) "Saved account: $account. Reconnect manually whenever you want to use Drive." else "Connect your Google account to browse, upload and manage Drive files.",
                         style = MaterialTheme.typography.bodyMedium, color = com.kayx.manager.ui.theme.TextMuted)
                     Button(onClick = { authorize() }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp)) {
-                        Text(if (connected) "Continue with Google" else "Connect Google Drive")
+                        Text(if (account.isNotBlank()) "Reconnect Google Drive" else "Connect Google Drive")
                     }
                 }
             }
@@ -444,7 +422,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
                             vault.remove("google_access_token"); vault.remove("google_token_saved_at")
-                            vault.remove("google_connected"); connected = false; drive = null
+                            vault.remove("google_connected"); drive = null
                             items = emptyList(); status = "Google Drive disconnected"
                         }) { Text("Disconnect") }
                     }

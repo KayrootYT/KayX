@@ -7,6 +7,8 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.Send
 import com.kayx.manager.ui.theme.Fg
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Environment
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -29,16 +31,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
 import com.kayx.manager.data.filesystem.RecentFiles
 import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Accent2
@@ -55,6 +64,10 @@ import java.io.File
 import android.widget.Toast
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -72,12 +85,52 @@ import com.kayx.manager.data.storage.MediaCounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -> Unit = {}, onPush: (String, Tool) -> Unit = { _, _ -> }, onOpen: (String) -> Unit, onSearch: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val homeScope = rememberCoroutineScope()
     val root = Environment.getExternalStorageDirectory()
+    val hasCameraHardware = remember(ctx) { ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var showQrScanner by remember { mutableStateOf(false) }
+    var recentFilesExpanded by rememberSaveable { mutableStateOf(false) }
+    var cameraPermissionRequested by remember { mutableStateOf(false) }
+    var hasCameraPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    var scannerView by remember { mutableStateOf<DecoratedBarcodeView?>(null) }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCameraPermission = granted
+        if (!granted) Toast.makeText(ctx, "Camera permission is required to scan codes", Toast.LENGTH_LONG).show()
+    }
+
+    // The camera must be paused whenever the Activity leaves the foreground.
+    DisposableEffect(lifecycleOwner, showQrScanner, hasCameraPermission, scannerView) {
+        val view = scannerView
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    hasCameraPermission = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (showQrScanner && hasCameraPermission) view?.resume()
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> view?.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (showQrScanner && hasCameraPermission && view != null &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            view.resume()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view?.pause()
+        }
+    }
+
     if (showQrScanner) {
         Dialog(onDismissRequest = { showQrScanner = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
@@ -91,28 +144,61 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                         Text("Scan QR code", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(onClick = { showQrScanner = false }) { Icon(Icons.Default.Close, contentDescription = "Close scanner") }
                     }
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                        factory = { viewContext ->
-                            DecoratedBarcodeView(viewContext).apply {
-                                decodeSingle(object : BarcodeCallback {
-                                    override fun barcodeResult(result: com.journeyapps.barcodescanner.BarcodeResult?) {
-                                        val scanned = result?.text?.takeIf { it.isNotBlank() } ?: return
-                                        post {
-                                            val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
-                                            Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
-                                            showQrScanner = false
+                    if (!hasCameraHardware) {
+                        Icon(Icons.Default.NoPhotography, contentDescription = null, tint = TextMuted, modifier = Modifier.size(44.dp))
+                        Text("This device does not have a camera available for scanning.", color = TextMuted, textAlign = TextAlign.Center)
+                    } else if (hasCameraPermission) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxWidth().height(300.dp),
+                            factory = { viewContext ->
+                                DecoratedBarcodeView(viewContext).apply {
+                                    decodeSingle(object : BarcodeCallback {
+                                        override fun barcodeResult(result: com.journeyapps.barcodescanner.BarcodeResult?) {
+                                            val scanned = result?.text?.takeIf { it.isNotBlank() } ?: return
+                                            post {
+                                                val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Scanned code", scanned))
+                                                Toast.makeText(ctx, "Scanned content copied", Toast.LENGTH_SHORT).show()
+                                                showQrScanner = false
+                                            }
                                         }
-                                    }
-                                    override fun possibleResultPoints(points: List<com.google.zxing.ResultPoint>?) = Unit
-                                })
-                                resume()
+                                        override fun possibleResultPoints(points: List<com.google.zxing.ResultPoint>?) = Unit
+                                    })
+                                    scannerView = this
+                                }
+                            },
+                            onRelease = { view ->
+                                view.pause()
+                                if (scannerView === view) scannerView = null
                             }
-                        },
-                        onRelease = { it.pause() }
-                    )
-                    Text("Point your camera at a QR code or barcode", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        )
+                        Text("Point your camera at a QR code or barcode", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    } else {
+                        Icon(Icons.Default.NoPhotography, contentDescription = null, tint = TextMuted, modifier = Modifier.size(44.dp))
+                        Text(
+                            "KayX needs camera access to scan QR codes and barcodes.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center
+                        )
+                        Button(onClick = {
+                            cameraPermissionRequested = true
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }) {
+                            Text(if (cameraPermissionRequested) "Try camera permission again" else "Allow camera access")
+                        }
+                        if (cameraPermissionRequested) {
+                            TextButton(onClick = {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = android.net.Uri.fromParts("package", ctx.packageName, null)
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                ctx.startActivity(intent)
+                            }) {
+                                Text("Open app settings")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -124,21 +210,27 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // Premium file-manager identity header inspired by the supplied dashboard references.
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
-                Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
-                Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        KayXPageHeader(
+            title = "Your files.",
+            eyebrow = "KAYX • YOUR SPACE",
+            subtitle = "A calmer way to manage everything",
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+            actions = {
+                Box(Modifier.size(48.dp).clickable(role = Role.Button) {
+                    showQrScanner = true
+                    if (hasCameraHardware && !hasCameraPermission) {
+                        cameraPermissionRequested = true
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }, contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 44.dp, contentDescription = "Scan QR code")
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(48.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 44.dp, contentDescription = "Settings")
+                }
             }
-            Box(Modifier.size(52.dp).clickable { showQrScanner = true }, contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
-            }
-            Spacer(Modifier.width(9.dp))
-            Box(Modifier.size(52.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 52.dp, contentDescription = "Settings")
-            }
-        }
+        )
         // Single, full-width search surface. Scan and Settings live only in the header.
         GlassCard(
             Modifier.fillMaxWidth().height(56.dp),
@@ -210,7 +302,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
-        // Count existing tagged files off the UI thread; tag edits refresh this snapshot.
+        // Resolve tagged paths away from composition; the observable snapshot refreshes this count.
         val tagSnapshot = TagStore.tags
         val taggedFileCount by produceState(initialValue = 0, tagSnapshot) {
             value = withContext(Dispatchers.IO) {
@@ -239,8 +331,11 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
         fun open(target: QuickAccess.Target) {
-            val f = QuickAccess.firstExisting(target)
-            if (f != null) onOpen(f.absolutePath) else Toast.makeText(ctx, "${target.name} folder not found", Toast.LENGTH_SHORT).show()
+            homeScope.launch {
+                val folder = withContext(Dispatchers.IO) { QuickAccess.firstExisting(target) }
+                if (folder != null) onOpen(folder.absolutePath)
+                else Toast.makeText(ctx, "${target.name} folder not found", Toast.LENGTH_SHORT).show()
+            }
         }
         fun qCount(t: QuickAccess.Target) = num(counts["QA:" + t.name])
         fun target(n: String) = QuickAccess.targets.first { it.name == n }
@@ -257,7 +352,12 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             "Pictures" to Environment.DIRECTORY_PICTURES, "Movies" to Environment.DIRECTORY_MOVIES
         ).map { (n, d) ->
             val folder = Environment.getExternalStoragePublicDirectory(d)
-            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath) { folder.mkdirs(); onOpen(folder.absolutePath) }
+            CatTile(n, Icons.Default.Folder, Color(0xFFE0A030), "", folder.absolutePath) {
+                homeScope.launch {
+                    withContext(Dispatchers.IO) { folder.mkdirs() }
+                    onOpen(folder.absolutePath)
+                }
+            }
         }
         // One shared Liquid Glass container around Quick Access; shortcuts remain three columns.
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp)) {
@@ -279,16 +379,18 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val savedHome = SettingsStore.homePath
-                val homeLocationValid = remember(savedHome, ctx) {
-                    savedHome.isNotBlank() && (
-                        File(savedHome).isDirectory ||
-                            runCatching {
-                                val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
-                                    as? com.kayx.manager.data.filesystem.StorageLocation.Saf
-                                saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
-                                    .contains(android.net.Uri.parse(saf.treeUri))
-                            }.getOrDefault(false)
-                    )
+                val homeLocationValid by produceState(initialValue = false, savedHome, ctx) {
+                    value = withContext(Dispatchers.IO) {
+                        savedHome.isNotBlank() && (
+                            File(savedHome).isDirectory ||
+                                runCatching {
+                                    val saf = com.kayx.manager.data.filesystem.StorageLocation.fromStableKey(savedHome)
+                                        as? com.kayx.manager.data.filesystem.StorageLocation.Saf
+                                    saf != null && com.kayx.manager.data.filesystem.SafRepository.persistedTrees(ctx)
+                                        .contains(android.net.Uri.parse(saf.treeUri))
+                                }.getOrDefault(false)
+                        )
+                    }
                 }
                 val homeTarget = if (homeLocationValid) savedHome else root.absolutePath
                 val homeStatsPath = if (homeTarget.startsWith("/")) homeTarget else root.absolutePath
@@ -345,27 +447,44 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             }
         }
 
-        // Recent files
+        // Recent files stay compact until the user asks to see the full list.
         val recent by produceState(emptyList<RecentFiles.Item>(), ctx) { value = withContext(Dispatchers.IO) { RecentFiles.query(ctx) } }
         if (recent.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("${recent.size} items", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-            }
-            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            GlassCard(
+                Modifier.fillMaxWidth().animateContentSize(),
+                shape = RoundedCornerShape(24.dp)
+            ) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    recent.forEachIndexed { index, r ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button) { recentFilesExpanded = !recentFilesExpanded }
+                            .padding(horizontal = 5.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (recentFilesExpanded) "${recent.size} files" else "Showing ${minOf(2, recent.size)} of ${recent.size} files",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+                        Icon(
+                            if (recentFilesExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (recentFilesExpanded) "Collapse recent files" else "Expand recent files",
+                            tint = Accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    val visibleRecent = if (recentFilesExpanded) recent else recent.take(2)
+                    visibleRecent.forEachIndexed { index, r ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable { File(r.path).parent?.let(onOpen) }
                                 .padding(horizontal = 5.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier.size(42.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                                 com.kayx.manager.ui.Icon3D(
                                     Icons.Default.Description,
                                     Accent,
@@ -383,11 +502,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                             }
                             Icon(Icons.Default.ChevronRight, null, tint = TextMuted.copy(alpha = .72f), modifier = Modifier.size(18.dp))
                         }
-                        if (index < recent.lastIndex) {
-                            HorizontalDivider(
-                                Modifier.padding(start = 56.dp),
-                                color = Fg.copy(alpha = .07f)
-                            )
+                        if (index < visibleRecent.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 56.dp), color = Fg.copy(alpha = .07f))
                         }
                     }
                 }
@@ -401,7 +517,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
 private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     GlassCard(modifier, shape = RoundedCornerShape(18.dp), onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(21.dp))
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = name)
             Spacer(Modifier.width(10.dp))
             Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         }
@@ -460,9 +576,16 @@ private fun CategoryTileView(
 
 @Composable
 private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path: String, onClick: () -> Unit) {
-    val stat = remember(path) { runCatching { StatFs(path) }.getOrNull() }
-    val total = stat?.totalBytes ?: 0L
-    val avail = stat?.availableBytes ?: 0L
+    val storageStats by produceState<Pair<Long, Long>?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val stat = StatFs(path)
+                stat.totalBytes to stat.availableBytes
+            }.getOrNull()
+        }
+    }
+    val total = storageStats?.first ?: 0L
+    val avail = storageStats?.second ?: 0L
     val used = (total - avail).coerceAtLeast(0L)
     val frac = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val animatedFrac by animateFloatAsState(
@@ -494,12 +617,16 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (!systemRoot) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!systemRoot && total > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
                 LinearProgressIndicator({ animatedFrac }, Modifier.weight(1f).height(5.dp), color = Accent, trackColor = Fg.copy(.18f))
                 Text("  ${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = Accent)
             }
             Text(
-                if (systemRoot) "${formatBytes(total)} system partition  ·  read-only" else "${formatBytes(used)} used, ${formatBytes(avail)} available",
+                when {
+                    storageStats == null -> "Checking storage details…"
+                    systemRoot -> "${formatBytes(total)} system partition  ·  read-only"
+                    else -> "${formatBytes(used)} used, ${formatBytes(avail)} available"
+                },
                 style = MaterialTheme.typography.labelSmall, color = TextMuted
             )
         }
@@ -509,13 +636,15 @@ private fun StorageRow(title: String, icon: ImageVector, iconColor: Color, path:
 
 @Composable
 private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
-    val snapshot = remember(path) {
-        runCatching {
-            val fs = StatFs(path)
-            val total = fs.totalBytes.coerceAtLeast(0L)
-            val free = fs.availableBytes.coerceIn(0L, total)
-            Triple(total, free, (total - free).coerceAtLeast(0L))
-        }.getOrNull()
+    val snapshot by produceState<Triple<Long, Long, Long>?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val fs = StatFs(path)
+                val total = fs.totalBytes.coerceAtLeast(0L)
+                val free = fs.availableBytes.coerceIn(0L, total)
+                Triple(total, free, (total - free).coerceAtLeast(0L))
+            }.getOrNull()
+        }
     }
     val animatedFraction = snapshot?.let { animateFloatAsState((it.third.toFloat() / it.first.coerceAtLeast(1L)).coerceIn(0f, 1f), animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), label = "kayx-home-storage-meter").value } ?: 0f
     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), onClick = onClick) {
@@ -534,10 +663,13 @@ private fun DeviceStorageSnapshot(path: String, onClick: () -> Unit) {
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = Accent)
             }
-            if (snapshot == null || snapshot.first <= 0L) {
+            val currentSnapshot = snapshot
+            if (currentSnapshot == null) {
+                Text("Checking storage details…", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+            } else if (currentSnapshot.first <= 0L) {
                 Text("Storage details unavailable", color = TextMuted, style = MaterialTheme.typography.bodySmall)
             } else {
-                val (total, free, used) = snapshot
+                val (total, free, used) = currentSnapshot
                 val fraction = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(formatBytes(free), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

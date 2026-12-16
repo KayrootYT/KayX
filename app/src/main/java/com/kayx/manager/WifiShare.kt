@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +51,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.FileThumb
 import com.kayx.manager.data.filesystem.FileOps
@@ -267,20 +269,46 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val historyStore = remember(context) { WifiShareHistoryStore(context.applicationContext) }
-    val initialFiles = remember(selected) { selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath } }
-    val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>().apply { addAll(initialFiles) } }
-    val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(initialFiles.map { it.absolutePath }) } }
+    // File metadata checks can touch slow removable storage; never perform them during composition.
+    val initialFiles by produceState(initialValue = emptyList<File>(), selected) {
+        value = withContext(Dispatchers.IO) {
+            selected.filter { it.isFile && it.canRead() }.distinctBy { it.absolutePath }
+        }
+    }
+    val selectedFiles = remember { androidx.compose.runtime.mutableStateListOf<File>() }
+    val selectedPaths = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    LaunchedEffect(initialFiles) {
+        if (initialFiles.isNotEmpty()) {
+            selectedFiles.clear()
+            selectedFiles.addAll(initialFiles)
+            selectedPaths.clear()
+            selectedPaths.addAll(initialFiles.map { it.absolutePath })
+        }
+    }
+    val selectedFileSnapshot = selectedFiles.toList()
+    val selectedFileSizes by produceState(initialValue = emptyMap<String, Long>(), selectedFileSnapshot) {
+        value = withContext(Dispatchers.IO) {
+            selectedFileSnapshot.associate { it.absolutePath to it.length() }
+        }
+    }
 
     var confirmedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var retry by remember { mutableIntStateOf(0) }
-    var mode by remember { mutableStateOf(if (initialFiles.isNotEmpty()) "send" else "receive") }
+    var mode by remember { mutableStateOf("receive") }
+    var receivedListExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(initialFiles) {
+        if (initialFiles.isNotEmpty() && mode == "receive") mode = "send"
+    }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
     fun refreshHistory() {
-        history.clear()
-        history.addAll(historyStore.list())
+        scope.launch {
+            val entries = withContext(Dispatchers.IO) { historyStore.list() }
+            history.clear()
+            history.addAll(entries)
+        }
     }
     LaunchedEffect(historyStore) { refreshHistory() }
 
@@ -361,18 +389,21 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Column(Modifier.weight(1f)) {
-                Text("KayX Share", style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Send • Receive • Transfer library", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        KayXPageHeader(
+            title = "KayX Share",
+            eyebrow = "LOCAL TRANSFER",
+            subtitle = "Send • Receive • Transfer library",
+            modifier = Modifier,
+            leading = {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            },
+            actions = {
+                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Wifi, MaterialTheme.colorScheme.primary,
+                        size = 44.dp, contentDescription = "Wi-Fi Share")
+                }
             }
-            Box(Modifier.size(42.dp).background(Color(0xFF1A4260), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(22.dp))
-            }
-        }
+        )
 
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -380,14 +411,14 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                     val active = mode == key
                     Box(
                         Modifier.weight(1f).background(
-                            if (active) Brush.horizontalGradient(listOf(Color(0xFF168FDE), Color(0xFF4B62E8)))
-                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
+                            if (active) MaterialTheme.colorScheme.primary.copy(alpha = .94f)
+                            else Color.Transparent,
                             RoundedCornerShape(16.dp)
                         ).clickable { mode = key }.padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(if (key == "history") "$label ${history.size}" else label,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelLarge)
                     }
@@ -418,7 +449,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                 FileThumb(file.absolutePath, size = 52.dp)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(file.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                                    Text(android.text.format.Formatter.formatShortFileSize(context, file.length()),
+                                    val size = selectedFileSizes[file.absolutePath]
+                                    Text(size?.let { android.text.format.Formatter.formatShortFileSize(context, it) } ?: "Checking size…",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                 }
                                 IconButton(onClick = {
@@ -443,13 +475,21 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         ) { Text("Cancel") }
                         Button(
                             onClick = {
-                                val chosen = selectedFiles.filter { it.absolutePath in selectedPaths && it.isFile && it.canRead() }
-                                if (chosen.isEmpty()) status = "Select at least one readable file"
-                                else {
-                                    confirmedFiles = chosen
-                                    copied = false
-                                    retry++
-                                    status = "${chosen.size} file(s) ready. Scan QR on the receiving device."
+                                val filesToCheck = selectedFiles.toList()
+                                val pathsToSend = selectedPaths.toSet()
+                                busy = true
+                                scope.launch {
+                                    val chosen = withContext(Dispatchers.IO) {
+                                        filesToCheck.filter { it.absolutePath in pathsToSend && it.isFile && it.canRead() }
+                                    }
+                                    if (chosen.isEmpty()) status = "Select at least one readable file"
+                                    else {
+                                        confirmedFiles = chosen
+                                        copied = false
+                                        retry++
+                                        status = "${chosen.size} file(s) ready. Scan QR on the receiving device."
+                                    }
+                                    busy = false
                                 }
                             },
                             modifier = Modifier.weight(1f), enabled = !busy && selectedPaths.isNotEmpty()
@@ -525,11 +565,35 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 }
             }
             val received = history.filter { it.direction == "received" }
-            Text("Recently received · ${received.size}", style = MaterialTheme.typography.titleMedium)
-            received.take(8).forEach { entry -> WifiShareHistoryRow(context, entry, onOpen = {
-                val file = File(entry.path)
-                if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
-            }, onMore = { actionEntry = entry }) }
+            if (received.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { receivedListExpanded = !receivedListExpanded }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recently received", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (receivedListExpanded) "${received.size} files" else "Showing ${minOf(2, received.size)} of ${received.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            if (receivedListExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (receivedListExpanded) "Collapse received files" else "Expand received files",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    (if (receivedListExpanded) received else received.take(2)).forEach { entry ->
+                        WifiShareHistoryRow(context, entry, onOpen = {
+                            val file = File(entry.path)
+                            if (file.isFile) ExternalOps.openWith(context, file) else status = "This file is no longer at its saved location"
+                        }, onMore = { actionEntry = entry })
+                    }
+                }
+            }
         }
 
         if (mode == "history") {
@@ -552,9 +616,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             } else {
                 history.forEach { entry ->
                     WifiShareHistoryRow(context, entry, onOpen = {
-                        val file = File(entry.path)
-                        if (file.isFile) ExternalOps.openWith(context, file)
-                        else status = "File is missing from its recorded location"
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) { File(entry.path).takeIf { it.isFile } }
+                            if (file != null) ExternalOps.openWith(context, file)
+                            else status = "File is missing from its recorded location"
+                        }
                     }, onMore = { actionEntry = entry })
                 }
             }
@@ -575,21 +641,29 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
 
     actionEntry?.let { entry ->
+        val actionFileAvailable by produceState(initialValue = false, entry.path) {
+            value = withContext(Dispatchers.IO) { File(entry.path).isFile }
+        }
         AlertDialog(
             onDismissRequest = { actionEntry = null },
             title = { Text(entry.name, maxLines = 2) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (File(entry.path).exists()) "File available" else "File not found at saved path",
-                        color = if (File(entry.path).exists()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text(if (actionFileAvailable) "File available" else "File not found at saved path",
+                        color = if (actionFileAvailable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     Text("Choose an action")
                 }
             },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = {
-                        val file = File(entry.path); actionEntry = null
-                        if (file.isFile) ExternalOps.openWith(context, file)
+                        val path = entry.path
+                        actionEntry = null
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) { File(path).takeIf { it.isFile } }
+                            if (file != null) ExternalOps.openWith(context, file)
+                            else status = "File is missing from its recorded location"
+                        }
                     }) { Text("Open") }
                     TextButton(onClick = { detailsEntry = entry; actionEntry = null }) { Text("File details") }
                     TextButton(onClick = {
@@ -605,7 +679,14 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                             refreshHistory()
                         }
                     }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { historyStore.remove(entry.id); refreshHistory(); actionEntry = null }) { Text("Remove from history") }
+                    TextButton(onClick = {
+                        val id = entry.id
+                        actionEntry = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { historyStore.remove(id) }
+                            refreshHistory()
+                        }
+                    }) { Text("Remove from history") }
                 }
             },
             dismissButton = { TextButton(onClick = { actionEntry = null }) { Text("Close") } }
@@ -622,15 +703,25 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 TextButton(onClick = {
                     val source = File(entry.path)
                     val clean = File(renameText).name
-                    val target = File(source.parentFile, clean)
-                    if (clean.isBlank() || clean in setOf(".", "..") || target.exists()) {
-                        status = "Invalid name or destination already exists"
-                    } else if (source.renameTo(target)) {
-                        historyStore.updatePath(entry.id, target)
-                        refreshHistory()
-                        status = "Renamed to ${target.name}"
-                        renameEntry = null
-                    } else status = "Rename failed"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            val target = File(source.parentFile, clean)
+                            when {
+                                clean.isBlank() || clean in setOf(".", "..") || target.exists() ->
+                                    "Invalid name or destination already exists"
+                                source.renameTo(target) -> {
+                                    historyStore.updatePath(entry.id, target)
+                                    "Renamed to ${target.name}"
+                                }
+                                else -> "Rename failed"
+                            }
+                        }
+                        status = result
+                        if (result.startsWith("Renamed to ")) {
+                            refreshHistory()
+                            renameEntry = null
+                        }
+                    }
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renameEntry = null }) { Text("Cancel") } }
@@ -638,7 +729,13 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
 
     detailsEntry?.let { entry ->
-        val file = File(entry.path)
+        val fileDetails by produceState(initialValue = Triple(false, entry.size, 0L), entry.path) {
+            value = withContext(Dispatchers.IO) {
+                val file = File(entry.path)
+                val exists = file.isFile
+                Triple(exists, if (exists) file.length() else entry.size, if (exists) file.lastModified() else 0L)
+            }
+        }
         AlertDialog(
             onDismissRequest = { detailsEntry = null },
             title = { Text("File details") },
@@ -646,11 +743,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(entry.name, style = MaterialTheme.typography.titleMedium)
                     Text("Path: ${entry.path}", style = MaterialTheme.typography.bodySmall)
-                    Text("Size: ${android.text.format.Formatter.formatShortFileSize(context, if (file.exists()) file.length() else entry.size)}")
-                    Text("Modified: ${if (file.exists()) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())) else "Unavailable"}")
+                    Text("Size: ${android.text.format.Formatter.formatShortFileSize(context, fileDetails.second)}")
+                    Text("Modified: ${if (fileDetails.first) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(fileDetails.third)) else "Unavailable"}")
                     Text("Transfer: ${entry.direction.replaceFirstChar { it.uppercase() }}")
                     Text("Date: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp))}")
-                    Text("Status: ${if (file.exists()) "Available" else "Missing"}")
+                    Text("Status: ${if (fileDetails.first) "Available" else "Missing"}")
                 }
             },
             confirmButton = { TextButton(onClick = { detailsEntry = null }) { Text("Close") } }
@@ -694,7 +791,9 @@ private fun WifiShareHistoryRow(
     onOpen: () -> Unit,
     onMore: () -> Unit
 ) {
-    val file = File(entry.path)
+    val fileAvailable by produceState(initialValue = false, entry.path) {
+        value = withContext(Dispatchers.IO) { File(entry.path).isFile }
+    }
     GlassCard(Modifier.fillMaxWidth().clickable(onClick = onOpen), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             FileThumb(entry.path, size = 58.dp)
@@ -704,7 +803,7 @@ private fun WifiShareHistoryRow(
                     maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.timestamp)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                if (!file.exists()) Text("File unavailable", color = MaterialTheme.colorScheme.error,
+                if (!fileAvailable) Text("File unavailable", color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
             }
             IconButton(onClick = onMore) { Icon(Icons.Default.MoreVert, contentDescription = "File actions") }
@@ -718,8 +817,29 @@ private fun ShareDestinationPicker(
     onDismiss: () -> Unit,
     onChoose: (File) -> Unit
 ) {
-    var current by remember { mutableStateOf(initial.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()) }
-    val folders = remember(current) { current.listFiles()?.filter { it.isDirectory && !it.isHidden }?.sortedBy { it.name.lowercase() }.orEmpty() }
+    var current by remember { mutableStateOf(initial) }
+    var folders by remember { mutableStateOf<List<File>>(emptyList()) }
+    var parentFolder by remember { mutableStateOf<File?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(current) {
+        loading = true
+        val requestedDirectory = current
+        val snapshot = withContext(Dispatchers.IO) {
+            val resolved = requestedDirectory.takeIf { it.isDirectory } ?: Environment.getExternalStorageDirectory()
+            val children = resolved.listFiles()
+                ?.filter { it.isDirectory && !it.isHidden }
+                ?.sortedBy { it.name.lowercase() }
+                .orEmpty()
+            val parent = resolved.parentFile?.takeIf { it.isDirectory }
+            Triple(resolved, children, parent)
+        }
+        current = snapshot.first
+        folders = snapshot.second
+        parentFolder = snapshot.third
+        loading = false
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose destination") },
@@ -727,12 +847,16 @@ private fun ShareDestinationPicker(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(current.absolutePath, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { current.parentFile?.takeIf { it.isDirectory }?.let { current = it } },
-                        enabled = current.parentFile?.isDirectory == true) { Text("Up") }
-                    Button(onClick = { onChoose(current) }) { Text("Choose here") }
+                    OutlinedButton(onClick = { parentFolder?.let { current = it } },
+                        enabled = !loading && parentFolder != null) { Text("Up") }
+                    Button(onClick = { onChoose(current) }, enabled = !loading) { Text("Choose here") }
                 }
                 Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    folders.take(80).forEach { folder ->
+                    if (loading) {
+                        Text("Loading folders…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (folders.isEmpty()) {
+                        Text("No subfolders", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else folders.take(80).forEach { folder ->
                         TextButton(onClick = { current = folder }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Folder, null); Spacer(Modifier.width(8.dp))
                             Text(folder.name, modifier = Modifier.weight(1f), maxLines = 1)

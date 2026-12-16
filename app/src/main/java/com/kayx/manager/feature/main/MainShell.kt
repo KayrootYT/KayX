@@ -2,6 +2,7 @@ package com.kayx.manager.feature.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -48,6 +49,8 @@ import com.kayx.manager.domain.model.FileItem
 import com.kayx.manager.feature.settings.SettingsScreen
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
+import com.kayx.manager.ui.ios.KayXPageHeader
+import com.kayx.manager.ui.theme.LocalPalette
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 import com.kayx.manager.ui.theme.TextMuted
@@ -136,12 +139,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                     val selected = tab == i
                     val navInteraction = remember(t) { MutableInteractionSource() }
                     val navPressed by navInteraction.collectIsPressedAsState()
-                    val navColor = when (i) {
-                        0 -> Color(0xFFFFC928)
-                        1 -> Color(0xFF55A8FF)
-                        2 -> Color(0xFFB7C8E8)
-                        else -> Color(0xFFB7A5F5)
-                    }
+
                     val navScale by animateFloatAsState(
                         targetValue = if (selected) 1f else .965f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
@@ -161,7 +159,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                     ) {
                         com.kayx.manager.ui.Icon3D(
                             icon = t.icon,
-                            color = navColor,
+                            color = if (selected) LocalPalette.current.accent else LocalPalette.current.muted,
                             size = if (selected) 34.dp else 31.dp,
                             contentDescription = t.label,
                             pressed = navPressed
@@ -189,10 +187,15 @@ private fun TabPage(title: String, content: @Composable ColumnScope.() -> Unit) 
         Modifier.fillMaxSize().glassBackground().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(
-            Brush.horizontalGradient(listOf(Color.Transparent, Accent.copy(alpha = .48f), Color.Transparent))
-        ))
+        KayXPageHeader(
+            title = title,
+            eyebrow = "KAYX WORKSPACE",
+            subtitle = when (title) {
+                "Storage" -> "Understand, organise and recover your space"
+                "Tools" -> "Powerful utilities, ready when you need them"
+                else -> null
+            }
+        )
         content()
         Spacer(Modifier.height(10.dp))
     }
@@ -253,12 +256,7 @@ private fun ToolTile(
             Modifier.fillMaxWidth().height(132.dp).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                Modifier.size(48.dp).background(tint.copy(alpha = .10f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                com.kayx.manager.ui.Icon3D(icon, tint, size = 40.dp, contentDescription = title)
-            }
+            com.kayx.manager.ui.Icon3D(icon, tint, size = 48.dp, contentDescription = title)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
@@ -356,6 +354,7 @@ private data class ToolCategory(
 private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var expandedCategory by rememberSaveable { mutableStateOf("") }
     val categories = remember {
         listOf(
         ToolCategory("Apps & APK", "Installed apps and signing", Icons.Default.Apps, Color(0xFF43C98B), listOf(
@@ -374,7 +373,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         )),
         ToolCategory("Network & cloud", "Connect and share across devices", Icons.Default.Cloud, Color(0xFF38BFC4), listOf(
             ToolShortcut("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns, Tool.FTP),
-            ToolShortcut("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud, Tool.CLOUD),
+            ToolShortcut("Cloud storage", "Google Drive · manual reconnect", Icons.Default.Cloud, Tool.CLOUD),
             ToolShortcut("Wi-Fi Share", "Send and receive using QR", Icons.Default.Wifi, Tool.WIFI_SHARE)
         )),
         ToolCategory("Media", "Play network media", Icons.Default.Movie, Color(0xFFE879A8), listOf(
@@ -447,30 +446,43 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             }
         } else {
             filtered.forEach { category ->
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(34.dp).background(category.tint.copy(alpha = .12f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) { Icon(category.icon, null, tint = category.tint, modifier = Modifier.size(19.dp)) }
+                val categoryExpanded = expandedCategory == category.title || query.isNotBlank() || selectedCategory != "All"
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 5.dp)
+                        .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
+                        .padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 34.dp, contentDescription = category.title)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(category.subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Text("${category.shortcuts.size}", style = MaterialTheme.typography.labelMedium, color = category.tint, fontWeight = FontWeight.Bold)
+                    Icon(
+                        if (categoryExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (categoryExpanded) "Collapse ${category.title}" else "Expand ${category.title}",
+                        tint = TextMuted,
+                        modifier = Modifier.padding(start = 5.dp).size(22.dp)
+                    )
                 }
-                if (category.shortcuts.size == 1) {
-                    val item = category.shortcuts.first()
-                    ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
-                } else {
-                    category.shortcuts.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { item ->
-                                Box(Modifier.weight(1f)) {
-                                    ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                    if (categoryExpanded) {
+                        if (category.shortcuts.size == 1) {
+                            val item = category.shortcuts.first()
+                            ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                        } else {
+                            category.shortcuts.chunked(2).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    row.forEach { item ->
+                                        Box(Modifier.weight(1f)) {
+                                            ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                                        }
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
