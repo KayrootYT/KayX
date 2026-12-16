@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -151,12 +152,13 @@ fun IosSection(
     Column(modifier.fillMaxWidth().animateContentSize()) {
         if (header != null) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 28.dp, end = 24.dp, bottom = 8.dp)
-                    .then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 20.dp, bottom = 4.dp)
+                    .then(if (collapsible) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(header.uppercase(), Modifier.weight(1f), fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, color = p.accent, letterSpacing = 1.15.sp)
+                    fontWeight = FontWeight.Bold, color = p.accent, letterSpacing = 1.15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (collapsible) Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "Collapse $header" else "Expand $header",
@@ -216,8 +218,10 @@ fun IosRow(
             Spacer(Modifier.width(13.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, color = if (titleColor == Color.Unspecified) p.fg else titleColor)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = p.muted)
+            Text(title, fontSize = 17.sp, color = if (titleColor == Color.Unspecified) p.fg else titleColor,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = p.muted,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
         if (chevron) {
