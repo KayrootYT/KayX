@@ -48,6 +48,7 @@ Deliver one consolidated, native Kotlin + Jetpack Compose redesign across the ex
 - Reused the shared header for the Home dashboard, Storage and Tools tab pages, and Settings large title.
 - Added a shared glass top bar for nested tool screens and applied it to ToolScaffold.
 - Replaced unrelated fixed bottom-navigation icon colours with the active theme accent and muted inactive state.
+- Removed nested coloured icon chips from Tools tiles/category headers and switched Home Quick Access to the shared dimensional icon renderer.
 - Applied the shared glass top bar to Google Drive and made the screen require an explicit user action to reconnect after app reopen.
 - Applied the shared page header and theme-aware selected state to Wi-Fi Share Send / Receive / History navigation.
 - Updated cloud labels to identify Google Drive rather than Dropbox/WebDAV cloud providers.
