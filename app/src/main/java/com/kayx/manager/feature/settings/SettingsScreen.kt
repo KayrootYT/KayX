@@ -56,7 +56,7 @@ private val Teal = Color(0xFF30B0C7)
 
 @Composable
 fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack: () -> Unit, showBack: Boolean = true, onOpenSaf: (Uri) -> Unit = {}, onOpenCloudStorage: () -> Unit = {}) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = showBack, onBack = onBack)
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -104,13 +104,24 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
 
     Column(Modifier.fillMaxSize().glassBackground().statusBarsPadding()) {
         // iOS-style back button (hidden when Settings is a bottom-bar tab)
-        if (showBack) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onBack).padding(horizontal = 4.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (showBack) {
+            GlassCard(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(20.dp)
             ) {
-                Icon(Icons.Default.ChevronLeft, null, tint = p.accent, modifier = Modifier.size(30.dp))
-                Text("Back", color = p.accent, fontSize = 17.sp)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onBack)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Back",
+                        tint = p.accent, modifier = Modifier.size(28.dp))
+                    Text("Back", color = p.accent, fontSize = 16.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text("SETTINGS", color = p.muted, fontSize = 10.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.1.sp)
+                }
             }
         }
         Column(
