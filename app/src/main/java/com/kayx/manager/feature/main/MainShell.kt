@@ -255,12 +255,7 @@ private fun ToolTile(
             Modifier.fillMaxWidth().height(132.dp).padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                Modifier.size(48.dp).background(tint.copy(alpha = .10f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                com.kayx.manager.ui.Icon3D(icon, tint, size = 40.dp, contentDescription = title)
-            }
+            com.kayx.manager.ui.Icon3D(icon, tint, size = 48.dp, contentDescription = title)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 2)
@@ -450,10 +445,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         } else {
             filtered.forEach { category ->
                 Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(34.dp).background(category.tint.copy(alpha = .12f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) { Icon(category.icon, null, tint = category.tint, modifier = Modifier.size(19.dp)) }
+                    com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 34.dp, contentDescription = category.title)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
