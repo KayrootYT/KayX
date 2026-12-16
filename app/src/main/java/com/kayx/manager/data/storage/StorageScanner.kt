@@ -254,10 +254,13 @@ object StorageScanner {
     }
 
     private fun findDuplicates(all: List<ScanFile>): List<ScanFile> {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
         NativeCore.duplicateGroups(all.filter { it.size >= 10 * 1024 }.map { it.path }.toTypedArray())?.let { groups ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
             val byPath = all.associateBy { it.path }
             val res = ArrayList<ScanFile>()
             for (g in groups) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
                 val files = g.split('\u001f').mapNotNull { byPath[it] }
                 // keep the oldest copy as the original
                 if (files.size > 1) res += files.sortedBy { it.modified }.drop(1)
@@ -267,11 +270,15 @@ object StorageScanner {
         val out = ArrayList<ScanFile>()
         all.filter { it.size >= 10 * 1024 }.groupBy { it.size }.values.filter { it.size > 1 }.forEach { group ->
             val byHash = HashMap<String, MutableList<ScanFile>>()
-            for (s in group) hash(File(s.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(s) }
+            for (s in group) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
+                hash(File(s.path))?.let { byHash.getOrPut(it) { ArrayList() }.add(s) }
+            }
             byHash.values.filter { it.size > 1 }.forEach { same ->
                 // SHA-256 is only a candidate filter; verify actual bytes before reporting duplicates.
                 val exactGroups = ArrayList<MutableList<ScanFile>>()
                 for (candidate in same) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
                     val matching = exactGroups.firstOrNull { group ->
                         filesHaveSameContent(File(candidate.path), File(group.first().path))
                     }
@@ -290,10 +297,18 @@ object StorageScanner {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().buffered().use { ins ->
             val buf = ByteArray(1 shl 16); var n: Int
-            while (ins.read(buf).also { n = it } > 0) md.update(buf, 0, n)
+            while (true) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate hashing cancelled")
+                n = ins.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
         }
         md.digest().joinToString("") { "%02x".format(it) }
-    }.getOrNull()
+    }.getOrElse { error ->
+        if (error is InterruptedException) throw error
+        null
+    }
 
     /** Total and available bytes of shared storage, or null if unreadable. */
     fun deviceStorage(): Pair<Long, Long>? = runCatching {
@@ -336,6 +351,7 @@ internal fun filesHaveSameContent(left: File, right: File): Boolean = runCatchin
                     }
                     return used
                 }
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate comparison cancelled")
                 val an = readBlock(a, ab)
                 val bn = readBlock(b, bb)
                 if (an != bn || !ab.copyOf(an).contentEquals(bb.copyOf(bn))) return@runCatching false
@@ -345,4 +361,7 @@ internal fun filesHaveSameContent(left: File, right: File): Boolean = runCatchin
             true
         }
     }
-}.getOrDefault(false)
+}.getOrElse { error ->
+    if (error is InterruptedException) throw error
+    false
+}
