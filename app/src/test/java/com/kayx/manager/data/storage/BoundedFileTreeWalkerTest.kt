@@ -133,4 +133,16 @@ class BoundedFileTreeWalkerTest {
         }
     }
 
+    @Test fun stopsTraversalAtTheConfiguredDirectoryEntryBudget() {
+        val root = Files.createTempDirectory("kayx-entry-limit").toFile()
+        try {
+            repeat(40) { index -> File(root, "file-$index.txt").writeText("x") }
+            val result = walkFilesBounded(root, maxDepth = 1, parallelism = 2,
+                maxFiles = 40, maxEntries = 9)
+            assertTrue("The walker must stop before retaining files beyond its entry budget", result.size <= 9)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
