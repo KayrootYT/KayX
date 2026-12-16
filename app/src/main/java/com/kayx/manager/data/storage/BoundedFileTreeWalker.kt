@@ -20,12 +20,16 @@ internal fun walkFilesBounded(
     maxDepth: Int = 20,
     parallelism: Int = 4,
     maxFiles: Int = 50_000,
+    maxDirectories: Int = 100_000,
+    maxEntries: Int = 250_000,
     onFileFound: (File) -> Unit = {},
     includeDirectory: (File) -> Boolean = { true }
 ): List<File> {
     require(maxDepth >= 0) { "maxDepth must not be negative" }
     require(parallelism >= 1) { "parallelism must be positive" }
     require(maxFiles >= 1) { "maxFiles must be positive" }
+    require(maxDirectories >= 1) { "maxDirectories must be positive" }
+    require(maxEntries >= 1) { "maxEntries must be positive" }
     if (!root.isDirectory || !root.canRead()) return emptyList()
 
     data class DirectoryTask(val directory: File, val depth: Int)
@@ -35,6 +39,8 @@ internal fun walkFilesBounded(
     val queue = ConcurrentLinkedQueue<DirectoryTask>()
     val pending = AtomicInteger(1)
     val fileCount = AtomicInteger(0)
+    val directoryCount = AtomicInteger(1)
+    val entryCount = AtomicInteger(0)
     val limitReached = java.util.concurrent.atomic.AtomicBoolean(false)
     // Depth -1 makes the root's immediate child directories depth 0, preserving the
     // established maxDepth behavior (including maxDepth == 0: root files only).
@@ -42,6 +48,12 @@ internal fun walkFilesBounded(
 
     fun addDirectory(directory: File, depth: Int) {
         if (Files.isSymbolicLink(directory.toPath()) || !directory.isDirectory || !includeDirectory(directory)) return
+        var reserved = false
+        while (!reserved) {
+            val current = directoryCount.get()
+            if (current >= maxDirectories) { limitReached.set(true); return }
+            reserved = directoryCount.compareAndSet(current, current + 1)
+        }
         pending.incrementAndGet()
         queue.add(DirectoryTask(directory, depth))
     }
@@ -58,35 +70,46 @@ internal fun walkFilesBounded(
                 }
                 try {
                     if (!task.directory.canRead()) continue
-                    val children = task.directory.listFiles() ?: continue
-                    for (child in children) {
-                        if (Thread.currentThread().isInterrupted) throw InterruptedException("File walk cancelled")
-                        if (limitReached.get()) break
-                        if (Files.isSymbolicLink(child.toPath())) continue
-                        when {
-                            child.isFile -> {
-                                // Reserve atomically so concurrent workers can never exceed maxFiles.
-                                var reserved = false
-                                while (!reserved) {
-                                    val current = fileCount.get()
-                                    if (current >= maxFiles) {
-                                        limitReached.set(true)
-                                        break
-                                    }
-                                    reserved = fileCount.compareAndSet(current, current + 1)
-                                }
-                                if (!reserved) break
-                                files.add(child)
-                                onFileFound(child)
+                    // DirectoryStream iterates incrementally; File.listFiles() would allocate
+                    // one File object for every child in a huge single directory.
+                    val children = runCatching { Files.newDirectoryStream(task.directory.toPath()) }.getOrNull() ?: continue
+                    try {
+                        for (childPath in children) {
+                            if (Thread.currentThread().isInterrupted) throw InterruptedException("File walk cancelled")
+                            if (limitReached.get()) break
+                            if (entryCount.incrementAndGet() > maxEntries) {
+                                limitReached.set(true)
+                                break
                             }
-                            child.isDirectory -> {
-                                // A zero depth still includes files directly inside root, but
-                                // does not descend into any child directory.
-                                if (maxDepth > 0 && task.depth + 1 < depthLimit) {
-                                    addDirectory(child, task.depth + 1)
+                            if (Files.isSymbolicLink(childPath)) continue
+                            val child = childPath.toFile()
+                            when {
+                                child.isFile -> {
+                                    // Reserve atomically so concurrent workers can never exceed maxFiles.
+                                    var reserved = false
+                                    while (!reserved) {
+                                        val current = fileCount.get()
+                                        if (current >= maxFiles) {
+                                            limitReached.set(true)
+                                            break
+                                        }
+                                        reserved = fileCount.compareAndSet(current, current + 1)
+                                    }
+                                    if (!reserved) break
+                                    files.add(child)
+                                    onFileFound(child)
+                                }
+                                child.isDirectory -> {
+                                    // A zero depth still includes files directly inside root, but
+                                    // does not descend into any child directory.
+                                    if (maxDepth > 0 && task.depth + 1 < depthLimit) {
+                                        addDirectory(child, task.depth + 1)
+                                    }
                                 }
                             }
                         }
+                    } finally {
+                        children.close()
                     }
                 } finally {
                     pending.decrementAndGet()
