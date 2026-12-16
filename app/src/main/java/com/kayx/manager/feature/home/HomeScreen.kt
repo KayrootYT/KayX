@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Accent2
@@ -124,19 +125,18 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
             .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        // Premium file-manager identity header inspired by the supplied dashboard references.
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("KAYX  •  YOUR SPACE", style = MaterialTheme.typography.labelSmall, color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.55.sp)
-                Text("Your files.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-.65).sp)
-                Text("A calmer way to manage everything", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        KayXPageHeader(
+            title = "Your files.",
+            eyebrow = "KAYX • YOUR SPACE",
+            subtitle = "A calmer way to manage everything",
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+        ) {
+            Box(Modifier.size(48.dp).clickable { showQrScanner = true }, contentAlignment = Alignment.Center) {
+                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 44.dp, contentDescription = "Scan QR code")
             }
-            Box(Modifier.size(52.dp).clickable { showQrScanner = true }, contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.QrCodeScanner, Accent, size = 52.dp, contentDescription = "Scan")
-            }
-            Spacer(Modifier.width(9.dp))
-            Box(Modifier.size(52.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
-                com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 52.dp, contentDescription = "Settings")
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(48.dp).clickable(onClick = onSettings), contentAlignment = Alignment.Center) {
+                com.kayx.manager.ui.Icon3D(Icons.Default.Settings, Accent, size = 44.dp, contentDescription = "Settings")
             }
         }
         // Single, full-width search surface. Scan and Settings live only in the header.
