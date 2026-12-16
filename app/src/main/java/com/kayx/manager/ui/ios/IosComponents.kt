@@ -48,6 +48,7 @@ fun KayXPageHeader(
     subtitle: String? = null,
     eyebrow: String? = null,
     modifier: Modifier = Modifier,
+    leading: @Composable (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val palette = LocalPalette.current
@@ -55,6 +56,10 @@ fun KayXPageHeader(
         modifier.fillMaxWidth().padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(6.dp))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (!eyebrow.isNullOrBlank()) {
                 Text(eyebrow.uppercase(), color = palette.accent, fontSize = 10.sp,
