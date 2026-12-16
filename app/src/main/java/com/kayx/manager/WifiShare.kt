@@ -367,6 +367,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             eyebrow = "LOCAL TRANSFER",
             subtitle = "Send • Receive • Transfer library",
             modifier = Modifier,
+            leading = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                }
+            },
             actions = {
                 Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
                     com.kayx.manager.ui.Icon3D(
