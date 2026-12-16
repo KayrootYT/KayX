@@ -237,7 +237,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var category by remember { mutableStateOf(CloudCategory.ALL) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var connected by remember { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
@@ -259,7 +258,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
         }
-        connected = true
         vault.put("google_connected", "1")
         status = "Synced just now"
     }
@@ -278,7 +276,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             total = data.second.second
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
-            connected = true
             status = "Synced just now"
         }
     }
@@ -350,15 +347,17 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             title = if (drive == null) "Cloud storage" else folderNames.lastOrNull() ?: "Google Drive",
             onBack = { backFolder() },
             actions = {
-                OutlinedButton(
-                    onClick = { if (drive != null) load(drive!!, folderStack.last()) else authorize() },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (drive == null) "Connect" else "Sync", fontWeight = FontWeight.SemiBold)
+                if (drive != null) {
+                    OutlinedButton(
+                        onClick = { load(drive!!, folderStack.last()) },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Sync", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         )
@@ -424,7 +423,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
                             vault.remove("google_access_token"); vault.remove("google_token_saved_at")
-                            vault.remove("google_connected"); connected = false; drive = null
+                            vault.remove("google_connected"); drive = null
                             items = emptyList(); status = "Google Drive disconnected"
                         }) { Text("Disconnect") }
                     }
