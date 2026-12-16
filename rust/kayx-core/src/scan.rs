@@ -9,9 +9,9 @@ pub struct Rec {
     pub mtime_ms: i64,
 }
 
-const MAX_SCAN_FILES: usize = 200_000;
-const MAX_SCAN_DIRS: usize = 200_000;
-const MAX_SCAN_ENTRIES: usize = 1_000_000;
+const MAX_SCAN_FILES: usize = 50_000;
+const MAX_SCAN_DIRS: usize = 100_000;
+const MAX_SCAN_ENTRIES: usize = 250_000;
 const MAX_DEPTH: u32 = 32;
 const PARTIAL: u64 = 64 * 1024;
 
@@ -20,9 +20,19 @@ fn dir_ok(name: &str, parent_is_root: bool) -> bool {
         !name.starts_with(".thumb") && !(parent_is_root && name == "Android")
 }
 
-fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &AtomicUsize, entries: &AtomicUsize) {
-    if depth > MAX_DEPTH || dirs.fetch_add(1, Ordering::Relaxed) >= MAX_SCAN_DIRS ||
-        out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) {
+fn reserve(counter: &AtomicUsize, limit: usize) -> bool {
+    let mut current = counter.load(Ordering::Relaxed);
+    loop {
+        if current >= limit { return false; }
+        match counter.compare_exchange_weak(current, current + 1, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(actual) => current = actual,
+        }
+    }
+}
+
+fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &AtomicUsize, entries: &AtomicUsize, files: &AtomicUsize) {
+    if depth > MAX_DEPTH || out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) {
         return;
     }
     let rd = match fs::read_dir(dir) { Ok(r) => r, Err(_) => return };
@@ -30,9 +40,12 @@ fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &Atomi
     let mut subs: Vec<PathBuf> = Vec::new();
     let at_root = dir == root;
     for entry in rd.flatten() {
-        if local.len() >= MAX_SCAN_FILES || entries.fetch_add(1, Ordering::Relaxed) >= MAX_SCAN_ENTRIES { break; }
+        if !reserve(entries, MAX_SCAN_ENTRIES) { break; }
         let ft = match entry.file_type() { Ok(t) => t, Err(_) => continue };
         if ft.is_file() {
+            // Reserve globally before retaining a record; concurrent Rayon workers cannot
+            // each accumulate their own MAX_SCAN_FILES-sized temporary vector.
+            if !reserve(files, MAX_SCAN_FILES) { break; }
             if let Ok(metadata) = entry.metadata() {
                 let mtime_ms = metadata.modified().ok()
                     .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
@@ -44,8 +57,8 @@ fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &Atomi
                     mtime_ms,
                 });
             }
-        } else if ft.is_dir() && subs.len() < MAX_SCAN_FILES && dir_ok(&entry.file_name().to_string_lossy(), at_root) {
-            subs.push(entry.path());
+        } else if ft.is_dir() && dir_ok(&entry.file_name().to_string_lossy(), at_root) {
+            if reserve(dirs, MAX_SCAN_DIRS) { subs.push(entry.path()); } else { break; }
         }
     }
 
@@ -54,18 +67,19 @@ fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &Atomi
         let remaining = MAX_SCAN_FILES.saturating_sub(all.len());
         all.extend(local.into_iter().take(remaining));
     }
-    if out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) { return; }
-    subs.par_iter().for_each(|sub| walk(sub, root, depth + 1, out, dirs, entries));
+    if out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) || files.load(Ordering::Relaxed) >= MAX_SCAN_FILES { return; }
+    subs.par_iter().for_each(|sub| walk(sub, root, depth + 1, out, dirs, entries, files));
 }
 
 pub fn scan_tree(root: &Path) -> Vec<Rec> {
     if !root.is_dir() { return Vec::new(); }
     let out = Mutex::new(Vec::with_capacity(20_000));
-    let dirs = AtomicUsize::new(0);
+    let dirs = AtomicUsize::new(1);
     let entries = AtomicUsize::new(0);
+    let files = AtomicUsize::new(0);
     match rayon::ThreadPoolBuilder::new().num_threads(4).build() {
-        Ok(pool) => pool.install(|| walk(root, root, 0, &out, &dirs, &entries)),
-        Err(_) => walk(root, root, 0, &out, &dirs, &entries),
+        Ok(pool) => pool.install(|| walk(root, root, 0, &out, &dirs, &entries, &files)),
+        Err(_) => walk(root, root, 0, &out, &dirs, &entries, &files),
     }
     out.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -161,6 +175,14 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].len(), 2);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn scan_reservations_never_exceed_the_limit() {
+        let count = AtomicUsize::new(0);
+        let accepted = (0..10_000).filter(|_| reserve(&count, 37)).count();
+        assert_eq!(accepted, 37);
+        assert_eq!(count.load(Ordering::Relaxed), 37);
     }
 
     #[test]
