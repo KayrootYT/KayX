@@ -7,6 +7,7 @@ This batch deepens the app-wide redesign beyond shared headers and icon consiste
 - **Shared dashboard metric surface** — a reusable compact metric tile for counts, status and storage values. It uses the app's active palette and existing dimensional icon renderer.
 - **Files browser** — path context remains visible while folder count, file count and disk usage are separated into compact, readable status chips.
 - **Storage / Space Cleanup** — the recovery hero now surfaces duplicate, old-video and temporary-file counts and their byte totals next to the safe review-first cleanup flow.
+- **Storage inventory** — the read-only scan screen now has a device-intelligence header, summary metric tiles, scan-coverage status and dimensional large-file rows.
 - **Tools** — each task category is now a distinct glass card with an expandable header, visible tool count and animated content reveal. Existing destinations and shortcuts remain unchanged; the duplicate icon chip behind the Tools hero artwork is removed.
 - **Settings** — a dedicated control-center header and workspace identity card show the app version/build before appearance, design, file manager, search, transfer and security settings.
 - **Installed apps** — the app library summary uses shared metric tiles for user apps, system apps and APK storage; the header icon uses the dimensional renderer.
