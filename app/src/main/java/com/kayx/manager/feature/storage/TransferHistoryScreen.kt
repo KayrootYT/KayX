@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,6 +37,8 @@ import com.kayx.manager.data.filesystem.TransferOperationStore
 import com.kayx.manager.data.storage.formatBytes
 import com.kayx.manager.feature.tools.ToolScaffold
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXMetricTile
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.TextMuted
 import java.io.File
@@ -143,14 +149,50 @@ fun TransferHistoryScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Background file transfers", style = MaterialTheme.typography.titleMedium)
-                        Text("Live status refreshes automatically. Interrupted transfers are never replayed automatically.",
-                            style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    KayXPageHeader(
+                        title = "Transfer activity",
+                        eyebrow = "LIVE OPERATIONS",
+                        subtitle = "Track file movement, copy jobs and recovery status",
+                        actions = {
+                            OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy) {
+                                Text("Refresh")
+                            }
+                        }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KayXMetricTile(
+                            label = "Active",
+                            value = records.count { it.state in setOf(
+                                TransferOperationStore.OperationState.RUNNING,
+                                TransferOperationStore.OperationState.QUEUED,
+                                TransferOperationStore.OperationState.PAUSED,
+                                TransferOperationStore.OperationState.CANCEL_REQUESTED
+                            ) }.toString(),
+                            icon = Icons.Default.Sync,
+                            tint = Accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KayXMetricTile(
+                            label = "Completed",
+                            value = records.count { it.state == TransferOperationStore.OperationState.COMPLETED }.toString(),
+                            icon = Icons.Default.CheckCircle,
+                            tint = androidx.compose.ui.graphics.Color(0xFF32B67A),
+                            modifier = Modifier.weight(1f)
+                        )
+                        KayXMetricTile(
+                            label = "Review",
+                            value = records.count { it.state == TransferOperationStore.OperationState.NEEDS_REVIEW }.toString(),
+                            icon = Icons.Default.WarningAmber,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy) { Text("Refresh") }
+                    Text(
+                        "Live status refreshes automatically. Interrupted transfers are never replayed automatically.",
+                        style = MaterialTheme.typography.bodySmall, color = TextMuted
+                    )
                 }
             }
             if (records.isEmpty()) {
