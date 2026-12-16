@@ -49,6 +49,7 @@ Deliver one consolidated, native Kotlin + Jetpack Compose redesign across the ex
 - Added a shared glass top bar for nested tool screens and applied it to ToolScaffold.
 - Replaced unrelated fixed bottom-navigation icon colours with the active theme accent and muted inactive state.
 - Applied the shared glass top bar to Google Drive and made the screen require an explicit user action to reconnect after app reopen.
+- Applied the shared page header and theme-aware selected state to Wi-Fi Share Send / Receive / History navigation.
 - Updated cloud labels to identify Google Drive rather than Dropbox/WebDAV cloud providers.
 
 ## Verification still required
