@@ -61,6 +61,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
     val ctx = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    var sectionQuery by rememberSaveable { mutableStateOf("") }
     var rootStatus by remember { mutableStateOf<String?>(null) }
     var checkingRoot by remember { mutableStateOf(false) }
     var shizukuState by remember { mutableStateOf(runCatching { ShizukuShell.state(ctx) }.getOrDefault(ShizukuShell.State.NOT_RUNNING)) }
@@ -137,6 +138,30 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                     com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 46.dp, contentDescription = "Settings controls")
                 }
             )
+            OutlinedTextField(
+                value = sectionQuery,
+                onValueChange = { sectionQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                placeholder = { Text("Search settings…") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search settings") },
+                trailingIcon = {
+                    if (sectionQuery.isNotEmpty()) IconButton(onClick = { sectionQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear settings search")
+                    }
+                }
+            )
+            if (sectionQuery.isNotBlank() && !settingsSectionIndex.any { it.contains(sectionQuery.trim(), ignoreCase = true) }) {
+                GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.SearchOff, contentDescription = null, tint = p.muted, modifier = Modifier.size(28.dp))
+                        Text("No matching settings group", color = p.fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Try a term like appearance, delete, search, cloud or editor.", color = p.muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
             GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp), tint = p.accent) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -149,7 +174,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Appearance ----------------
-            IosSection("Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
+            SettingsSection(sectionQuery, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
                 val modes = ThemeMode.values()
                 IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
                 IosDivider()
@@ -162,7 +187,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                     icon = Icons.Default.Folder, iconBg = Orange, subtitle = "Use image, video, music or document artwork for folders when available.")
             }
 
-            IosSection("Design theme", "Choose the visual style used across KayX. This is independent of Light, Dark and AMOLED appearance mode.", collapsible = true) {
+            SettingsSection(sectionQuery, "Design theme", "Choose the visual style used across KayX. This is independent of Light, Dark and AMOLED appearance mode.", collapsible = true) {
                 KayXDesignTheme.values().forEachIndexed { index, theme ->
                     IosRow(
                         title = theme.label,
@@ -187,7 +212,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 }
             }
 
-            IosSection("Accent & background", "Customize the accent color and the static background artwork. Effects remain lightweight while scrolling.", collapsible = true) {
+            SettingsSection(sectionQuery, "Accent & background", "Customize the accent color and the static background artwork. Effects remain lightweight while scrolling.", collapsible = true) {
                 val accents = AccentChoice.values()
                 IosSegmentedRow(
                     "Accent color",
@@ -204,7 +229,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- File manager ----------------
-            IosSection("File manager", "Defaults apply when you open the browser. You can still change them from the ⋮ menu.", collapsible = true) {
+            SettingsSection(sectionQuery, "File manager", "Defaults apply when you open the browser. You can still change them from the ⋮ menu.", collapsible = true) {
                 IosSwitchRow("Show hidden files", SettingsStore.showHidden, SettingsStore::updateShowHidden, Icons.Default.VisibilityOff, Gray)
                 IosDivider(58.dp)
                 IosSwitchRow("Dual pane by default", SettingsStore.dualPane, SettingsStore::updateDualPane, Icons.Default.ViewColumn, Blue)
@@ -226,7 +251,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Search ----------------
-            IosSection("File search", "Regex is case-insensitive. Filename search checks all nested folders and reuses a short-lived index for faster repeat searches.", collapsible = true) {
+            SettingsSection(sectionQuery, "File search", "Regex is case-insensitive. Filename search checks all nested folders and reuses a short-lived index for faster repeat searches.", collapsible = true) {
                 val modes = SearchMode.values()
                 IosSegmentedRow("Filename matching", modes.map { it.label }, modes.indexOf(SettingsStore.searchMode)) { SettingsStore.updateSearchMode(modes[it]) }
                 IosDivider()
@@ -236,7 +261,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Bookmarks ----------------
-            IosSection("Bookmarks", "Add bookmarks from the browser's ⋮ menu. Long-press one on Home to remove it.", collapsible = true) {
+            SettingsSection(sectionQuery, "Bookmarks", "Add bookmarks from the browser's ⋮ menu. Long-press one on Home to remove it.", collapsible = true) {
                 IosRow("Saved bookmarks", icon = Icons.Default.Bookmark, iconBg = Orange) {
                     Text("${SettingsStore.bookmarks.size}", fontSize = 17.sp, color = p.muted)
                 }
@@ -245,7 +270,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Home folder ----------------
-            IosSection("Home folder", "Use Set as Home from the Files tab's folder menu. The Home screen opens this location; clear it to return to shared storage.", collapsible = true) {
+            SettingsSection(sectionQuery, "Home folder", "Use Set as Home from the Files tab's folder menu. The Home screen opens this location; clear it to return to shared storage.", collapsible = true) {
                 val savedHome = SettingsStore.homePath
                 IosRow(
                     title = "Current Home folder",
@@ -261,7 +286,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Per-extension open defaults ----------------
-            IosSection("Default file actions", "Set a default from the Files tab's Open with… dialog. Review or remove saved defaults here.", collapsible = true) {
+            SettingsSection(sectionQuery, "Default file actions", "Set a default from the Files tab's Open with… dialog. Review or remove saved defaults here.", collapsible = true) {
                 val defaults = SettingsStore.openDefaults.toSortedMap()
                 if (defaults.isEmpty()) {
                     Text("No custom file-opening defaults are set.", color = p.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -283,7 +308,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Settings backup ----------------
-            IosSection("Settings backup", "Export and restore appearance and tool preferences. File paths, SAF grants, credentials and private data are never included.", collapsible = true) {
+            SettingsSection(sectionQuery, "Settings backup", "Export and restore appearance and tool preferences. File paths, SAF grants, credentials and private data are never included.", collapsible = true) {
                 IosRow("Export settings", icon = Icons.Default.FileUpload, iconBg = Blue, chevron = true,
                     onClick = { exportSettingsPicker.launch("KayX-settings.json") })
                 IosDivider(58.dp)
@@ -292,7 +317,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Text editor ----------------
-            IosSection("Text editor", "Backup copies are saved next to the file as name.ext.bak.", collapsible = true) {
+            SettingsSection(sectionQuery, "Text editor", "Backup copies are saved next to the file as name.ext.bak.", collapsible = true) {
                 IosRow("Font size", icon = Icons.Default.FormatSize, iconBg = Orange, subtitle = "${SettingsStore.editorFontSize} sp") {
                     IosStepper(SettingsStore.editorFontSize, SettingsStore::updateEditorFontSize, 10..24)
                 }
@@ -311,7 +336,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Hex viewer ----------------
-            IosSection("Hex editor", collapsible = true) {
+            SettingsSection(sectionQuery, "Hex editor", collapsible = true) {
                 val opts = listOf(4, 8, 12)
                 IosSegmentedRow("Bytes per row", opts.map { "$it" }, opts.indexOf(SettingsStore.hexBytesPerRow).coerceAtLeast(0)) {
                     SettingsStore.updateHexBytes(opts[it])
@@ -319,7 +344,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Image viewer ----------------
-            IosSection("Image viewer", collapsible = true) {
+            SettingsSection(sectionQuery, "Image viewer", collapsible = true) {
                 val opts = listOf(4f, 8f, 16f)
                 IosSegmentedRow("Maximum zoom", opts.map { "${it.toInt()}×" }, opts.indexOf(SettingsStore.maxZoom).coerceAtLeast(1)) {
                     SettingsStore.updateMaxZoom(opts[it])
@@ -327,7 +352,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- HTML preview ----------------
-            IosSection("HTML preview", "Opens .html files in a built-in viewer. Local files only; no network access is added.", collapsible = true) {
+            SettingsSection(sectionQuery, "HTML preview", "Opens .html files in a built-in viewer. Local files only; no network access is added.", collapsible = true) {
                 IosSwitchRow("Enable JavaScript", SettingsStore.htmlJavaScript, SettingsStore::updateHtmlJavaScript, Icons.Default.Language, Teal)
                 IosDivider()
                 IosSegmentedRow("When tapping an HTML file", listOf("Ask", "Edit", "Preview"), SettingsStore.htmlTapAction) {
@@ -336,7 +361,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Storage ----------------
-            IosSection("Storage access", collapsible = true) {
+            SettingsSection(sectionQuery, "Storage access", collapsible = true) {
                 IosRow("Cloud storage accounts", icon = Icons.Default.Cloud, iconBg = Blue, chevron = true,
                     subtitle = "Connect and manage your Google Drive account", onClick = onOpenCloudStorage)
                 IosDivider(58.dp)
@@ -378,7 +403,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Advanced access ----------------
-            IosSection("Advanced access", "Checking root may show a permission prompt from your root manager. Shizuku shows its own permission dialog.", collapsible = true) {
+            SettingsSection(sectionQuery, "Advanced access", "Checking root may show a permission prompt from your root manager. Shizuku shows its own permission dialog.", collapsible = true) {
                 IosRow(
                     "Root access", icon = Icons.Default.Security, iconBg = Gray,
                     subtitle = rootStatus ?: "Tap to check",
@@ -428,7 +453,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- About ----------------
-            IosSection("About", "Beyond File Management.", collapsible = true) {
+            SettingsSection(sectionQuery, "About", "Beyond File Management.", collapsible = true) {
                 IosRow("KayX", icon = Icons.Default.FolderCopy, iconBg = Blue, subtitle = "App version $versionName · Build $versionCode")
                 IosDivider(58.dp)
                 IosRow("Developer", icon = Icons.Default.Person, iconBg = Purple, subtitle = "Kayroot")
@@ -442,7 +467,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 IosRow("Open-source licences", icon = Icons.Default.Description, iconBg = Gray, chevron = true, onClick = { showLicenses = true })
             }
 
-            IosSection(header = "Maintenance", collapsible = true) {
+            SettingsSection(sectionQuery, header = "Maintenance", collapsible = true) {
                 IosRow("Reset all settings", titleColor = Red, onClick = { confirmReset = true })
             }
         }
@@ -489,4 +514,60 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
         confirmButton = { TextButton({ SettingsStore.resetAll(); confirmReset = false }) { Text("Reset", color = Red) } },
         dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel") } }
     )
+}
+
+
+private val settingsSectionIndex = listOf(
+    "Appearance theme light dark amoled transparent 3d icons folders",
+    "Design theme liquid glass matrix titanium aurora crystal",
+    "Accent background color effect",
+    "File manager hidden dual pane swipe delete recycle bin sounds sort",
+    "File search regex filename modified age",
+    "Bookmarks saved bookmark top bottom",
+    "Home folder path reset",
+    "Default file actions extensions open with",
+    "Settings backup export import restore",
+    "Text editor font size syntax highlighting backup wrap completion",
+    "Hex editor bytes row",
+    "Image viewer zoom",
+    "HTML preview javascript tap edit preview",
+    "Storage access cloud google drive SD card SAF all files",
+    "Advanced access root Shizuku permission",
+    "About version licenses",
+    "Maintenance reset diagnostics cache"
+)
+
+@Composable
+private fun SettingsSection(
+    query: String,
+    header: String? = null,
+    footer: String? = null,
+    collapsible: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val searchable = when (header) {
+        "Appearance" -> settingsSectionIndex[0]
+        "Design theme" -> settingsSectionIndex[1]
+        "Accent & background" -> settingsSectionIndex[2]
+        "File manager" -> settingsSectionIndex[3]
+        "File search" -> settingsSectionIndex[4]
+        "Bookmarks" -> settingsSectionIndex[5]
+        "Home folder" -> settingsSectionIndex[6]
+        "Default file actions" -> settingsSectionIndex[7]
+        "Settings backup" -> settingsSectionIndex[8]
+        "Text editor" -> settingsSectionIndex[9]
+        "Hex editor" -> settingsSectionIndex[10]
+        "Image viewer" -> settingsSectionIndex[11]
+        "HTML preview" -> settingsSectionIndex[12]
+        "Storage access" -> settingsSectionIndex[13]
+        "Advanced access" -> settingsSectionIndex[14]
+        "About" -> settingsSectionIndex[15]
+        "Maintenance" -> settingsSectionIndex[16]
+        else -> header.orEmpty()
+    }
+    if (query.isBlank() || searchable.contains(query.trim(), ignoreCase = true) ||
+        footer?.contains(query.trim(), ignoreCase = true) == true
+    ) {
+        IosSection(header = header, footer = footer, collapsible = collapsible, content = content)
+    }
 }
