@@ -295,6 +295,11 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
             }
             items(visibleEntries, key = { it.uri.toString() }) { entry ->
                 var menu by remember(entry.uri) { mutableStateOf(false) }
+                GlassCard(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    tint = if (entry.uri.toString() in selectedUris) MaterialTheme.colorScheme.primary else Color.Unspecified
+                ) {
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         if (entry.isDirectory) {
@@ -317,8 +322,13 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
                             selectedUris = if (checked) selectedUris + entry.uri.toString() else selectedUris - entry.uri.toString()
                         }
                     )
-                    Icon(if (entry.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null)
-                    Spacer(Modifier.width(14.dp))
+                    com.kayx.manager.ui.Icon3D(
+                        if (entry.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                        if (entry.isDirectory) Color(0xFFFFB85C) else MaterialTheme.colorScheme.primary,
+                        size = 38.dp,
+                        contentDescription = if (entry.isDirectory) "Folder" else "File"
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(entry.name, maxLines = 1)
                         Text(if (entry.isDirectory) "Folder" else formatSafSize(entry.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -352,7 +362,7 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
                         }
                     }
                 }
-                HorizontalDivider()
+                }
             }
         }
     }
