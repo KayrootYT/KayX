@@ -48,6 +48,8 @@ import com.kayx.manager.domain.model.FileItem
 import com.kayx.manager.feature.settings.SettingsScreen
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.glass.glassBackground
+import com.kayx.manager.ui.ios.KayXPageHeader
+import com.kayx.manager.ui.theme.LocalPalette
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 import com.kayx.manager.ui.theme.TextMuted
@@ -136,12 +138,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                     val selected = tab == i
                     val navInteraction = remember(t) { MutableInteractionSource() }
                     val navPressed by navInteraction.collectIsPressedAsState()
-                    val navColor = when (i) {
-                        0 -> Color(0xFFFFC928)
-                        1 -> Color(0xFF55A8FF)
-                        2 -> Color(0xFFB7C8E8)
-                        else -> Color(0xFFB7A5F5)
-                    }
+
                     val navScale by animateFloatAsState(
                         targetValue = if (selected) 1f else .965f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
@@ -161,7 +158,7 @@ fun MainShell(storageGranted: Boolean, onManageStorage: () -> Unit, onOpen: (Str
                     ) {
                         com.kayx.manager.ui.Icon3D(
                             icon = t.icon,
-                            color = navColor,
+                            color = if (selected) LocalPalette.current.accent else LocalPalette.current.muted,
                             size = if (selected) 34.dp else 31.dp,
                             contentDescription = t.label,
                             pressed = navPressed
@@ -189,10 +186,15 @@ private fun TabPage(title: String, content: @Composable ColumnScope.() -> Unit) 
         Modifier.fillMaxSize().glassBackground().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(
-            Brush.horizontalGradient(listOf(Color.Transparent, Accent.copy(alpha = .48f), Color.Transparent))
-        ))
+        KayXPageHeader(
+            title = title,
+            eyebrow = "KAYX WORKSPACE",
+            subtitle = when (title) {
+                "Storage" -> "Understand, organise and recover your space"
+                "Tools" -> "Powerful utilities, ready when you need them"
+                else -> null
+            }
+        )
         content()
         Spacer(Modifier.height(10.dp))
     }
