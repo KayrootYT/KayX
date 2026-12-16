@@ -50,6 +50,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXPageHeader
 import com.kayx.manager.ui.glass.glassBackground
 import com.kayx.manager.ui.FileThumb
 import com.kayx.manager.data.filesystem.FileOps
@@ -361,18 +362,22 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Column(Modifier.weight(1f)) {
-                Text("KayX Share", style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Send • Receive • Transfer library", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        KayXPageHeader(
+            title = "KayX Share",
+            eyebrow = "LOCAL TRANSFER",
+            subtitle = "Send • Receive • Transfer library",
+            modifier = Modifier,
+            actions = {
+                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    com.kayx.manager.ui.Icon3D(
+                        Icons.Default.Wifi,
+                        MaterialTheme.colorScheme.primary,
+                        size = 44.dp,
+                        contentDescription = "Wi-Fi Share"
+                    )
+                }
             }
-            Box(Modifier.size(42.dp).background(Color(0xFF1A4260), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Wifi, null, tint = Color(0xFF70D9FF), modifier = Modifier.size(22.dp))
-            }
-        }
+        )
 
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -380,14 +385,14 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                     val active = mode == key
                     Box(
                         Modifier.weight(1f).background(
-                            if (active) Brush.horizontalGradient(listOf(Color(0xFF168FDE), Color(0xFF4B62E8)))
-                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
+                            if (active) MaterialTheme.colorScheme.primary.copy(alpha = .94f)
+                            else Color.Transparent,
                             RoundedCornerShape(16.dp)
                         ).clickable { mode = key }.padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(if (key == "history") "$label ${history.size}" else label,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelLarge)
                     }
