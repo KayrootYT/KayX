@@ -168,17 +168,6 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 }
             }
 
-            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp), tint = p.accent) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelSmall, color = p.accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.1.sp)
-                        Text("KayX preferences", style = MaterialTheme.typography.titleMedium, color = p.fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Version $versionName · Build $versionCode", style = MaterialTheme.typography.labelSmall, color = p.muted)
-                    }
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 42.dp, contentDescription = null)
-                }
-            }
-
             // ---------------- Appearance ----------------
             SettingsSection(sectionQuery, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
                 val modes = ThemeMode.values()
