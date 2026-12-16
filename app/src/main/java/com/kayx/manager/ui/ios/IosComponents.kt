@@ -101,6 +101,37 @@ fun IosLargeTitle(title: String, modifier: Modifier = Modifier) {
     KayXPageHeader(title = title, modifier = modifier.padding(horizontal = 20.dp))
 }
 
+/**
+ * Compact metric surface for dashboards. Keeps labels, values and icon treatment
+ * consistent without turning every data point into a heavy card.
+ */
+@Composable
+fun KayXMetricTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    detail: String? = null
+) {
+    GlassCard(modifier, shape = RoundedCornerShape(19.dp), tint = tint) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            com.kayx.manager.ui.Icon3D(icon, tint, size = 29.dp, contentDescription = label)
+            Text(value, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
+                color = LocalPalette.current.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = LocalPalette.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!detail.isNullOrBlank()) {
+                Text(detail, fontSize = 10.sp, color = LocalPalette.current.muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** iOS "inset grouped" section: small caps header, rounded group, footer note. */
 @Composable
 fun IosSection(
