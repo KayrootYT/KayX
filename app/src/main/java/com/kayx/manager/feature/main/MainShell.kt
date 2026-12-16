@@ -376,7 +376,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         )),
         ToolCategory("Network & cloud", "Connect and share across devices", Icons.Default.Cloud, Color(0xFF38BFC4), listOf(
             ToolShortcut("Network storage", "FTP · FTPS · SFTP · SMB3 · WebDAV", Icons.Default.Dns, Tool.FTP),
-            ToolShortcut("Cloud storage", "Drive · Dropbox · WebDAV", Icons.Default.Cloud, Tool.CLOUD),
+            ToolShortcut("Cloud storage", "Google Drive · manual reconnect", Icons.Default.Cloud, Tool.CLOUD),
             ToolShortcut("Wi-Fi Share", "Send and receive using QR", Icons.Default.Wifi, Tool.WIFI_SHARE)
         )),
         ToolCategory("Media", "Play network media", Icons.Default.Movie, Color(0xFFE879A8), listOf(
