@@ -2,6 +2,7 @@ package com.kayx.manager.feature.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -353,6 +354,7 @@ private data class ToolCategory(
 private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var expandedCategory by rememberSaveable { mutableStateOf("") }
     val categories = remember {
         listOf(
         ToolCategory("Apps & APK", "Installed apps and signing", Icons.Default.Apps, Color(0xFF43C98B), listOf(
@@ -444,7 +446,13 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             }
         } else {
             filtered.forEach { category ->
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                val categoryExpanded = expandedCategory == category.title || query.isNotBlank() || selectedCategory != "All"
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 5.dp)
+                        .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
+                        .padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 34.dp, contentDescription = category.title)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -452,19 +460,29 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
                         Text(category.subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                     }
                     Text("${category.shortcuts.size}", style = MaterialTheme.typography.labelMedium, color = category.tint, fontWeight = FontWeight.Bold)
+                    Icon(
+                        if (categoryExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (categoryExpanded) "Collapse ${category.title}" else "Expand ${category.title}",
+                        tint = TextMuted,
+                        modifier = Modifier.padding(start = 5.dp).size(22.dp)
+                    )
                 }
-                if (category.shortcuts.size == 1) {
-                    val item = category.shortcuts.first()
-                    ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
-                } else {
-                    category.shortcuts.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { item ->
-                                Box(Modifier.weight(1f)) {
-                                    ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                    if (categoryExpanded) {
+                        if (category.shortcuts.size == 1) {
+                            val item = category.shortcuts.first()
+                            ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                        } else {
+                            category.shortcuts.chunked(2).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    row.forEach { item ->
+                                        Box(Modifier.weight(1f)) {
+                                            ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                                        }
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
