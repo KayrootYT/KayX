@@ -293,8 +293,35 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                 }
                             }
                         }
-                        Text("Folders: $folders  Files: ${shownItems.size - folders}" + (disk?.let { "  Disk: ${fmtSize(it.second)}/${fmtSize(it.first)}" } ?: ""),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Fg.copy(.5f))
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(color = Accent.copy(.11f), shape = RoundedCornerShape(9.dp)) {
+                                Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Folder, null, tint = Accent, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("$folders folders", style = MaterialTheme.typography.labelSmall, color = Fg)
+                                }
+                            }
+                            Surface(color = Fg.copy(.055f), shape = RoundedCornerShape(9.dp)) {
+                                Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.68f), modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("${shownItems.size - folders} files", style = MaterialTheme.typography.labelSmall, color = Fg)
+                                }
+                            }
+                            if (disk != null) {
+                                Surface(color = Fg.copy(.055f), shape = RoundedCornerShape(9.dp)) {
+                                    Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Storage, null, tint = Accent, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("${fmtSize(disk.second)} / ${fmtSize(disk.first)}", style = MaterialTheme.typography.labelSmall, color = Fg)
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (s.selected.isEmpty()) {
                         // The TextField owns the single clear (X) action while search is active.
