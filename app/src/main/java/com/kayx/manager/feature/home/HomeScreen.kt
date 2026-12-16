@@ -311,7 +311,8 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
         }
         val organizeTiles = listOf(
             CatTile("Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF4A90F5), taggedFileCount.toString()) { onTool(Tool.TAGS) },
-            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) }
+            CatTile("Private space", Icons.Default.Shield, Color(0xFF2ECC71), num(counts["QA:Private"])) { onTool(Tool.PRIVATE) },
+            CatTile("Space cleanup", Icons.Default.CleaningServices, Color(0xFFFFA34D), "Review") { onTool(Tool.CLEANUP) }
         )
         Text("Organise", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = TextMuted)
         GlassCard(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(24.dp)) {

@@ -920,14 +920,29 @@ private fun CleanupTile(
         shape = RoundedCornerShape(21.dp),
         onClick = onClick
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = title)
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    Text(amount, style = MaterialTheme.typography.labelMedium, color = Accent, fontWeight = FontWeight.SemiBold)
+        Column(
+            Modifier.fillMaxWidth().height(164.dp).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 40.dp, contentDescription = title)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(amount, style = MaterialTheme.typography.labelMedium, color = Accent,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Default.ArrowForward, contentDescription = "Open $title",
                     tint = TextMuted, modifier = Modifier.size(18.dp))
