@@ -36,6 +36,7 @@ import com.kayx.manager.data.apk.ApkBackupRepository
 import com.kayx.manager.data.filesystem.ExternalOps
 import com.kayx.manager.feature.tools.ToolScaffold
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXMetricTile
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 import kotlinx.coroutines.Dispatchers
@@ -133,23 +134,30 @@ fun AppManagerScreen(onBack: () -> Unit, onOpenApk: (String) -> Unit) {
                             Text("${shown.size} applications", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text("Manage, inspect and back up installed apps", style = MaterialTheme.typography.bodySmall, color = Fg.copy(.58f))
                         }
-                        Box(Modifier.size(54.dp).background(Accent.copy(.15f), RoundedCornerShape(17.dp)), Alignment.Center) {
-                            Icon(Icons.Default.Android, null, tint = Accent, modifier = Modifier.size(32.dp))
-                        }
+                        com.kayx.manager.ui.Icon3D(Icons.Default.Android, Accent, size = 52.dp, contentDescription = "Installed apps")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
-                            Text("${apps.orEmpty().count { !it.system }}", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Text("User apps", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
-                        }
-                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
-                            Text("${apps.orEmpty().count { it.system }}", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Text("System apps", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
-                        }
-                        Column(Modifier.weight(1f).background(Fg.copy(.055f), RoundedCornerShape(13.dp)).padding(10.dp)) {
-                            Text(fmt(apps.orEmpty().sumOf { it.size }), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-                            Text("APK storage", style = MaterialTheme.typography.labelSmall, color = Fg.copy(.58f))
-                        }
+                        KayXMetricTile(
+                            label = "User apps",
+                            value = apps.orEmpty().count { !it.system }.toString(),
+                            icon = Icons.Default.Apps,
+                            tint = Color(0xFF35B6A5),
+                            modifier = Modifier.weight(1f)
+                        )
+                        KayXMetricTile(
+                            label = "System apps",
+                            value = apps.orEmpty().count { it.system }.toString(),
+                            icon = Icons.Default.SettingsSuggest,
+                            tint = Color(0xFF8B83F6),
+                            modifier = Modifier.weight(1f)
+                        )
+                        KayXMetricTile(
+                            label = "APK storage",
+                            value = fmt(apps.orEmpty().sumOf { it.size }),
+                            icon = Icons.Default.Storage,
+                            tint = Color(0xFFF0A34A),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
