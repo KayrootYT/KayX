@@ -1,6 +1,12 @@
 package com.kayx.manager.feature.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -565,8 +571,12 @@ private fun SettingsSection(
         "Maintenance" -> settingsSectionIndex[16]
         else -> header.orEmpty()
     }
-    if (query.isBlank() || searchable.contains(query.trim(), ignoreCase = true) ||
+    val visible = query.isBlank() || searchable.contains(query.trim(), ignoreCase = true) ||
         footer?.contains(query.trim(), ignoreCase = true) == true
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(150)) + expandVertically(tween(190)),
+        exit = fadeOut(tween(110)) + shrinkVertically(tween(150))
     ) {
         IosSection(header = header, footer = footer, collapsible = collapsible, content = content)
     }
