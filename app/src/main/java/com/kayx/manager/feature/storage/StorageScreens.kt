@@ -921,7 +921,7 @@ private fun CleanupTile(
         onClick = onClick
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 154.dp).padding(14.dp),
+            Modifier.fillMaxWidth().height(164.dp).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             com.kayx.manager.ui.Icon3D(icon, Accent, size = 40.dp, contentDescription = title)
