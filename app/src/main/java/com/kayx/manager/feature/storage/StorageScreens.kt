@@ -665,11 +665,11 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                     Triple("Archives", Icons.Default.Archive, Category.ARCHIVES)
                 )
                 tiles.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         row.forEach { (name, icon, category) ->
                             val files = a?.of(category).orEmpty()
                             CleanupTile(
-                                modifier = Modifier.weight(1f).padding(3.dp),
+                                modifier = Modifier.weight(1f).padding(6.dp),
                                 icon = icon,
                                 title = name,
                                 subtitle = "${files.size} files",
@@ -682,7 +682,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                 }
                 val large = a?.large.orEmpty()
                 CleanupTile(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 5.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     icon = Icons.Default.Folder,
                     title = "Large files · 100 MB+",
                     subtitle = "${large.size} files",

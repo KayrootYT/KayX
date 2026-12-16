@@ -543,9 +543,9 @@ private fun CategoryTileView(
     )
     Column(
         modifier = modifier
-            .height(104.dp)
+            .height(112.dp)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .clickable(interactionSource = tileInteraction, indication = null, onClick = t.onClick)
+            .clickable(interactionSource = tileInteraction, indication = null, role = Role.Button, onClick = t.onClick)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -565,7 +565,7 @@ private fun CategoryTileView(
             t.name,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
