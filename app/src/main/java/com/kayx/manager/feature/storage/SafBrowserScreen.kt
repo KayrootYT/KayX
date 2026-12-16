@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.kayx.manager.data.filesystem.SafRepository
+import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.data.filesystem.FileOps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -198,40 +199,51 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
     BackHandler(relativePath.isNotBlank(), goUp)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Column(Modifier.weight(1f)) {
-                if (searchOpen) OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search this folder") }, trailingIcon = { IconButton(onClick = { query = ""; searchOpen = false }) { Icon(Icons.Default.Close, "Close search") } })
-                else { Text("SD card / SAF", style = MaterialTheme.typography.titleLarge); Text(if (relativePath.isBlank()) "Selected folder" else relativePath, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
-            }
-            if (selectedUris.isNotEmpty()) {
-                Text("${selectedUris.size} selected", style = MaterialTheme.typography.labelMedium)
-                IconButton(onClick = {
-                    transferEntries = entries.filter { it.uri.toString() in selectedUris }
-                    moveTransfer = false
-                    destinationTreePicker.launch(null)
-                }) { Icon(Icons.Default.FileUpload, "Copy selected to storage") }
-                IconButton(onClick = {
-                    transferEntries = entries.filter { it.uri.toString() in selectedUris }
-                    moveTransfer = true
-                    destinationTreePicker.launch(null)
-                }, enabled = canWrite) { Icon(Icons.Default.FileDownload, "Move selected to storage") }
-                IconButton(onClick = { confirmBulkDelete = true }, enabled = canWrite) { Icon(Icons.Default.Delete, "Delete selected") }
-                IconButton(onClick = { selectedUris = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") }
-            } else {
-                if (!searchOpen) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
-                if (visibleEntries.isNotEmpty()) TextButton(onClick = { selectedUris = visibleEntries.map { it.uri.toString() }.toSet() }) { Text("Select") }
-            }
-            Box {
-                IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.Sort, "Sort") }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    listOf("Name", "Date", "Size").forEach { mode -> DropdownMenuItem(text = { Text("Sort by $mode") }, onClick = { sortMode = mode; sortMenu = false }) }
-                    DropdownMenuItem(text = { Text(if (descending) "Ascending" else "Descending") }, onClick = { descending = !descending; sortMenu = false })
+        GlassCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    if (searchOpen) OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("Search this folder") },
+                        trailingIcon = { IconButton(onClick = { query = ""; searchOpen = false }) { Icon(Icons.Default.Close, "Close search") } })
+                    else {
+                        Text("SD CARD / SAF", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(if (relativePath.isBlank()) "Selected folder" else relativePath,
+                            style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(if (canWrite) "Read & write access" else "Read-only access",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
+                if (selectedUris.isNotEmpty()) {
+                    Text("${selectedUris.size} selected", style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = {
+                        transferEntries = entries.filter { it.uri.toString() in selectedUris }
+                        moveTransfer = false
+                        destinationTreePicker.launch(null)
+                    }) { Icon(Icons.Default.FileUpload, "Copy selected to storage") }
+                    IconButton(onClick = {
+                        transferEntries = entries.filter { it.uri.toString() in selectedUris }
+                        moveTransfer = true
+                        destinationTreePicker.launch(null)
+                    }, enabled = canWrite) { Icon(Icons.Default.FileDownload, "Move selected to storage") }
+                    IconButton(onClick = { confirmBulkDelete = true }, enabled = canWrite) { Icon(Icons.Default.Delete, "Delete selected") }
+                    IconButton(onClick = { selectedUris = emptySet() }) { Icon(Icons.Default.Close, "Clear selection") }
+                } else {
+                    if (!searchOpen) IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
+                    if (visibleEntries.isNotEmpty()) TextButton(onClick = { selectedUris = visibleEntries.map { it.uri.toString() }.toSet() }) { Text("Select") }
+                }
+                Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Default.Sort, "Sort") }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        listOf("Name", "Date", "Size").forEach { mode -> DropdownMenuItem(text = { Text("Sort by $mode") }, onClick = { sortMode = mode; sortMenu = false }) }
+                        DropdownMenuItem(text = { Text(if (descending) "Ascending" else "Descending") }, onClick = { descending = !descending; sortMenu = false })
+                    }
+                }
+                IconButton(onClick = { importPicker.launch(arrayOf("*/*")) }, enabled = canWrite) { Icon(Icons.Default.FileUpload, "Import file") }
+                IconButton(onClick = { createDialog = true; name = "" }, enabled = canWrite) { Icon(Icons.Default.CreateNewFolder, "New folder") }
+                IconButton({ scope.launch { refresh() } }) { Icon(Icons.Default.Refresh, "Refresh") }
             }
-            IconButton(onClick = { importPicker.launch(arrayOf("*/*")) }, enabled = canWrite) { Icon(Icons.Default.FileUpload, "Import file") }
-            IconButton(onClick = { createDialog = true; name = "" }, enabled = canWrite) { Icon(Icons.Default.CreateNewFolder, "New folder") }
-            IconButton({ scope.launch { refresh() } }) { Icon(Icons.Default.Refresh, "Refresh") }
         }
         HorizontalDivider()
         if (!canWrite) Text(
