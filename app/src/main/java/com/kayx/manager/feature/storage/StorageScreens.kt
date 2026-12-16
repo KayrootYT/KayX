@@ -58,6 +58,7 @@ import com.kayx.manager.data.storage.*
 import com.kayx.manager.domain.model.Tool
 import com.kayx.manager.feature.tools.ToolScaffold
 import com.kayx.manager.ui.glass.GlassCard
+import com.kayx.manager.ui.ios.KayXMetricTile
 import com.kayx.manager.ui.theme.Accent
 import com.kayx.manager.ui.theme.Fg
 import com.kayx.manager.ui.theme.TextMuted
@@ -535,6 +536,32 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                             Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = TextMuted)
                         if (a != null) Text(StorageScanner.status, style = MaterialTheme.typography.labelSmall,
                             color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KayXMetricTile(
+                            label = "Duplicates",
+                            value = a?.duplicates?.size?.toString() ?: "—",
+                            icon = Icons.Default.ContentCopy,
+                            tint = Color(0xFF7D8DF5),
+                            modifier = Modifier.weight(1f),
+                            detail = a?.let { formatBytes(it.duplicateBytes) }
+                        )
+                        KayXMetricTile(
+                            label = "Old videos",
+                            value = a?.oldVideos?.size?.toString() ?: "—",
+                            icon = Icons.Default.Movie,
+                            tint = Color(0xFFE27C69),
+                            modifier = Modifier.weight(1f),
+                            detail = a?.let { formatBytes(it.oldVideoBytes) }
+                        )
+                        KayXMetricTile(
+                            label = "Temporary",
+                            value = a?.temporaryFiles?.size?.toString() ?: "—",
+                            icon = Icons.Default.DeleteSweep,
+                            tint = Color(0xFF35B69B),
+                            modifier = Modifier.weight(1f),
+                            detail = a?.let { formatBytes(it.temporaryBytes) }
+                        )
                     }
                     if (a == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
                     Button(
