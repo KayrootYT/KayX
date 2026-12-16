@@ -9,9 +9,9 @@ pub struct Rec {
     pub mtime_ms: i64,
 }
 
-const MAX_SCAN_FILES: usize = 200_000;
-const MAX_SCAN_DIRS: usize = 200_000;
-const MAX_SCAN_ENTRIES: usize = 1_000_000;
+const MAX_SCAN_FILES: usize = 50_000;
+const MAX_SCAN_DIRS: usize = 100_000;
+const MAX_SCAN_ENTRIES: usize = 250_000;
 const MAX_DEPTH: u32 = 32;
 const PARTIAL: u64 = 64 * 1024;
 
