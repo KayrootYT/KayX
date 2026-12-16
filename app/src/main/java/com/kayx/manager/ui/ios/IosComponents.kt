@@ -8,10 +8,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -28,15 +31,69 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.LocalPalette
 
+/**
+ * Shared KayX page heading. Keeps title hierarchy and action alignment consistent
+ * across the primary tabs and nested tool screens.
+ */
+@Composable
+fun KayXPageHeader(
+    title: String,
+    subtitle: String? = null,
+    eyebrow: String? = null,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val palette = LocalPalette.current
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (!eyebrow.isNullOrBlank()) {
+                Text(eyebrow.uppercase(), color = palette.accent, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.35.sp, maxLines = 1)
+            }
+            Text(title, color = palette.fg, fontSize = 30.sp, lineHeight = 35.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = (-.55).sp)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = palette.muted,
+                    style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            }
+        }
+        actions()
+    }
+}
+
+@Composable
+fun KayXToolTopBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    GlassCard(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = LocalPalette.current.accent)
+            }
+            Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium, color = LocalPalette.current.fg)
+            actions()
+        }
+    }
+}
+
 @Composable
 fun IosLargeTitle(title: String, modifier: Modifier = Modifier) {
-    Text(title, modifier.padding(horizontal = 20.dp), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = LocalPalette.current.fg)
+    KayXPageHeader(title = title, modifier = modifier.padding(horizontal = 20.dp))
 }
 
 /** iOS "inset grouped" section: small caps header, rounded group, footer note. */
