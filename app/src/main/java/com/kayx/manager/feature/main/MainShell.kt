@@ -394,12 +394,7 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
     TabPage("Tools") {
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), tint = Accent.copy(alpha = .07f)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(54.dp).background(Accent.copy(alpha = .12f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 44.dp, contentDescription = "Tools")
-                }
+                com.kayx.manager.ui.Icon3D(Icons.Default.AutoAwesome, Accent, size = 52.dp, contentDescription = "Tools")
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Your toolkit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -447,40 +442,49 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
         } else {
             filtered.forEach { category ->
                 val categoryExpanded = expandedCategory == category.title || query.isNotBlank() || selectedCategory != "All"
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 5.dp)
-                        .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
-                        .padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 34.dp, contentDescription = category.title)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(category.subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    }
-                    Text("${category.shortcuts.size}", style = MaterialTheme.typography.labelMedium, color = category.tint, fontWeight = FontWeight.Bold)
-                    Icon(
-                        if (categoryExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (categoryExpanded) "Collapse ${category.title}" else "Expand ${category.title}",
-                        tint = TextMuted,
-                        modifier = Modifier.padding(start = 5.dp).size(22.dp)
-                    )
-                }
-                Column(Modifier.fillMaxWidth().animateContentSize()) {
-                    if (categoryExpanded) {
-                        if (category.shortcuts.size == 1) {
-                            val item = category.shortcuts.first()
-                            ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
-                        } else {
-                            category.shortcuts.chunked(2).forEach { row ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    row.forEach { item ->
-                                        Box(Modifier.weight(1f)) {
-                                            ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 38.dp, contentDescription = category.title)
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(category.subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            }
+                            Surface(color = category.tint.copy(alpha = .12f), shape = RoundedCornerShape(9.dp)) {
+                                Text("${category.shortcuts.size} tools", Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall, color = category.tint, fontWeight = FontWeight.SemiBold)
+                            }
+                            Icon(
+                                if (categoryExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (categoryExpanded) "Collapse ${category.title}" else "Expand ${category.title}",
+                                tint = TextMuted,
+                                modifier = Modifier.padding(start = 5.dp).size(22.dp)
+                            )
+                        }
+                        Column(Modifier.fillMaxWidth().animateContentSize()) {
+                            if (categoryExpanded) {
+                                HorizontalDivider(color = TextMuted.copy(alpha = .16f))
+                                Spacer(Modifier.height(8.dp))
+                                if (category.shortcuts.size == 1) {
+                                    val item = category.shortcuts.first()
+                                    ToolRow(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                                } else {
+                                    category.shortcuts.chunked(2).forEach { row ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            row.forEach { item ->
+                                                Box(Modifier.weight(1f)) {
+                                                    ToolTile(item.title, item.subtitle, item.icon, category.tint) { onPush("", item.destination) }
+                                                }
+                                            }
+                                            if (row.size == 1) Spacer(Modifier.weight(1f))
                                         }
                                     }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
