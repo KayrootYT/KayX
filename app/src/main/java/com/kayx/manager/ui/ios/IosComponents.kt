@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,7 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.Alignment
@@ -132,33 +137,39 @@ fun KayXMetricTile(
     }
 }
 
-/** iOS "inset grouped" section: small caps header, rounded group, footer note. */
+/** iOS inset-grouped section with an optional expandable settings header. */
 @Composable
 fun IosSection(
     header: String? = null,
     footer: String? = null,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalPalette.current
-    Column(modifier.fillMaxWidth()) {
+    var expanded by remember(header) { mutableStateOf(!collapsible || header == "Appearance") }
+    Column(modifier.fillMaxWidth().animateContentSize()) {
         if (header != null) {
-            Text(
-                header.uppercase(),
-                Modifier.padding(start = 28.dp, bottom = 8.dp),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = p.accent,
-                letterSpacing = 1.15.sp
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 28.dp, end = 24.dp, bottom = 8.dp)
+                    .then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(header.uppercase(), Modifier.weight(1f), fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, color = p.accent, letterSpacing = 1.15.sp)
+                if (collapsible) Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $header" else "Expand $header",
+                    tint = p.muted, modifier = Modifier.size(22.dp)
+                )
+            }
         }
-        GlassCard(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            shape = RoundedCornerShape(22.dp)
-        ) {
-            Column(Modifier.fillMaxWidth(), content = content)
+        if (!collapsible || expanded) {
+            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth(), content = content)
+            }
+            if (footer != null) Text(footer, Modifier.padding(start = 32.dp, end = 32.dp, top = 7.dp), fontSize = 13.sp, color = p.muted)
         }
-        if (footer != null) Text(footer, Modifier.padding(start = 32.dp, end = 32.dp, top = 7.dp), fontSize = 13.sp, color = p.muted)
     }
 }
 
