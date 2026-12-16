@@ -258,7 +258,6 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
         }
-        vault.put("google_connected", "1")
         status = "Synced just now"
     }
     fun finishAuthorization(token: String) {
