@@ -32,8 +32,7 @@ fn reserve(counter: &AtomicUsize, limit: usize) -> bool {
 }
 
 fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &AtomicUsize, entries: &AtomicUsize, files: &AtomicUsize) {
-    if depth > MAX_DEPTH || !reserve(dirs, MAX_SCAN_DIRS) ||
-        out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) {
+    if depth > MAX_DEPTH || out.lock().map(|v| v.len() >= MAX_SCAN_FILES).unwrap_or(true) {
         return;
     }
     let rd = match fs::read_dir(dir) { Ok(r) => r, Err(_) => return };
@@ -58,8 +57,8 @@ fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &Atomi
                     mtime_ms,
                 });
             }
-        } else if ft.is_dir() && subs.len() < MAX_SCAN_FILES && dir_ok(&entry.file_name().to_string_lossy(), at_root) {
-            subs.push(entry.path());
+        } else if ft.is_dir() && dir_ok(&entry.file_name().to_string_lossy(), at_root) {
+            if reserve(dirs, MAX_SCAN_DIRS) { subs.push(entry.path()); } else { break; }
         }
     }
 
@@ -75,7 +74,7 @@ fn walk(dir: &Path, root: &Path, depth: u32, out: &Mutex<Vec<Rec>>, dirs: &Atomi
 pub fn scan_tree(root: &Path) -> Vec<Rec> {
     if !root.is_dir() { return Vec::new(); }
     let out = Mutex::new(Vec::with_capacity(20_000));
-    let dirs = AtomicUsize::new(0);
+    let dirs = AtomicUsize::new(1);
     let entries = AtomicUsize::new(0);
     let files = AtomicUsize::new(0);
     match rayon::ThreadPoolBuilder::new().num_threads(4).build() {
