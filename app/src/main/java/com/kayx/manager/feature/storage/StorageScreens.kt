@@ -665,11 +665,11 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                     Triple("Archives", Icons.Default.Archive, Category.ARCHIVES)
                 )
                 tiles.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         row.forEach { (name, icon, category) ->
                             val files = a?.of(category).orEmpty()
                             CleanupTile(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(3.dp),
                                 icon = icon,
                                 title = name,
                                 subtitle = "${files.size} files",
@@ -682,7 +682,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                 }
                 val large = a?.large.orEmpty()
                 CleanupTile(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(3.dp),
                     icon = Icons.Default.Folder,
                     title = "Large files · 100 MB+",
                     subtitle = "${large.size} files",
@@ -921,7 +921,7 @@ private fun CleanupTile(
         onClick = onClick
     ) {
         Column(
-            Modifier.fillMaxWidth().height(164.dp).padding(14.dp),
+            Modifier.fillMaxWidth().height(172.dp).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             com.kayx.manager.ui.Icon3D(icon, Accent, size = 40.dp, contentDescription = title)
