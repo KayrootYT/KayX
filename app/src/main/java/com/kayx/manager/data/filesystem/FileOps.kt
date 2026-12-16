@@ -311,9 +311,13 @@ object FileOps {
         var n = 0
         val total = files.size
         for ((index, f) in files.withIndex()) {
-            while (control.state == TransferState.PAUSED) Thread.sleep(50)
-            check(control.state != TransferState.CANCELLED) { "Transfer cancelled" }
+            // Apply the same terminal-state and pause gate before every item, including
+            // fast rename-only moves that otherwise bypass the chunk-copy checks.
+            awaitTransfer(control)
             onProgress(index, total, f.name)
+            // Progress callbacks may synchronously pause/cancel the operation.
+            // Recheck before conflict staging or a fast rename-based move mutates files.
+            awaitTransfer(control)
             check(f.exists()) { "Source not found: ${f.name}" }
             var dest = File(dst, f.name)
             var replaceBackup: File? = null
