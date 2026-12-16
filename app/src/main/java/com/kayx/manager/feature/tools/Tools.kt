@@ -13,6 +13,10 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -97,7 +101,15 @@ fun ToolScaffold(
                 modifier = Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 actions = actions
             )
-        }, content = content
+        },
+        content = { padding ->
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(tween(170)) + slideInVertically(tween(170)) { it / 36 }
+            ) {
+                content(padding)
+            }
+        }
     )
 }
 
