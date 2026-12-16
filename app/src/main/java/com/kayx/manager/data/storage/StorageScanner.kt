@@ -178,7 +178,7 @@ object StorageScanner {
                 }
             }
             if (out.size < 50) { status = "MediaStore gave only ${out.size} files, scanning folders"; null }
-            else { status = if (capped) "MediaStore · capped at $MAX_SCAN_FILES files" else "MediaStore"; out }
+            else { status = if (capped) "MediaStore · reached scan safety limit" else "MediaStore"; out }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             throw e
@@ -215,6 +215,7 @@ object StorageScanner {
             parallelism = 4,
             maxFiles = MAX_SCAN_FILES,
             onFileFound = { progress.incrementAndGet() },
+            onLimitReached = { status = "Folder scan · reached scan safety limit" },
             includeDirectory = ::includeDirectory
         )
         val results = ArrayList<ScanFile>(files.size)
