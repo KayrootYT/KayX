@@ -23,6 +23,7 @@ internal fun walkFilesBounded(
     maxDirectories: Int = 100_000,
     maxEntries: Int = 250_000,
     onFileFound: (File) -> Unit = {},
+    onLimitReached: () -> Unit = {},
     includeDirectory: (File) -> Boolean = { true }
 ): List<File> {
     require(maxDepth >= 0) { "maxDepth must not be negative" }
@@ -51,7 +52,7 @@ internal fun walkFilesBounded(
         var reserved = false
         while (!reserved) {
             val current = directoryCount.get()
-            if (current >= maxDirectories) { limitReached.set(true); return }
+            if (current >= maxDirectories) { limitReached.set(true); onLimitReached(); return }
             reserved = directoryCount.compareAndSet(current, current + 1)
         }
         pending.incrementAndGet()
@@ -79,6 +80,7 @@ internal fun walkFilesBounded(
                             if (limitReached.get()) break
                             if (entryCount.incrementAndGet() > maxEntries) {
                                 limitReached.set(true)
+                                onLimitReached()
                                 break
                             }
                             if (Files.isSymbolicLink(childPath)) continue
@@ -91,6 +93,7 @@ internal fun walkFilesBounded(
                                         val current = fileCount.get()
                                         if (current >= maxFiles) {
                                             limitReached.set(true)
+                                            onLimitReached()
                                             break
                                         }
                                         reserved = fileCount.compareAndSet(current, current + 1)
