@@ -112,6 +112,7 @@ object StorageScanner {
     const val MAX_SCAN_FILES = 50_000
     private const val MAX_DUPLICATE_CANDIDATES = 500
     private const val MAX_DUPLICATE_HASH_BYTES = 512L * 1024 * 1024
+    private const val MAX_MEDIASTORE_ROWS = 250_000
     private const val LARGE_BYTES = 100L * 1024 * 1024
     private const val OLD_VIDEO_MS = 180L * 24 * 3600 * 1000
     private val lock = Any()
@@ -159,6 +160,7 @@ object StorageScanner {
         return try {
             val out = ArrayList<ScanFile>(minOf(MAX_SCAN_FILES, 8_192))
             var capped = false
+            var visitedRows = 0
             val q = ctx.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
                 "${MediaStore.MediaColumns.SIZE} > 0 AND ${MediaStore.MediaColumns.DATA} LIKE ?", arrayOf(root.path + "/%"), null)
             if (q == null) { status = "MediaStore returned null"; return null }
@@ -167,7 +169,8 @@ object StorageScanner {
                 val skip = root.path + "/Android/"
                 while (it.moveToNext()) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
-                    if (out.size >= MAX_SCAN_FILES) { capped = true; break }
+                    visitedRows++
+                    if (out.size >= MAX_SCAN_FILES || visitedRows > MAX_MEDIASTORE_ROWS) { capped = true; break }
                     val path = it.getString(ip) ?: continue
                     if (path.startsWith(skip) || path.contains("/.")) continue
                     out.add(ScanFile(path, it.getLong(isz), it.getLong(id) * 1000, Category.of(path.substringAfterLast('/'))))
@@ -265,8 +268,14 @@ object StorageScanner {
     private fun findDuplicates(all: List<ScanFile>): List<ScanFile> {
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
         // Duplicate analysis is deliberately a bounded sample: never hash every file on disk.
-        val candidates = all.asSequence().filter { it.size >= 10 * 1024 }
-            .take(MAX_DUPLICATE_CANDIDATES).toList()
+        val candidates = ArrayList<ScanFile>(MAX_DUPLICATE_CANDIDATES)
+        var candidateBytes = 0L
+        for (entry in all) {
+            if (entry.size < 10 * 1024 || candidates.size >= MAX_DUPLICATE_CANDIDATES) continue
+            if (entry.size > MAX_DUPLICATE_HASH_BYTES - candidateBytes) continue
+            candidates += entry
+            candidateBytes += entry.size
+        }
         NativeCore.duplicateGroups(candidates.map { it.path }.toTypedArray())?.let { groups ->
             if (Thread.currentThread().isInterrupted) throw InterruptedException("Duplicate analysis cancelled")
             val byPath = candidates.associateBy { it.path }
