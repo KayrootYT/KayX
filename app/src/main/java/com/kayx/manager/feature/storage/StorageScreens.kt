@@ -379,14 +379,16 @@ fun PrivateSpaceScreen(onBack: () -> Unit, onUnlocked: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     ToolScaffold("Private space", onBack) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(48.dp))
+        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = Accent) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            com.kayx.manager.ui.Icon3D(Icons.Default.Lock, Accent, size = 66.dp, contentDescription = "Encrypted private space")
             Text(if (hasPin) "Enter your PIN" else "Create a PIN for your private space", style = MaterialTheme.typography.titleMedium)
             if (!hasPin) Text("Files are encrypted at rest with AES-256-GCM. The vault key is protected by your PIN and Android Keystore. If you forget the PIN, reset the device, or uninstall KayX, the files may be unrecoverable.",
                 color = TextMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = null }, singleLine = true, label = { Text("PIN (4–8 digits)") },
+            OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = null }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("PIN (4–8 digits)") },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-            if (!hasPin) OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(8); error = null }, singleLine = true, label = { Text("Confirm PIN") },
+            if (!hasPin) OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(8); error = null }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Confirm PIN") },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
             error?.let { Text(it, color = DANGER) }
             Button({
@@ -405,9 +407,11 @@ fun PrivateSpaceScreen(onBack: () -> Unit, onUnlocked: (String) -> Unit) {
                         if (accepted) onUnlocked(PrivateSpace.dir(ctx).absolutePath) else error = if (hasPin) "Wrong PIN or encrypted vault could not be opened" else "Could not create encrypted private vault"
                     }
                 }
-            }, enabled = !busy) {
+            }, enabled = !busy && pin.length >= 4 && (hasPin || confirm.length >= 4), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(if (hasPin) "Unlock" else "Create PIN")
+                else Text(if (hasPin) "Unlock private space" else "Create private space")
+            }
+                }
             }
         }
     }
