@@ -401,7 +401,7 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
 private fun QuickTile(name: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     GlassCard(modifier, shape = RoundedCornerShape(18.dp), onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(21.dp))
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = name)
             Spacer(Modifier.width(10.dp))
             Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         }
