@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,9 +49,16 @@ data class FileActionVisualState(
     val complete: Boolean = false
 )
 
+/** Active courier position loops independently from byte/item progress; completed actions settle at destination. */
+internal fun fileActionCourierPosition(phase: Float, complete: Boolean, paused: Boolean, lastPosition: Float): Float = when {
+    complete -> 1f
+    paused -> lastPosition.coerceIn(0f, 1f)
+    else -> phase.coerceIn(0f, 1f)
+}
+
 /**
- * Compact, video-style courier card. The 3D scene owns the moving robot and runway;
- * Compose overlays the live operation label and percentage without a second progress bar.
+ * Compact courier card. The runway reports actual transfer progress while the robot keeps moving
+ * until the operation reaches a terminal state.
  */
 @Composable
 internal fun FileActionAnimationCard(
@@ -58,6 +67,7 @@ internal fun FileActionAnimationCard(
     paused: Boolean = false
 ) {
     var sceneReady by remember(state.id) { mutableStateOf(false) }
+    var lastCourierPosition by remember(state.id) { mutableFloatStateOf(0f) }
     var sceneFailed by remember(state.id) { mutableStateOf(false) }
     val loop = rememberInfiniteTransition(label = "kayx-file-action-fallback")
     val phase by loop.animateFloat(
@@ -67,6 +77,12 @@ internal fun FileActionAnimationCard(
         label = "kayx-file-action-fallback-phase"
     )
     val progress = state.progress?.coerceIn(0f, 1f)
+    LaunchedEffect(paused, state.id) {
+        if (paused && !state.complete) lastCourierPosition = phase.coerceIn(0f, 1f)
+    }
+    // Courier motion is deliberately independent of transfer percentage and freezes on pause.
+    // Slow finalization must not leave the robot parked at the edge while the operation is active.
+    val courierTravel = fileActionCourierPosition(phase, state.complete, paused, lastCourierPosition)
     val percent = when {
         progress != null -> "${(progress * 100f).toInt()}%"
         state.complete -> "100%"
@@ -105,7 +121,7 @@ internal fun FileActionAnimationCard(
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val travel = progress ?: phase
+                    val progressTravel = progress ?: phase
                     val roadY = h * .79f
                     drawRoundRect(
                         color = Color.White.copy(alpha = .18f),
@@ -118,7 +134,7 @@ internal fun FileActionAnimationCard(
                             listOf(Color(0xFF68D8FF), Color(0xFF9D83FF))
                         ),
                         topLeft = Offset(w * .06f, roadY),
-                        size = Size(w * (.04f + .88f * travel), h * .075f),
+                        size = Size(w * (.04f + .88f * progressTravel), h * .075f),
                         cornerRadius = CornerRadius(h * .04f)
                     )
                     // Source and destination pads
@@ -131,7 +147,7 @@ internal fun FileActionAnimationCard(
                         )
                     }
                     val drift = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 5.dp.toPx()
-                    val robotX = w * (.12f + .76f * travel) + drift
+                    val robotX = w * (.12f + .76f * courierTravel) + drift
                     val bob = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 3.5f
                     val robotY = roadY - 23.dp.toPx() + bob
                     // Premium courier silhouette: shaded helmet, articulated limbs and a document gripped in its right hand.
