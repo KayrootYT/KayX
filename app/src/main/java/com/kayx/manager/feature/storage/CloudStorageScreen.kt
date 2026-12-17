@@ -338,6 +338,7 @@ private fun saveDownload(
                 }
             }
         }
+        check(!call.isCanceled()) { "Google Drive download was cancelled before it could be published" }
         context.contentResolver.update(uri, android.content.ContentValues().apply {
             put(MediaStore.Downloads.IS_PENDING, 0)
         }, null, null)
