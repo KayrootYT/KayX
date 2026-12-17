@@ -85,6 +85,24 @@ class OfflineStorageScanCheckpointTest {
         assertFalse(backup.exists())
     }
 
+    @Test fun checkpointRejectsPendingAndEntryCountsBeyondScanBudget() {
+        val root = temporaryFolder.newFolder("bounded-state-root")
+        val checkpoint = File(temporaryFolder.root, "bounded.checkpoint")
+        val state = OfflineStorageScanCheckpoint.State(
+            root.canonicalPath,
+            maxEntries = 1,
+            maxDepth = 2,
+            localComplete = false,
+            pending = listOf(
+                OfflineStorageScanCheckpoint.PendingDirectory(root.path, 0),
+                OfflineStorageScanCheckpoint.PendingDirectory(root.path, 1)
+            ),
+            entries = emptyList()
+        )
+        assertFalse(OfflineStorageScanCheckpoint.saveFileSafely(checkpoint, state))
+        assertFalse(checkpoint.exists())
+    }
+
     @Test fun safeSaveReportsFailureWithoutThrowing() {
         val root = temporaryFolder.newFolder("safe-save-root")
         val blocker = File(temporaryFolder.root, "not-a-directory").apply { writeText("block") }

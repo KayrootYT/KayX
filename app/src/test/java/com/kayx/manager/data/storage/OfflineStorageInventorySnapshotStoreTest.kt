@@ -20,6 +20,16 @@ class OfflineStorageInventorySnapshotStoreTest {
         assertFalse(inventoryCanQueueDirectory(scheduled = 1, pending = 1, limit = 2))
     }
 
+    @Test fun snapshotWriterStopsAtTheConfiguredByteBudget() {
+        val sink = java.io.ByteArrayOutputStream()
+        val bounded = LimitedSnapshotOutputStream(sink, 8)
+        bounded.write(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
+        assertEquals(8, sink.size())
+        val failure = runCatching { bounded.write(9) }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(8, sink.size())
+    }
+
     @Test fun savesAndRestoresBoundedMetadataSnapshot() {
         val root = temporaryFolder.newFolder("storage")
         val file = File(root, "photo.jpg").apply { writeText("image-data") }

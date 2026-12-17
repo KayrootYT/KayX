@@ -4,14 +4,73 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
-import androidx.documentfile.provider.DocumentFile
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
 import java.io.File
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+
+internal data class SafInventoryChild(
+    val uri: Uri,
+    val name: String,
+    val isDirectory: Boolean,
+    val size: Long,
+    val modified: Long
+)
+
+/**
+ * Streams a SAF directory through DocumentsContract's child cursor. DocumentFile.listFiles()
+ * materializes the provider's entire child set in an array, before KayX can enforce scan limits.
+ */
+internal fun visitSafInventoryChildren(
+    context: Context,
+    treeUri: Uri,
+    directoryUri: Uri,
+    onChild: (SafInventoryChild) -> Boolean
+): Boolean {
+    val documentId = runCatching { DocumentsContract.getDocumentId(directoryUri) }.getOrNull() ?: return false
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+    val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED
+    )
+    val cursor = try {
+        context.contentResolver.query(childrenUri, projection, null, null, null)
+    } catch (_: Exception) {
+        null
+    } ?: return false
+    return try {
+        cursor.use { rows ->
+            val idColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val modifiedColumn = rows.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) return@use false
+            while (rows.moveToNext()) {
+                val id = rows.getString(idColumn) ?: continue
+                val name = rows.getString(nameColumn) ?: continue
+                val mime = rows.getString(mimeColumn)
+                val size = if (sizeColumn >= 0 && !rows.isNull(sizeColumn)) rows.getLong(sizeColumn).coerceAtLeast(0L) else 0L
+                val modified = if (modifiedColumn >= 0 && !rows.isNull(modifiedColumn)) rows.getLong(modifiedColumn).coerceAtLeast(0L) else 0L
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                val child = SafInventoryChild(childUri, name, mime == DocumentsContract.Document.MIME_TYPE_DIR, size, modified)
+                if (!onChild(child)) return@use false
+            }
+            true
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+}
 
 /** Bounded, read-only inventory over readable shared storage and persisted SAF tree grants. */
 object OfflineStorageInventory {
@@ -108,26 +167,34 @@ object OfflineStorageInventory {
                     continue
                 }
                 val safeDirectory = canonical
-                val children = runCatching { safeDirectory.listFiles() }.getOrNull()
+                val children = runCatching {
+                    java.nio.file.Files.newDirectoryStream(safeDirectory.toPath())
+                }.getOrNull()
                 if (children == null) inaccessibleRoots++
-                else for (child in children) {
-                    currentCoroutineContext().ensureActive()
-                    if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
-                    if (child.isDirectory) {
-                        if (depth < maxDepth && child.name !in setOf(".Trash", ".trashed") && !(safeDirectory.name == "Android" && child.name in setOf("data", "obb"))) {
-                            if (!inventoryCanQueueDirectory(processedDirectories + 1, pending.size, maxEntries)) {
-                                truncated = true
-                                break
+                else children.use { stream ->
+                    // DirectoryStream yields one entry at a time. Avoid File.listFiles(), which
+                    // materializes every child of a wide directory before the scan can enforce
+                    // its global entry/file budgets or observe coroutine cancellation.
+                    for (childPath in stream) {
+                        currentCoroutineContext().ensureActive()
+                        if (java.nio.file.Files.isSymbolicLink(childPath)) continue
+                        val child = childPath.toFile()
+                        if (child.isDirectory) {
+                            if (depth < maxDepth && child.name !in setOf(".Trash", ".trashed") && !(safeDirectory.name == "Android" && child.name in setOf("data", "obb"))) {
+                                if (!inventoryCanQueueDirectory(processedDirectories + 1, pending.size, maxEntries)) {
+                                    truncated = true
+                                    break
+                                }
+                                pending.add(OfflineStorageScanCheckpoint.PendingDirectory(child.absolutePath, depth + 1))
                             }
-                            pending.add(OfflineStorageScanCheckpoint.PendingDirectory(child.absolutePath, depth + 1))
-                        }
-                    } else if (child.isFile && child.canRead()) {
-                        val childPath = child.absolutePath
-                        if (seenLocalPaths.add(childPath)) {
-                            if (found.size >= maxEntries) { truncated = true; break }
-                            found += Entry(childPath, childPath, child.name, child.length(),
-                                child.lastModified(), Category.of(child.name), saf = false)
-                            if (found.size % 128 == 0) onProgress(found.size)
+                        } else if (child.isFile && child.canRead()) {
+                            val path = child.absolutePath
+                            if (seenLocalPaths.add(path)) {
+                                if (found.size >= maxEntries) { truncated = true; break }
+                                found += Entry(path, path, child.name, child.length(),
+                                    child.lastModified(), Category.of(child.name), saf = false)
+                                if (found.size % 128 == 0) onProgress(found.size)
+                            }
                         }
                     }
                 }
@@ -152,41 +219,43 @@ object OfflineStorageInventory {
             val root = SafRepository.tree(app, treeUri)
             if (root == null || !root.isDirectory) { inaccessibleRoots++; continue }
             rootsScanned++
-            val pending = ArrayDeque<Triple<DocumentFile, String, Int>>()
-            pending.add(Triple(root, "", 0))
+            data class PendingSafDirectory(val uri: Uri, val relative: String, val depth: Int, val name: String)
+            val pending = ArrayDeque<PendingSafDirectory>()
+            pending.add(PendingSafDirectory(root.uri, "", 0, root.name ?: ""))
             val visited = HashSet<String>()
+            val scanContext = currentCoroutineContext()
             while (pending.isNotEmpty()) {
-                currentCoroutineContext().ensureActive()
-                val (directory, relative, depth) = pending.removeLast()
+                scanContext.ensureActive()
+                val directory = pending.removeLast()
                 if (!visited.add(directory.uri.toString())) continue
                 if (visited.size > maxEntries) { truncated = true; break }
-                val children = try { directory.listFiles() } catch (_: Exception) {
-                    inaccessibleRoots++
-                    continue
-                }
-                for (child in children) {
-                    currentCoroutineContext().ensureActive()
-                    val name = child.name ?: continue
-                    if (name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
-                    val childPath = if (relative.isEmpty()) name else relative + "/" + name
+                val fullyRead = visitSafInventoryChildren(app, treeUri, directory.uri) { child ->
+                    scanContext.ensureActive()
+                    val name = child.name
+                    if (name == "." || name == ".." || name.contains('/') || name.contains('\\')) return@visitSafInventoryChildren true
+                    val childPath = if (directory.relative.isEmpty()) name else directory.relative + "/" + name
                     if (child.isDirectory) {
-                        if (depth < maxDepth && name !in setOf(".Trash", ".trashed") && !(directory.name == "Android" && name in setOf("data", "obb"))) {
+                        if (directory.depth < maxDepth && name !in setOf(".Trash", ".trashed") &&
+                            !(directory.name == "Android" && name in setOf("data", "obb"))) {
                             if (!inventoryCanQueueDirectory(visited.size, pending.size, maxEntries)) {
                                 truncated = true
-                                break
+                                return@visitSafInventoryChildren false
                             }
-                            pending.add(Triple(child, childPath, depth + 1))
+                            pending.add(PendingSafDirectory(child.uri, childPath, directory.depth + 1, name))
                         }
-                    } else if (child.isFile) {
-                        if (found.size >= maxEntries) { truncated = true; break }
+                    } else {
+                        if (found.size >= maxEntries) {
+                            truncated = true
+                            return@visitSafInventoryChildren false
+                        }
                         val key = StorageLocation.Saf(treeUri.toString(), childPath).stableKey()
-                        val size = runCatching { child.length() }.getOrDefault(0L).coerceAtLeast(0L)
-                        val modified = runCatching { child.lastModified() }.getOrDefault(0L)
-                        found += Entry(key, treeUri.toString() + "/" + childPath, name, size, modified,
-                            Category.of(name), saf = true)
+                        found += Entry(key, treeUri.toString() + "/" + childPath, name, child.size,
+                            child.modified, Category.of(name), saf = true)
                         if (found.size % 128 == 0) onProgress(found.size)
                     }
+                    true
                 }
+                if (!fullyRead && !truncated) inaccessibleRoots++
                 if (truncated) break
             }
             if (truncated) break

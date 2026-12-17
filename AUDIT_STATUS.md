@@ -109,3 +109,13 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Upload and download stream in bounded 128 KiB chunks and report transferred bytes. The active OkHttp call is cancellable; incomplete pending downloads are deleted on failure/cancel.
 - JVM tests cover page-limit arithmetic and invalid pagination inputs.
 - Still required: full CI on the final PR head and Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
+
+## Phase 18 — Storage inventory memory safety (implementation pending CI/device verification)
+
+- Local inventory scans and local post-mutation refreshes now use incremental `Files.newDirectoryStream` iteration rather than materializing whole-directory `File.listFiles()` arrays.
+- SAF inventory scans and post-mutation refreshes now read child documents from `DocumentsContract` cursors and enforce the existing scan/refresh budgets row-by-row.
+- Checkpoint parsing is line-streamed; checkpoint serialization writes through a 64 MiB bounded stream instead of constructing a whole-file String and byte array.
+- Inventory snapshot serialization/loading is streamed; the existing 16 MiB cap and recoverable backup behavior remain.
+- Added regression tests for checkpoint entry/pending budget rejection and snapshot writer byte-limit enforcement.
+- See `docs/PHASE18_STORAGE_INVENTORY_MEMORY_SAFETY.md` for scope and validation gates.
+- Still pending: CI on the final PR head and Android 16 stress testing across wide folders, large nested trees, removable storage and multiple SAF providers. Provider implementations may still buffer internally behind their cursor API.
