@@ -197,14 +197,31 @@ private class GoogleDrive(private val context: Context, private val accessToken:
         req.readCloudText()
     }
 
-    fun upload(uri: Uri, displayName: String, parent: String) {
+    fun upload(
+        uri: Uri,
+        displayName: String,
+        parent: String,
+        onCall: (Call?) -> Unit,
+        onProgress: (Long, Long) -> Unit
+    ) {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        val length = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        }.getOrDefault(-1L)
         val streamBody = object : okhttp3.RequestBody() {
             override fun contentType() = mime.toMediaType()
-            override fun contentLength() = -1L
+            override fun contentLength() = length
             override fun writeTo(sink: okio.BufferedSink) {
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    input.copyTo(sink.outputStream())
+                    val buffer = ByteArray(128 * 1024)
+                    var transferred = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        transferred += count
+                        onProgress(transferred, length)
+                    }
                 } ?: error("Selected file could not be read")
             }
         }
@@ -214,7 +231,16 @@ private class GoogleDrive(private val context: Context, private val accessToken:
             .addPart(streamBody).build()
         val req = Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
             .post(multipart).header("Authorization", "Bearer $accessToken").build()
-        req.readCloudText()
+        val call = cloudHttp.newCall(req)
+        onCall(call)
+        try {
+            call.execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw cloudHttpError(response.code, body)
+            }
+        } finally {
+            onCall(null)
+        }
     }
 
     fun downloadRequest(item: CloudItem): Request {
@@ -223,7 +249,13 @@ private class GoogleDrive(private val context: Context, private val accessToken:
     }
 }
 
-private fun saveDownload(context: Context, name: String, request: Request): Uri {
+private fun saveDownload(
+    context: Context,
+    name: String,
+    request: Request,
+    onCall: (Call?) -> Unit,
+    onProgress: (Long, Long) -> Unit
+): Uri {
     val safeName = File(name).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(180).ifBlank { "download" }
     val values = android.content.ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
@@ -233,15 +265,28 @@ private fun saveDownload(context: Context, name: String, request: Request): Uri 
     }
     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
         ?: error("Android could not create Downloads/KayX")
+    val call = cloudHttp.newCall(request)
+    onCall(call)
     try {
-        cloudHttp.newCall(request).execute().use { response ->
+        call.execute().use { response ->
             if (!response.isSuccessful) {
                 val message = response.body?.string().orEmpty()
                 throw cloudHttpError(response.code, message)
             }
             val body = response.body ?: error("Google Drive returned an empty file")
+            val total = body.contentLength()
             context.contentResolver.openOutputStream(uri, "w")!!.use { output ->
-                body.byteStream().copyTo(output)
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(128 * 1024)
+                    var transferred = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        transferred += count
+                        onProgress(transferred, total)
+                    }
+                }
             }
         }
         context.contentResolver.update(uri, android.content.ContentValues().apply {
@@ -251,6 +296,8 @@ private fun saveDownload(context: Context, name: String, request: Request): Uri 
     } catch (e: Exception) {
         context.contentResolver.delete(uri, null, null)
         throw e
+    } finally {
+        onCall(null)
     }
 }
 
