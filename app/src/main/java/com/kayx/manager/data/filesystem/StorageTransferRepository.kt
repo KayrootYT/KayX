@@ -32,7 +32,7 @@ internal fun boundedLocalSizeEstimate(
             total = (total + current.length().coerceAtLeast(0L)).coerceAtLeast(total)
         } else if (current.isDirectory) {
             val children = current.listFiles() ?: continue
-            for (child in children.sortedBy { it.name }) {
+            for (child in children) {
                 checkActive()
                 if (visited + pending.size >= maxEntries || pending.size >= maxPending) break
                 if (!java.nio.file.Files.isSymbolicLink(child.toPath())) pending.addLast(child)
