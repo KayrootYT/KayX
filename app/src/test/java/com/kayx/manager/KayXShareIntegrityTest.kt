@@ -27,7 +27,7 @@ class KayXShareIntegrityTest {
             val first = calculateKayXShareSha256(file)
             file.writeText("second payload")
             val second = calculateKayXShareSha256(file)
-            org.junit.Assert.assertNotEquals(first, second)
+            assertTrue(first != second)
         } finally {
             file.delete()
         }
