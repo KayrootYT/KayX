@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -148,6 +149,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 var stack by rememberSaveable(stateSaver = ToolStackSaver) { mutableStateOf(listOf<Pair<String, Tool>>()) }
+                // Fallback Back handling for destinations that do not own an internal BackHandler.
+                // Screen-level handlers (editors, browsers, dialogs) remain higher priority.
+                BackHandler(enabled = stack.isNotEmpty()) {
+                    stack = stack.dropLast(1)
+                }
                 val push = { f: String, k: Tool -> stack = stack + (f to k) }
                 if (!granted.value && safTree == null) Box(Modifier.fillMaxSize().glassBackground().padding(24.dp), Alignment.Center) {
                     GlassCard(Modifier.fillMaxWidth()) {
