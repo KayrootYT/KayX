@@ -51,6 +51,10 @@ import com.kayx.manager.ui.glass.glassBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import okhttp3.Call
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -88,9 +92,26 @@ private fun CloudItem.matches(category: CloudCategory, search: String): Boolean 
 }
 
 private val cloudHttp = OkHttpClient()
+
+private class CloudAuthorizationExpiredException : IOException(
+    "Google Drive authorization expired or was revoked. Reconnect manually to continue."
+)
+
+internal const val MAX_DRIVE_LIST_ITEMS = 5_000
+private const val DRIVE_LIST_PAGE_SIZE = 500
+
+internal fun cloudPageTakeCount(currentCount: Int, receivedCount: Int, maxItems: Int = MAX_DRIVE_LIST_ITEMS): Int {
+    require(currentCount >= 0 && receivedCount >= 0 && maxItems >= 0)
+    return minOf(receivedCount, (maxItems - currentCount).coerceAtLeast(0))
+}
+
+private fun cloudHttpError(code: Int, body: String): IOException =
+    if (code == 401) CloudAuthorizationExpiredException()
+    else IOException("Google Drive error $code: ${body.take(240)}")
+
 private fun Request.readCloudText(): String = cloudHttp.newCall(this).execute().use {
     val body = it.body?.string().orEmpty()
-    check(it.isSuccessful) { "Google Drive error ${it.code}: ${body.take(240)}" }
+    if (!it.isSuccessful) throw cloudHttpError(it.code, body)
     body
 }
 private fun gb(bytes: Long) = "%.2f GB".format(bytes / 1073741824.0)
@@ -127,6 +148,8 @@ private fun driveAuth() = AuthorizationRequest.builder()
 
 private class GoogleDrive(private val context: Context, private val accessToken: String) {
     private val api = "https://www.googleapis.com/drive/v3/"
+    @Volatile var listingTruncated: Boolean = false
+        private set
     private fun request(url: String) = Request.Builder().url(url)
         .header("Authorization", "Bearer $accessToken").build()
 
@@ -134,22 +157,28 @@ private class GoogleDrive(private val context: Context, private val accessToken:
         .optJSONObject("user")?.optString("emailAddress").orEmpty()
 
     fun list(directory: String): List<CloudItem> {
-        val output = mutableListOf<CloudItem>()
+        val output = ArrayList<CloudItem>(DRIVE_LIST_PAGE_SIZE)
         var page: String? = null
+        listingTruncated = false
         do {
             val url = (api + "files").toHttpUrl().newBuilder()
                 .addQueryParameter("q", if (directory == "root") "trashed=false" else "'$directory' in parents and trashed=false")
                 .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size)")
-                .addQueryParameter("pageSize", "1000")
+                .addQueryParameter("pageSize", DRIVE_LIST_PAGE_SIZE.toString())
                 .apply { page?.let { addQueryParameter("pageToken", it) } }.build().toString()
             val json = JSONObject(request(url).readCloudText())
             val files = json.getJSONArray("files")
-            for (i in 0 until files.length()) files.getJSONObject(i).let {
+            val take = cloudPageTakeCount(output.size, files.length())
+            for (i in 0 until take) files.getJSONObject(i).let {
                 output += CloudItem(it.optString("name"), it.optString("id"),
                     it.optString("mimeType") == "application/vnd.google-apps.folder",
                     it.optLong("size", -1), it.optString("mimeType"))
             }
             page = json.optString("nextPageToken").takeIf { it.isNotBlank() }
+            if (take < files.length() || (output.size >= MAX_DRIVE_LIST_ITEMS && page != null)) {
+                listingTruncated = true
+                page = null
+            }
         } while (page != null)
         return output.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
     }
@@ -206,7 +235,10 @@ private fun saveDownload(context: Context, name: String, request: Request): Uri 
         ?: error("Android could not create Downloads/KayX")
     try {
         cloudHttp.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
+            if (!response.isSuccessful) {
+                val message = response.body?.string().orEmpty()
+                throw cloudHttpError(response.code, message)
+            }
             val body = response.body ?: error("Google Drive returned an empty file")
             context.contentResolver.openOutputStream(uri, "w")!!.use { output ->
                 body.byteStream().copyTo(output)
