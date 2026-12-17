@@ -97,7 +97,8 @@ private class CloudAuthorizationExpiredException : IOException(
     "Google Drive authorization expired or was revoked. Reconnect manually to continue."
 )
 
-internal const val MAX_DRIVE_LIST_ITEMS = 5_000
+internal const val MAX_DRIVE_LIST_ITEMS = 50_000
+internal const val INITIAL_DRIVE_LIST_ITEMS = 5_000
 private const val DRIVE_LIST_PAGE_SIZE = 500
 
 internal fun cloudPageTakeCount(currentCount: Int, receivedCount: Int, maxItems: Int = MAX_DRIVE_LIST_ITEMS): Int {
@@ -150,36 +151,67 @@ private class GoogleDrive(private val context: Context, private val accessToken:
     private val api = "https://www.googleapis.com/drive/v3/"
     @Volatile var listingTruncated: Boolean = false
         private set
+    @Volatile var hasMoreItems: Boolean = false
+        private set
+    @Volatile var listingLimitReached: Boolean = false
+        private set
+    @Volatile private var nextListPageToken: String? = null
     private fun request(url: String) = Request.Builder().url(url)
         .header("Authorization", "Bearer $accessToken").build()
 
     fun accountEmail(): String = JSONObject(request(api + "about?fields=user(emailAddress)").readCloudText())
         .optJSONObject("user")?.optString("emailAddress").orEmpty()
 
+    private fun pageUrl(directory: String, pageToken: String?): String =
+        (api + "files").toHttpUrl().newBuilder()
+            .addQueryParameter("q", if (directory == "root") "trashed=false" else "'$directory' in parents and trashed=false")
+            .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size)")
+            .addQueryParameter("pageSize", DRIVE_LIST_PAGE_SIZE.toString())
+            .apply { pageToken?.let { addQueryParameter("pageToken", it) } }.build().toString()
+
+    private fun appendPage(output: MutableList<CloudItem>, json: JSONObject, maxItems: Int): String? {
+        val files = json.getJSONArray("files")
+        val take = cloudPageTakeCount(output.size, files.length(), maxItems)
+        for (i in 0 until take) files.getJSONObject(i).let {
+            output += CloudItem(it.optString("name"), it.optString("id"),
+                it.optString("mimeType") == "application/vnd.google-apps.folder",
+                it.optLong("size", -1), it.optString("mimeType"))
+        }
+        return json.optString("nextPageToken").takeIf { it.isNotBlank() }
+    }
+
     fun list(directory: String): List<CloudItem> {
-        val output = ArrayList<CloudItem>(DRIVE_LIST_PAGE_SIZE)
+        val output = ArrayList<CloudItem>(INITIAL_DRIVE_LIST_ITEMS)
         var page: String? = null
-        listingTruncated = false
+        listingLimitReached = false
         do {
-            val url = (api + "files").toHttpUrl().newBuilder()
-                .addQueryParameter("q", if (directory == "root") "trashed=false" else "'$directory' in parents and trashed=false")
-                .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size)")
-                .addQueryParameter("pageSize", DRIVE_LIST_PAGE_SIZE.toString())
-                .apply { page?.let { addQueryParameter("pageToken", it) } }.build().toString()
-            val json = JSONObject(request(url).readCloudText())
-            val files = json.getJSONArray("files")
-            val take = cloudPageTakeCount(output.size, files.length())
-            for (i in 0 until take) files.getJSONObject(i).let {
-                output += CloudItem(it.optString("name"), it.optString("id"),
-                    it.optString("mimeType") == "application/vnd.google-apps.folder",
-                    it.optLong("size", -1), it.optString("mimeType"))
-            }
-            page = json.optString("nextPageToken").takeIf { it.isNotBlank() }
-            if (take < files.length() || (output.size >= MAX_DRIVE_LIST_ITEMS && page != null)) {
-                listingTruncated = true
-                page = null
-            }
+            val json = JSONObject(request(pageUrl(directory, page)).readCloudText())
+            page = appendPage(output, json, INITIAL_DRIVE_LIST_ITEMS)
+            if (output.size >= INITIAL_DRIVE_LIST_ITEMS) break
         } while (page != null)
+        nextListPageToken = page
+        hasMoreItems = page != null
+        listingTruncated = hasMoreItems
+        return output.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+    }
+
+    fun loadNextPage(directory: String, current: List<CloudItem>): List<CloudItem> {
+        val token = nextListPageToken ?: return current
+        if (current.size >= MAX_DRIVE_LIST_ITEMS) {
+            listingLimitReached = true
+            hasMoreItems = false
+            listingTruncated = false
+            nextListPageToken = null
+            return current
+        }
+        val output = ArrayList<CloudItem>(current.size + DRIVE_LIST_PAGE_SIZE).apply { addAll(current) }
+        val json = JSONObject(request(pageUrl(directory, token)).readCloudText())
+        val next = appendPage(output, json, MAX_DRIVE_LIST_ITEMS)
+        val reachedLimit = output.size >= MAX_DRIVE_LIST_ITEMS && next != null
+        listingLimitReached = reachedLimit
+        nextListPageToken = if (reachedLimit) null else next
+        hasMoreItems = nextListPageToken != null
+        listingTruncated = hasMoreItems
         return output.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
     }
 
