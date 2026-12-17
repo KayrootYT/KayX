@@ -317,6 +317,13 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var category by remember { mutableStateOf(CloudCategory.ALL) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var transferActive by remember { mutableStateOf(false) }
+    var transferLabel by remember { mutableStateOf("") }
+    var transferBytes by remember { mutableStateOf(0L) }
+    var transferTotal by remember { mutableStateOf(-1L) }
+    var cancelRequested by remember { mutableStateOf(false) }
+    var activeCallAvailable by remember { mutableStateOf(false) }
+    val activeCloudCall = remember { AtomicReference<Call?>(null) }
     var folderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
@@ -324,9 +331,41 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
-            try { block() } catch (e: Exception) { status = e.message ?: "Google Drive operation failed" }
-            finally { busy = false }
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                activeCloudCall.getAndSet(null)?.cancel()
+                throw cancelled
+            } catch (expired: CloudAuthorizationExpiredException) {
+                drive = null
+                items = emptyList()
+                status = "Google Drive authorization expired. Reconnect manually to continue."
+            } catch (e: Exception) {
+                status = if (cancelRequested) "Cloud transfer cancelled. Incomplete download was removed."
+                    else e.message ?: "Google Drive operation failed"
+            } finally {
+                activeCloudCall.getAndSet(null)?.cancel()
+                activeCallAvailable = false
+                transferActive = false
+                cancelRequested = false
+                busy = false
+            }
         }
+    }
+
+    fun reportTransferProgress(done: Long, totalBytes: Long) {
+        scope.launch {
+            transferBytes = done
+            transferTotal = totalBytes
+        }
+    }
+
+    fun startCloudTransfer(label: String) {
+        transferActive = true
+        transferLabel = label
+        transferBytes = 0L
+        transferTotal = -1L
+        cancelRequested = false
     }
     fun load(provider: GoogleDrive, folder: String, resetStack: Boolean = false) = runTask {
         val data = withContext(Dispatchers.IO) { provider.list(folder) to provider.quota() }
@@ -338,7 +377,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
         }
-        status = "Synced just now"
+        status = if (provider.listingTruncated) "Showing first $MAX_DRIVE_LIST_ITEMS items in this folder. Open a subfolder to narrow the list."
+            else "Synced just now"
     }
     fun finishAuthorization(token: String) {
         if (token.isBlank()) { status = "Google did not return an access token."; return }
@@ -355,7 +395,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             total = data.second.second
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
-            status = "Synced just now"
+            status = if (provider.listingTruncated) "Showing first $MAX_DRIVE_LIST_ITEMS items in this folder. Open a subfolder to narrow the list."
+                else "Synced just now"
         }
     }
 
@@ -393,10 +434,21 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 val index = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                 if (index >= 0 && c.moveToFirst()) c.getString(index) else null
             } ?: "Upload"
-            withContext(Dispatchers.IO) { provider.upload(uri, name, folderStack.last()) }
+            startCloudTransfer("Uploading $name")
+            withContext(Dispatchers.IO) {
+                provider.upload(
+                    uri, name, folderStack.last(),
+                    onCall = { call ->
+                        activeCloudCall.set(call)
+                        scope.launch { activeCallAvailable = call != null }
+                    },
+                    onProgress = ::reportTransferProgress
+                )
+            }
             val refreshed = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
             items = refreshed.first; used = refreshed.second.first; total = refreshed.second.second
-            status = "Uploaded $name"
+            status = if (provider.listingTruncated) "Uploaded $name. Showing first $MAX_DRIVE_LIST_ITEMS items."
+                else "Uploaded $name"
         }
     }
 
@@ -565,7 +617,38 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 Text("${visible.size} items", color = com.kayx.manager.ui.theme.TextMuted,
                     style = MaterialTheme.typography.labelSmall)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = com.kayx.manager.ui.theme.Accent)
+            if (transferActive) {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(transferLabel, modifier = Modifier.weight(1f), color = com.kayx.manager.ui.theme.Fg,
+                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = {
+                                    cancelRequested = true
+                                    status = "Cancelling cloud transfer…"
+                                    activeCloudCall.getAndSet(null)?.cancel()
+                                    activeCallAvailable = false
+                                },
+                                enabled = activeCallAvailable
+                            ) { Text("Cancel") }
+                        }
+                        if (transferTotal > 0L) {
+                            val fraction = (transferBytes.toFloat() / transferTotal.toFloat()).coerceIn(0f, 1f)
+                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(),
+                                color = com.kayx.manager.ui.theme.Accent)
+                            Text("${gb(transferBytes)} / ${gb(transferTotal)}",
+                                color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.labelSmall)
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = com.kayx.manager.ui.theme.Accent)
+                            Text("${gb(transferBytes)} transferred",
+                                color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            } else if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = com.kayx.manager.ui.theme.Accent)
+            }
 
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp)) {
@@ -582,7 +665,17 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             }
                         } else runTask {
                             status = "Downloading ${item.name}…"
-                            withContext(Dispatchers.IO) { saveDownload(context, item.name, provider.downloadRequest(item)) }
+                            startCloudTransfer("Downloading ${item.name}")
+                            withContext(Dispatchers.IO) {
+                                saveDownload(
+                                    context, item.name, provider.downloadRequest(item),
+                                    onCall = { call ->
+                                        activeCloudCall.set(call)
+                                        scope.launch { activeCallAvailable = call != null }
+                                    },
+                                    onProgress = ::reportTransferProgress
+                                )
+                            }
                             status = "Saved to Downloads/KayX: ${item.name}"
                         }
                     }, shape = RoundedCornerShape(22.dp)) {
