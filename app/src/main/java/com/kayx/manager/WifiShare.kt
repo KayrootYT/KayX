@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.Closeable
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -83,6 +84,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
 private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): String? {
@@ -221,7 +223,7 @@ private fun openShareConnection(uri: Uri, suffix: String) =
         path = "${uri.path.orEmpty().trimEnd('/')}/$suffix"
     )
 
-private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit): List<File> = withContext(Dispatchers.IO) {
+private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit, onConnection: (Closeable?) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
     val host = uri.host.orEmpty()
     val token = uri.pathSegments.singleOrNull().orEmpty()
@@ -231,12 +233,16 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         InetAddress.getByName(host).isSiteLocalAddress) { "यह मान्य KayX Share QR नहीं है" }
 
     val listConnection = openShareConnection(uri, "list")
+    onConnection(listConnection)
     val list = try {
         check(listConnection.contentLength in 0..(1L * 1024 * 1024)) { "Sender file list size is invalid or too large" }
         JSONArray(listConnection.body.bufferedReader().use { it.readText() }).also {
             check(it.length() in 1..MAX_KAYX_SHARE_FILES) { "Sender file count is invalid or too large" }
         }
-    } finally { listConnection.close() }
+    } finally {
+        listConnection.close()
+        onConnection(null)
+    }
 
     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "KayX")
     check(dir.isDirectory || dir.mkdirs()) { "Download/KayX folder नहीं बन पाया" }
@@ -254,6 +260,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         while (target.exists()) target = File(dir, "(${suffix++}) $name")
         val part = File.createTempFile("kayx-share-", ".part", dir)
         val connection = openShareConnection(uri, i.toString())
+        onConnection(connection)
         try {
             check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
             val expectedSha256 = connection.header("X-KayX-SHA256")?.lowercase()
@@ -297,6 +304,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
             onReceived(target)
         } finally {
             connection.close()
+            onConnection(null)
             part.delete()
         }
     }
@@ -342,6 +350,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var receiveJob by remember { mutableStateOf<Job?>(null) }
+    val activeReceiveConnection = remember { AtomicReference<Closeable?>(null) }
     var copied by remember { mutableStateOf(false) }
     val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
     fun refreshHistory() {
@@ -413,7 +422,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             try {
                 val received = receiveKayXShare(link, progress = { status = it }, onReceived = {
                     historyStore.add(it, "received")
-                })
+                }, onConnection = { activeReceiveConnection.set(it) })
                 refreshHistory()
                 status = "${received.size} file(s) received successfully"
             } catch (cancelled: CancellationException) {
@@ -613,6 +622,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         OutlinedButton(
                             onClick = {
                                 status = "Cancelling receive…"
+                                activeReceiveConnection.getAndSet(null)?.close()
                                 receiveJob?.cancel()
                             },
                             enabled = receiveJob?.isActive == true,
