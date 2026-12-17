@@ -90,7 +90,7 @@ This is not a claim that every tracked source file has been reviewed line-by-lin
 
 ## Current implementation change in this phase
 
-StorageScanner.walkNative() now bounds the Kotlin-side result list to MAX_SCAN_FILES, checks interruption while parsing, and reports truncation. This does not yet prove the native Rust/JNI scanner is bounded before it creates the returned list; that remains an explicit follow-up rather than being marked complete.
+The Kotlin and Rust/JNI scanner paths now enforce the documented scan/result limits before retaining or serializing the full result. The remaining gate is runtime stress testing on real devices and unusual storage providers; CI/source limits do not prove handset memory behavior.
 
 ## Verification update — 2026-12-18
 
