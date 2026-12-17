@@ -7,6 +7,41 @@ import android.os.Environment
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
+internal const val MAX_TRANSFER_SIZE_ESTIMATE_ENTRIES = 100_000
+internal const val MAX_TRANSFER_SIZE_ESTIMATE_PENDING = 10_000
+
+/** Bounded, interruptible estimate only; actual copy progress is measured from streamed bytes. */
+internal fun boundedLocalSizeEstimate(
+    root: File,
+    maxEntries: Int = MAX_TRANSFER_SIZE_ESTIMATE_ENTRIES,
+    maxPending: Int = MAX_TRANSFER_SIZE_ESTIMATE_PENDING,
+    checkActive: () -> Unit = {}
+): Long {
+    require(maxEntries > 0 && maxPending > 0)
+    if (java.nio.file.Files.isSymbolicLink(root.toPath()) || !root.exists()) return 0L
+    val pending = java.util.ArrayDeque<File>()
+    pending.addLast(root)
+    var visited = 0
+    var total = 0L
+    while (pending.isNotEmpty() && visited < maxEntries) {
+        checkActive()
+        val current = pending.removeFirst()
+        if (java.nio.file.Files.isSymbolicLink(current.toPath()) || !current.exists()) continue
+        visited++
+        if (current.isFile) {
+            total = (total + current.length().coerceAtLeast(0L)).coerceAtLeast(total)
+        } else if (current.isDirectory) {
+            val children = current.listFiles() ?: continue
+            for (child in children.sortedBy { it.name }) {
+                checkActive()
+                if (visited + pending.size >= maxEntries || pending.size >= maxPending) break
+                if (!java.nio.file.Files.isSymbolicLink(child.toPath())) pending.addLast(child)
+            }
+        }
+    }
+    return total
+}
+
 /** Cross-provider transfer dispatcher. SAF keys are resolved via DocumentFile only. */
 class StorageTransferRepository {
     data class Outcome(val completed: Int, val failed: List<String>, val cleanupWarnings: List<String> = emptyList(), val skipped: Int = 0)
@@ -41,7 +76,7 @@ class StorageTransferRepository {
         var completed = 0
         var skipped = 0
         var checkpointPersistenceFailed = false
-        val itemSizes = sourceKeys.map { key -> runCatching { itemSize(context, location(key)) }.getOrDefault(0L) }
+        val itemSizes = sourceKeys.map { key -> runCatching { itemSize(context, location(key), control) }.getOrDefault(0L) }
         val totalBytes = itemSizes.sum()
         var completedBytes = 0L
         for ((index, key) in sourceKeys.withIndex()) {
@@ -215,28 +250,36 @@ class StorageTransferRepository {
     private fun resolveDocument(context: Context, location: StorageLocation.Saf): DocumentFile? =
         SafRepository.findByRelativePath(context, Uri.parse(location.treeUri), location.relativePath)
 
-    private fun itemSize(context: Context?, location: StorageLocation): Long {
+    private fun itemSize(context: Context?, location: StorageLocation, control: FileOps.TransferControl): Long {
         return when (location) {
-        is StorageLocation.Local -> {
-            val root = location.directory
-            if (root.isFile) root.length().coerceAtLeast(0L)
-            else runCatching { root.walkTopDown().filter { it.isFile }.sumOf { it.length().coerceAtLeast(0L) } }.getOrDefault(0L)
-        }
-        is StorageLocation.Saf -> {
-            val root = resolveDocument(requireNotNull(context) { "SAF operations require Android context" }, location) ?: return 0L
-            if (!root.isDirectory) return root.length().coerceAtLeast(0L)
-            var total = 0L
-            val queue = java.util.ArrayDeque<DocumentFile>()
-            val visited = mutableSetOf<String>()
-            queue.add(root)
-            while (queue.isNotEmpty() && visited.size < 100_000) {
-                val item = queue.removeFirst()
-                if (!visited.add(item.uri.toString())) continue
-                if (item.isDirectory) item.listFiles().forEach { queue.addLast(it) }
-                else total += item.length().coerceAtLeast(0L)
+            is StorageLocation.Local -> boundedLocalSizeEstimate(location.directory) { await(control) }
+            is StorageLocation.Saf -> {
+                val root = resolveDocument(requireNotNull(context) { "SAF operations require Android context" }, location)
+                    ?: return 0L
+                if (!root.isDirectory) return root.length().coerceAtLeast(0L)
+                var total = 0L
+                var visited = 0
+                val queue = java.util.ArrayDeque<DocumentFile>()
+                val seen = HashSet<String>()
+                queue.addLast(root)
+                while (queue.isNotEmpty() && visited < MAX_TRANSFER_SIZE_ESTIMATE_ENTRIES) {
+                    await(control)
+                    val item = queue.removeFirst()
+                    if (!seen.add(item.uri.toString())) continue
+                    visited++
+                    if (item.isDirectory) {
+                        for (child in item.listFiles()) {
+                            await(control)
+                            if (visited + queue.size >= MAX_TRANSFER_SIZE_ESTIMATE_ENTRIES ||
+                                queue.size >= MAX_TRANSFER_SIZE_ESTIMATE_PENDING) break
+                            if (child.uri.toString() !in seen) queue.addLast(child)
+                        }
+                    } else {
+                        total = (total + item.length().coerceAtLeast(0L)).coerceAtLeast(total)
+                    }
+                }
+                total
             }
-            total
-        }
         }
     }
 
