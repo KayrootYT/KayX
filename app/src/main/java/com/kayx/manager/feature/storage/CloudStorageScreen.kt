@@ -770,7 +770,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                                 }
                                 items = more
                                 status = when {
-                                    provider.listingLimitReached -> "Reached the $MAX_DRIVE_LIST_ITEMS item safety limit. Open a subfolder or narrow your search."
+                                    provider.listingLimitReached -> "Reached the $MAX_DRIVE_LIST_ITEMS item safety limit. Open a subfolder; search covers only loaded items."
                                     provider.hasMoreItems -> "Loaded more files. Continue with Load more."
                                     else -> "All files in this folder are loaded."
                                 }
