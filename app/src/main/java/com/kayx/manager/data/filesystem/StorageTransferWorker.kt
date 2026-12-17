@@ -43,6 +43,26 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
         if (!operationId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) return@withContext Result.failure()
         val operation = operations.list().firstOrNull { it.id == operationId }
             ?: return@withContext Result.failure()
+
+        // A cancel can be persisted before WorkManager starts this queued worker.
+        // Finalize that explicit intent before the generic interrupted-work recovery
+        // path, otherwise a transfer that never began is incorrectly marked NEEDS_REVIEW.
+        if (shouldFinalizeCancelBeforeStart(operation.state, commands.command(operationId))) {
+            val cancelled = operation.copy(
+                state = TransferOperationStore.OperationState.CANCELLED,
+                items = operation.items.map { item ->
+                    if (item.state == TransferOperationStore.ItemState.RUNNING)
+                        item.copy(state = TransferOperationStore.ItemState.FAILED) else item
+                }
+            )
+            if (!operations.update(cancelled)) return@withContext Result.failure()
+            recovery.clear()
+            commands.clear(operationId)
+            return@withContext Result.success(workDataOf(
+                KEY_MESSAGE to "Transfer cancelled before it started",
+                KEY_FINAL_STATE to TransferOperationStore.OperationState.CANCELLED.name
+            ))
+        }
         if (!canStartQueuedTransfer(operation.state)) {
             // WorkManager may redeliver after a process/OS stop. Never replay a possibly
             // partially committed operation; preserve item checkpoints for manual review.
@@ -316,6 +336,13 @@ class StorageTransferWorker(context: Context, params: WorkerParameters) : Corout
     companion object {
         internal fun canStartQueuedTransfer(state: TransferOperationStore.OperationState): Boolean =
             state == TransferOperationStore.OperationState.QUEUED
+
+        internal fun shouldFinalizeCancelBeforeStart(
+            state: TransferOperationStore.OperationState,
+            command: TransferCommandStore.Command
+        ): Boolean = command == TransferCommandStore.Command.CANCEL &&
+            state in setOf(TransferOperationStore.OperationState.QUEUED,
+                TransferOperationStore.OperationState.CANCEL_REQUESTED)
 
         internal fun requiresManualReview(state: TransferOperationStore.OperationState): Boolean =
             state == TransferOperationStore.OperationState.RUNNING ||
