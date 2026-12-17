@@ -101,3 +101,11 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 ### Remaining full-audit gates
 - Android 16 physical-device validation, real network-server protocol matrix, SAF provider matrix, root/Shizuku lifecycle, TalkBack/font scaling/reduced-motion, and sustained memory/performance profiling remain unverified until executed on hardware or test servers.
 - A green CI run does not close those runtime gates.
+
+## Phase 18 — Google Drive reliability (pending CI and device verification)
+
+- Google Drive listing now pages in 500-item requests, initially retains at most 5,000 entries, and exposes a Load more action up to a 50,000-entry safety ceiling.
+- A 401 authorization response returns KayX to the disconnected screen with the saved account label and a manual reconnect prompt; automatic reconnect remains disabled.
+- Upload and download stream in bounded 128 KiB chunks and report transferred bytes. The active OkHttp call is cancellable; incomplete pending downloads are deleted on failure/cancel.
+- JVM tests cover page-limit arithmetic and invalid pagination inputs.
+- Still required: full CI on the final PR head and Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
