@@ -91,3 +91,18 @@ This is not a claim that every tracked source file has been reviewed line-by-lin
 ## Current implementation change in this phase
 
 StorageScanner.walkNative() now bounds the Kotlin-side result list to MAX_SCAN_FILES, checks interruption while parsing, and reports truncation. This does not yet prove the native Rust/JNI scanner is bounded before it creates the returned list; that remains an explicit follow-up rather than being marked complete.
+
+## Verification update — 2026-12-18
+
+### Phase 18 corrections
+- The Phase 18 Google Drive and Storage Inventory changes are merged on `main`.
+- Final Phase 18 PR-head Build and Test + Security Scan passed, and both workflows also passed on the merge commit's `main` push.
+- The earlier Phase 18 wording above that described CI as still pending is superseded by the verification update in `AUDIT_STATUS.md`; Android 16 and provider testing remain open.
+
+### Phase 19 — courier progress behavior
+- Fixed the courier's animated horizontal position so it is driven by its animation phase while the operation is active, not by the transfer percentage.
+- The runway fill and numeric percentage continue to represent actual transfer progress.
+- Completion moves the courier to the destination. The existing five-second completion-card dismissal remains unchanged.
+- Added JVM tests for active courier position clamping and completed destination positioning.
+- The WebGL scene is not verified: `FileActionScene3D.kt` references `three.min.js`, but that runtime is absent from the packaged asset tree. The Canvas courier is the current fallback; do not describe the WebGL scene as working until the runtime is bundled and tested.
+- Android 16 visual testing is still required to confirm the robot remains visible throughout real long-running operations.
