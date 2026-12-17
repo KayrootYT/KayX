@@ -63,6 +63,7 @@ import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.ExternalOps
 import com.kayx.manager.data.network.openKayXShareHttp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -70,6 +71,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.Closeable
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -77,10 +79,12 @@ import java.net.ServerSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
+import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
 private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): String? {
@@ -95,7 +99,24 @@ private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): Strin
     }
 }
 
+internal fun calculateKayXShareSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private const val MAX_KAYX_SHARE_FILES = 256
+private const val KAYX_SHARE_SESSION_TTL_MS = 10 * 60 * 1000L
+
 private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
+    private val createdAt = SystemClock.elapsedRealtime()
     // Bind only to the selected Wi-Fi interface. If Wi-Fi is unavailable, keep the
     // dormant socket on loopback rather than exposing a share listener on every interface.
     private val wifiIp = localWifiIp()
@@ -143,9 +164,13 @@ private class KayXShareServer(private val files: List<File>, private val onFileS
                 "Connection: close\r\n\r\n").toByteArray(Charsets.UTF_8))
         }
         when {
+            SystemClock.elapsedRealtime() - createdAt >= KAYX_SHARE_SESSION_TTL_MS ->
+                respond("410 Gone", "text/plain", 0)
             path == "/$token/list" -> {
+                check(files.size <= MAX_KAYX_SHARE_FILES) { "Too many files in KayX Share session" }
                 val body = JSONArray(files.map { JSONObject().put("name", it.name).put("size", it.length()) })
                     .toString().toByteArray(Charsets.UTF_8)
+                check(body.size <= 1 * 1024 * 1024) { "KayX Share file list exceeds 1 MiB" }
                 respond("200 OK", "application/json; charset=utf-8", body.size.toLong())
                 out.write(body)
             }
@@ -154,9 +179,12 @@ private class KayXShareServer(private val files: List<File>, private val onFileS
                 val file = index?.let { files.getOrNull(it) }?.takeIf { it.isFile && it.canRead() }
                 if (file == null) respond("404 Not Found", "text/plain", 0)
                 else {
+                    val initialLength = file.length()
+                    val sha256 = calculateKayXShareSha256(file)
+                    check(file.length() == initialLength) { "File changed while preparing transfer" }
                     val encodedName = Uri.encode(file.name)
-                    respond("200 OK", "application/octet-stream", file.length(),
-                        "Content-Disposition: attachment; filename*=UTF-8''$encodedName\r\n")
+                    respond("200 OK", "application/octet-stream", initialLength,
+                        "Content-Disposition: attachment; filename*=UTF-8''$encodedName\r\nX-KayX-SHA256: $sha256\r\n")
                     file.inputStream().use { it.copyTo(out, 64 * 1024) }
                     out.flush()
                     onFileSent(file)
@@ -195,7 +223,7 @@ private fun openShareConnection(uri: Uri, suffix: String) =
         path = "${uri.path.orEmpty().trimEnd('/')}/$suffix"
     )
 
-private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit): List<File> = withContext(Dispatchers.IO) {
+private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, onReceived: (File) -> Unit, onConnection: (Closeable?) -> Unit): List<File> = withContext(Dispatchers.IO) {
     val uri = Uri.parse(link)
     val host = uri.host.orEmpty()
     val token = uri.pathSegments.singleOrNull().orEmpty()
@@ -205,10 +233,16 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         InetAddress.getByName(host).isSiteLocalAddress) { "यह मान्य KayX Share QR नहीं है" }
 
     val listConnection = openShareConnection(uri, "list")
+    onConnection(listConnection)
     val list = try {
-        check(listConnection.contentLength <= 1L * 1024 * 1024) { "Sender file list is too large" }
-        JSONArray(listConnection.body.bufferedReader().use { it.readText() })
-    } finally { listConnection.close() }
+        check(listConnection.contentLength in 0..(1L * 1024 * 1024)) { "Sender file list size is invalid or too large" }
+        JSONArray(listConnection.body.bufferedReader().use { it.readText() }).also {
+            check(it.length() in 1..MAX_KAYX_SHARE_FILES) { "Sender file count is invalid or too large" }
+        }
+    } finally {
+        listConnection.close()
+        onConnection(null)
+    }
 
     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "KayX")
     check(dir.isDirectory || dir.mkdirs()) { "Download/KayX folder नहीं बन पाया" }
@@ -220,13 +254,20 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         check(name.isNotBlank() && name != "." && name != "..") { "Sender ने invalid filename भेजा" }
         val total = item.getLong("size")
         check(total >= 0) { "Invalid file size" }
+        check(name.length <= 255) { "Sender filename is too long" }
         var target = File(dir, name)
         var suffix = 1
         while (target.exists()) target = File(dir, "(${suffix++}) $name")
         val part = File.createTempFile("kayx-share-", ".part", dir)
         val connection = openShareConnection(uri, i.toString())
+        onConnection(connection)
         try {
             check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
+            val expectedSha256 = connection.header("X-KayX-SHA256")?.lowercase()
+            check(expectedSha256?.matches(Regex("[a-f0-9]{64}")) == true) {
+                "$name के लिए sender ने valid SHA-256 checksum नहीं दिया"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var shown = -1
             val startedAt = SystemClock.elapsedRealtime()
@@ -239,6 +280,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                         done += count
                         val percent = (done * 100 / maxOf(total, 1)).toInt().coerceAtMost(100)
                         val now = SystemClock.elapsedRealtime()
@@ -255,11 +297,14 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
                 }
             }
             check(done == total) { "$name अधूरी receive हुई" }
+            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            check(actualSha256 == expectedSha256) { "$name का SHA-256 checksum मेल नहीं खाता; corrupted file हटाई गई" }
             check(part.renameTo(target)) { "$name save नहीं हुई" }
             receivedFiles += target
             onReceived(target)
         } finally {
             connection.close()
+            onConnection(null)
             part.delete()
         }
     }
@@ -304,6 +349,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var receiveJob by remember { mutableStateOf<Job?>(null) }
+    val activeReceiveConnection = remember { AtomicReference<Closeable?>(null) }
     var copied by remember { mutableStateOf(false) }
     val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
     fun refreshHistory() {
@@ -371,18 +418,26 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
         if (busy) return@rememberLauncherForActivityResult
         busy = true
         status = "Connecting to sender…"
-        scope.launch {
+        receiveJob = scope.launch {
             try {
                 val received = receiveKayXShare(link, progress = { status = it }, onReceived = {
                     historyStore.add(it, "received")
-                })
+                }, onConnection = { activeReceiveConnection.set(it) })
                 refreshHistory()
                 status = "${received.size} file(s) received successfully"
             } catch (cancelled: CancellationException) {
+                status = "Receive cancelled; incomplete temporary file removed"
                 throw cancelled
             } catch (error: Exception) {
-                status = error.message ?: "Receive failed"
-            } finally { busy = false }
+                status = if (receiveJob?.isCancelled == true) {
+                    "Receive cancelled; incomplete temporary file removed"
+                } else {
+                    error.message ?: "Receive failed"
+                }
+            } finally {
+                busy = false
+                receiveJob = null
+            }
         }
     }
 
@@ -486,7 +541,9 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                         filesToCheck.filter { it.absolutePath in pathsToSend && it.isFile && it.canRead() }
                                     }
                                     if (chosen.isEmpty()) status = "Select at least one readable file"
-                                    else {
+                                    else if (chosen.size > MAX_KAYX_SHARE_FILES) {
+                                        status = "एक session में अधिकतम $MAX_KAYX_SHARE_FILES files भेज सकते हैं"
+                                    } else {
                                         confirmedFiles = chosen
                                         copied = false
                                         retry++
@@ -516,7 +573,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                             Box(Modifier.size(232.dp).background(Color.White, RoundedCornerShape(18.dp)).padding(8.dp)) {
                                 Image(qrBitmap, "KayX Share pairing QR code", Modifier.fillMaxSize())
                             }
-                            Text("${confirmedFiles.size} selected files · Keep KayX open",
+                            Text("${confirmedFiles.size} selected files · QR expires in 10 minutes",
                                 color = Color(0xFF76E3B6), style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = {
@@ -535,6 +592,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                                     Icon(Icons.Default.Share, null); Spacer(Modifier.width(5.dp)); Text("Share link")
                                 }
                             }
+                            OutlinedButton(onClick = { retry++; copied = false; status = "New sharing QR generated" },
+                                modifier = Modifier.fillMaxWidth()) { Text("Regenerate QR") }
                             OutlinedButton(onClick = { confirmedFiles = emptyList(); status = "Sending session stopped" },
                                 modifier = Modifier.fillMaxWidth()) { Text("Stop sharing") }
                         }
@@ -562,7 +621,18 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
                         Text(if (busy) "Receiving…" else "Scan QR & Receive")
                     }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        OutlinedButton(
+                            onClick = {
+                                status = "Cancelling receive…"
+                                activeReceiveConnection.getAndSet(null)?.close()
+                                receiveJob?.cancel()
+                            },
+                            enabled = receiveJob?.isActive == true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Cancel receive") }
+                    }
                     if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall)
                 }
@@ -638,6 +708,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                     Text("Same Wi-Fi or hotspot", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Text("Both devices must be on the same local network. Internet is not required.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    Text("Security: local sharing currently uses HTTP, not encryption. Use a trusted private Wi-Fi/hotspot and stop sharing when finished. Anyone who obtains the QR/link on that network may access the selected files until the 10-minute session expires.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

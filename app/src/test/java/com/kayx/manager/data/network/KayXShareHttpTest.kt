@@ -28,9 +28,10 @@ class KayXShareHttpTest {
 
     @Test fun readsOnlyTheDeclaredResponseBody() {
         val payload = "KayX test payload"
-        withResponse("HTTP/1.1 200 OK\r\nContent-Length: ${payload.toByteArray().size}\r\nConnection: close\r\n\r\n$payload") { port ->
+        withResponse("HTTP/1.1 200 OK\r\nContent-Length: ${payload.toByteArray().size}\r\nX-KayX-SHA256: abc123\r\nConnection: close\r\n\r\n$payload") { port ->
             openKayXShareHttp("127.0.0.1", port, "/0123456789abcdef0123456789abcdef/list").use { response ->
                 assertEquals(payload.toByteArray().size.toLong(), response.contentLength)
+                assertEquals("abc123", response.header("x-kayx-sha256"))
                 assertArrayEquals(payload.toByteArray(), response.body.readBytes())
             }
         }
