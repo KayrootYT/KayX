@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -321,15 +322,20 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     }
 
     fun backFolder() {
-        if (folderStack.size > 1) {
-            folderStack = folderStack.dropLast(1)
-            folderNames = folderNames.dropLast(1)
-            val provider = drive ?: return
-            runTask {
-                val data = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
-                items = data.first; used = data.second.first; total = data.second.second
+        when {
+            search.isNotBlank() -> search = ""
+            category != CloudCategory.ALL -> category = CloudCategory.ALL
+            folderStack.size > 1 -> {
+                folderStack = folderStack.dropLast(1)
+                folderNames = folderNames.dropLast(1)
+                val provider = drive ?: return
+                runTask {
+                    val data = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
+                    items = data.first; used = data.second.first; total = data.second.second
+                }
             }
-        } else onBack()
+            else -> onBack()
+        }
     }
     BackHandler { backFolder() }
 
@@ -485,7 +491,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp)) {
                 items(visible, key = { it.id }) { item ->
-                    GlassCard(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                    GlassCard(Modifier.fillMaxWidth().animateContentSize().clickable(enabled = !busy) {
                         val provider = drive ?: return@clickable
                         if (item.isDir) {
                             folderStack = folderStack + item.id

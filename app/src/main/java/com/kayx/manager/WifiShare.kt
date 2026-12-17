@@ -13,6 +13,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -383,7 +386,8 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
         }
     }
 
-    BackHandler(onBack = onBack)
+    val handleShareBack: () -> Unit = { if (mode != "send") mode = "send" else onBack() }
+    BackHandler(onBack = handleShareBack)
     Column(
         Modifier.fillMaxSize().glassBackground().statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -395,7 +399,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             subtitle = "Send • Receive • Transfer library",
             modifier = Modifier,
             leading = {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                IconButton(onClick = handleShareBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             },
             actions = {
                 Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
@@ -409,12 +413,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
             Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("send" to "Send", "receive" to "Receive", "history" to "History").forEach { (key, label) ->
                     val active = mode == key
+                    val tabColor by animateColorAsState(if (active) MaterialTheme.colorScheme.primary.copy(alpha = .94f) else Color.Transparent, animationSpec = tween(180), label = "share-tab-$key")
                     Box(
-                        Modifier.weight(1f).background(
-                            if (active) MaterialTheme.colorScheme.primary.copy(alpha = .94f)
-                            else Color.Transparent,
-                            RoundedCornerShape(16.dp)
-                        ).clickable { mode = key }.padding(vertical = 12.dp),
+                        Modifier.weight(1f).heightIn(min = 48.dp).background(tabColor, RoundedCornerShape(16.dp))
+                            .clickable(enabled = !busy, role = Role.Button) { mode = key }
+                            .padding(horizontal = 5.dp, vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(if (key == "history") "$label ${history.size}" else label,
