@@ -192,13 +192,21 @@ object StorageScanner {
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
         val lines = NativeCore.scan(root.absolutePath) ?: return null
         if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
-        val out = ArrayList<ScanFile>(lines.size)
+        // Keep the Kotlin-side materialized result bounded even if an older native
+        // library returns more rows than the shared scan budget.
+        val out = ArrayList<ScanFile>(minOf(lines.size, MAX_SCAN_FILES))
+        var truncated = false
         for (l in lines) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("Storage scan cancelled")
+            if (out.size >= MAX_SCAN_FILES) {
+                truncated = true
+                break
+            }
             val p = l.split('\t', limit = 3)
             if (p.size == 3) out.add(ScanFile(p[2], p[0].toLongOrNull() ?: 0L, p[1].toLongOrNull() ?: 0L, Category.of(p[2].substringAfterLast('/'))))
         }
         progress.set(out.size)
-        status = if (out.size >= MAX_SCAN_FILES) "Rust scan · capped at $MAX_SCAN_FILES files" else "Rust scan"
+        status = if (truncated || lines.size > MAX_SCAN_FILES) "Rust scan · capped at $MAX_SCAN_FILES files" else "Rust scan"
         return out
     }
 
