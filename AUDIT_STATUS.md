@@ -108,7 +108,8 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - A 401 authorization response returns KayX to the disconnected screen with the saved account label and a manual reconnect prompt; automatic reconnect remains disabled.
 - Upload and download stream in bounded 128 KiB chunks and report transferred bytes. The active OkHttp call is cancellable; incomplete pending downloads are deleted on failure/cancel.
 - JVM tests cover page-limit arithmetic and invalid pagination inputs.
-- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.\n- Still required: Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
+- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.
+- Still required: Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
 
 ## Phase 18 — Storage inventory memory safety (merged; CI verified; device verification pending)
 
@@ -118,7 +119,8 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Inventory snapshot serialization/loading is streamed; the existing 16 MiB cap and recoverable backup behavior remain.
 - Added regression tests for checkpoint entry/pending budget rejection and snapshot writer byte-limit enforcement.
 - See `docs/PHASE18_STORAGE_INVENTORY_MEMORY_SAFETY.md` for scope and validation gates.
-- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.\n- Still pending: Android 16 stress testing across wide folders, large nested trees, removable storage and multiple SAF providers. Provider implementations may still buffer internally behind their cursor API.
+- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.
+- Still pending: Android 16 stress testing across wide folders, large nested trees, removable storage and multiple SAF providers. Provider implementations may still buffer internally behind their cursor API.
 
 
 ## Verification update — 2026-12-18
