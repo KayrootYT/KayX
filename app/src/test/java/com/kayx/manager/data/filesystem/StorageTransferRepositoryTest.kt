@@ -167,7 +167,8 @@ class StorageTransferRepositoryTest {
             File(root, "c.bin").writeBytes(ByteArray(33))
             val estimate = boundedLocalSizeEstimate(root, maxEntries = 2, maxPending = 2)
             // The root consumes one entry; only one child is visited, regardless of filesystem order.
-            assertTrue(estimate == 11L || estimate == 22L || estimate == 33L)
+            assertEquals(0L, estimate)
+            assertEquals(66L, boundedLocalSizeEstimate(root, maxEntries = 10, maxPending = 10))
         } finally {
             root.deleteRecursively()
         }
