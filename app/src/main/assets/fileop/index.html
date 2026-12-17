@@ -85,11 +85,12 @@ dashes.forEach((d,i)=>d.position.x=i*.74-3.35);
 bot.position.x=x;bot.rotation.y=running?1.15:.25;body.position.y=Math.abs(step)*.12;body.rotation.x=running?.14:0;
 legs[0].rotation.x=step*.95;legs[1].rotation.x=-step*.95;
 const lift=ease(cl(t/.16))*(1-ease(cl((t-.7)/.2)));
-arms.forEach((a,i)=>{a.rotation.x=-lift*2.75;a.rotation.z=(i?-1:1)*(lift*.2-.12)});
+arms[0].rotation.x=running?step*.72:0;arms[0].rotation.z=.12;arms[1].rotation.x=-.92*lift;arms[1].rotation.z=-.18*lift;
 head.rotation.x=drop*.2;
-const hx=x,hy=1.08,k=ease(cl(t/.16));
-doc.position.set(mix(-3,hx,k),mix(.45,hy,k),.3);doc.rotation.set(0,0,0);doc.scale.setScalar(.44);
-if(drop>0){doc.position.set(mix(hx,3,drop),mix(hy,.45,drop*drop)+Math.sin(drop*Math.PI)*.5,mix(.3,0,drop));doc.rotation.z=op=="delete"?-drop*4:0;doc.scale.setScalar(.44-drop*.14)}
+const handX=x+.24,handY=.52,k=ease(cl(t/.16));
+// Keep the packet locked to the right gripper while the courier walks; release only at the destination.
+doc.position.set(mix(-3,handX,k),mix(.45,handY,k),.3);doc.rotation.set(0,0,0);doc.scale.setScalar(.44);
+if(drop>0){doc.position.set(mix(handX,3,drop),mix(handY,.45,drop*drop)+Math.sin(drop*Math.PI)*.5,mix(.3,0,drop));doc.rotation.z=op=="delete"?-drop*4:0;doc.scale.setScalar(.44-drop*.14)}
 const shred=op=="delete"&&t>.82,q=cl((t-.82)/.18);
 doc.visible=!shred;
 lid.rotation.z=-1.9*ease(cl((t-.55)/.1))*(1-ease(cl((t-.82)/.05)));
