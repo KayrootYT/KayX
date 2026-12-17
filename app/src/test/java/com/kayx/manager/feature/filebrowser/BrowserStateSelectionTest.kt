@@ -79,4 +79,20 @@ class BrowserStateSelectionTest {
             primarySelected = setOf("/primary.txt"), secondarySelected = setOf("/secondary.txt"))
         assertEquals(setOf("/primary.txt"), state.selected)
     }
+    @Test
+    fun reloadSnapshotIsRejectedWhenActivePaneChangesDuringSearch() {
+        val snapshot = BrowserState(
+            dir = "/left", secondaryDir = "/right", dualPane = true,
+            activePane = 0, searching = true, query = "report"
+        )
+        assertEquals(false, isBrowserReloadSnapshotCurrent(snapshot.copy(activePane = 1), snapshot))
+        assertEquals(true, isBrowserReloadSnapshotCurrent(snapshot, snapshot))
+    }
+
+    @Test
+    fun reloadSnapshotIsRejectedWhenActiveTabChangesWithoutPathChange() {
+        val snapshot = BrowserState(dir = "/same", activeTab = 0)
+        assertEquals(false, isBrowserReloadSnapshotCurrent(snapshot.copy(activeTab = 1), snapshot))
+    }
+
 }

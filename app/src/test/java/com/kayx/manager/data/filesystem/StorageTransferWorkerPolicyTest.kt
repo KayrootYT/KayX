@@ -32,4 +32,21 @@ class StorageTransferWorkerPolicyTest {
             TransferOperationStore.OperationState.COMPLETED
         ).forEach { assertFalse(StorageTransferWorker.requiresManualReview(it)) }
     }
+    @Test fun explicitCancelBeforeWorkerStartIsTerminalNotManualReview() {
+        listOf(
+            TransferOperationStore.OperationState.QUEUED,
+            TransferOperationStore.OperationState.CANCEL_REQUESTED
+        ).forEach { state ->
+            assertTrue(StorageTransferWorker.shouldFinalizeCancelBeforeStart(
+                state, TransferCommandStore.Command.CANCEL
+            ))
+        }
+        assertFalse(StorageTransferWorker.shouldFinalizeCancelBeforeStart(
+            TransferOperationStore.OperationState.QUEUED, TransferCommandStore.Command.RUN
+        ))
+        assertFalse(StorageTransferWorker.shouldFinalizeCancelBeforeStart(
+            TransferOperationStore.OperationState.RUNNING, TransferCommandStore.Command.CANCEL
+        ))
+    }
+
 }

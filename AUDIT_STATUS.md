@@ -6,7 +6,7 @@ This status separates code changes from validation. A GitHub CI pass does not re
 
 ### Rust core
 - Rust duplicate detection uses hashes only as candidate filters, then verifies bytes; the Kotlin fallback now uses SHA-256 and byte-for-byte comparison too.
-- Bounded native recursive scan to 200,000 files, 200,000 directories, 1,000,000 entries, 32 levels and 32 MiB serialized JNI output; symlink directories are not followed.
+- Bounded native recursive scan to 50,000 files, 100,000 directories, 250,000 directory entries and depth 32; JNI serialization is capped at 32 MiB. Symlink directories are not followed. These values match `rust/kayx-core/src/scan.rs` and `rust/kayx-core/src/lib.rs`.
 - Native scans now skip `.KayXRecycleBin` as well as Android/Trash thumbnail directories.
 - Hardened AXML chunk arithmetic, declared-file bounds, string-pool offset/length checks, 256-level nesting and 64 MiB input/output limits.
 - Added JNI limits for AXML byte arrays, duplicate path count/size and hex-dump output.

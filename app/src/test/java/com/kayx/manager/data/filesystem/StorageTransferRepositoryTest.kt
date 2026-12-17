@@ -158,4 +158,40 @@ class StorageTransferRepositoryTest {
         }
     }
 
+    @Test
+    fun localSizeEstimateStopsAtEntryLimitAndKeepsDeterministicPartialTotal() {
+        val root = createTempDir(prefix = "kayx-size-estimate-cap-")
+        try {
+            File(root, "a.bin").writeBytes(ByteArray(11))
+            File(root, "b.bin").writeBytes(ByteArray(22))
+            File(root, "c.bin").writeBytes(ByteArray(33))
+            val estimate = boundedLocalSizeEstimate(root, maxEntries = 2, maxPending = 2)
+            // The root consumes one entry; only one child is visited, regardless of filesystem order.
+            assertEquals(0L, estimate)
+            assertEquals(66L, boundedLocalSizeEstimate(root, maxEntries = 10, maxPending = 10))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localSizeEstimateChecksCancellationDuringTraversal() {
+        val root = createTempDir(prefix = "kayx-size-estimate-cancel-")
+        try {
+            File(root, "a.bin").writeBytes(ByteArray(11))
+            File(root, "b.bin").writeBytes(ByteArray(22))
+            var checks = 0
+            val result = runCatching {
+                boundedLocalSizeEstimate(root, maxEntries = 20, maxPending = 20) {
+                    checks++
+                    if (checks >= 3) throw IllegalStateException("cancelled")
+                }
+            }
+            assertTrue(result.isFailure)
+            assertEquals("cancelled", result.exceptionOrNull()?.message)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }

@@ -132,4 +132,23 @@ class TransferOperationStoreTest {
         assertTrue("op-new" in ids)
     }
 
+    @Test
+    fun cancelledOperationRemainsTerminalDuringRestartRecovery() {
+        val directory = temporaryFolder.newFolder()
+        val store = TransferOperationStore(directory)
+        val queued = operation()
+        assertTrue(store.enqueue(queued))
+        val cancelled = queued.copy(
+            state = TransferOperationStore.OperationState.CANCELLED,
+            items = queued.items.map { it.copy(state = TransferOperationStore.ItemState.FAILED) }
+        )
+        assertTrue(store.update(cancelled))
+
+        val recovered = TransferOperationStore(directory).recoverInterrupted().single()
+
+        assertEquals(TransferOperationStore.OperationState.CANCELLED, recovered.state)
+        assertTrue(recovered.items.all { it.state != TransferOperationStore.ItemState.RUNNING &&
+            it.state != TransferOperationStore.ItemState.NEEDS_REVIEW })
+    }
+
 }

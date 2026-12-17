@@ -128,6 +128,19 @@ data class RetryTransfer(
 
 internal enum class NavMove { PUSH, BACK, FORWARD }
 
+internal fun isBrowserReloadSnapshotCurrent(current: BrowserState, snapshot: BrowserState): Boolean =
+    current.dir == snapshot.dir &&
+        current.secondaryDir == snapshot.secondaryDir &&
+        current.query == snapshot.query &&
+        current.searching == snapshot.searching &&
+        current.showHidden == snapshot.showHidden &&
+        current.grep == snapshot.grep &&
+        current.searchCategory == snapshot.searchCategory &&
+        current.sort == snapshot.sort &&
+        current.dualPane == snapshot.dualPane &&
+        current.activePane == snapshot.activePane &&
+        current.activeTab == snapshot.activeTab
+
 internal fun updateBrowserTabPath(tabs: List<BrowserTab>, index: Int, path: String): List<BrowserTab> {
     if (tabs.isEmpty()) return listOf(BrowserTab(path))
     val safeIndex = index.coerceIn(0, tabs.lastIndex)
@@ -221,6 +234,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch(Dispatchers.IO) {
             val store = transferOperationStore ?: return@launch
             val manager = androidx.work.WorkManager.getInstance(app)
+            val commands = transferCommandStore ?: return@launch
             val operations = store.list()
             val activeWork = operations.associate { operation ->
                 val infos = runCatching {
@@ -230,8 +244,25 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 }.getOrDefault(emptyList())
                 operation.id to infos.any { !it.state.isFinished }
             }
-            operations.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
-                activeWork[it.id] != true
+
+            // If the app restarted after the user cancelled a queued transfer but before
+            // WorkManager ever started it, settle that explicit intent here. Do not enqueue
+            // it again and do not let the generic recovery marker produce a false warning.
+            val reconciled = operations.map { operation ->
+                val cancelBeforeStart = activeWork[operation.id] != true &&
+                    com.kayx.manager.data.filesystem.StorageTransferWorker.shouldFinalizeCancelBeforeStart(
+                        operation.state, commands.command(operation.id)
+                    )
+                if (!cancelBeforeStart) operation else {
+                    val cancelled = operation.copy(state = TransferOperationStore.OperationState.CANCELLED)
+                    if (store.update(cancelled)) {
+                        commands.clear(operation.id)
+                        cancelled
+                    } else operation
+                }
+            }
+            reconciled.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
+                activeWork[it.id] != true && commands.command(it.id) != TransferCommandStore.Command.CANCEL
             }.forEach {
                 com.kayx.manager.data.filesystem.StorageTransferWorker.enqueue(app, it.id)
             }
@@ -649,9 +680,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 if (d.isDirectory && d.listFiles() == null) _s.update { it.copy(message = "Permission denied: this folder can't be read") }
             }
             _s.update { current ->
-                if (current.dir != snapshot.dir || current.secondaryDir != snapshot.secondaryDir ||
-                    current.query != snapshot.query || current.searching != snapshot.searching ||
-                    current.showHidden != snapshot.showHidden || current.grep != snapshot.grep || current.searchCategory != snapshot.searchCategory || current.sort != snapshot.sort || current.dualPane != snapshot.dualPane) current
+                if (!isBrowserReloadSnapshotCurrent(current, snapshot)) current
                 else current.copy(items = main, secondaryItems = secondary)
             }
             } finally {
