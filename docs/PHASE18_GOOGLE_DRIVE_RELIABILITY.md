@@ -19,7 +19,7 @@ Harden the existing Google Drive-only integration while preserving explicit, man
 
 - This phase does not add automatic token refresh or background reconnection. When the Google access token expires, the user must explicitly reconnect.
 - Google Workspace document export (Docs/Sheets/Slides) is not added here; those files continue to report that export is unsupported.
-- The 50,000-item folder ceiling is deliberate. Users can open subfolders or narrow the current folder list; the UI must report the cap rather than imply that the entire folder was loaded.
+- The 50,000-item folder ceiling is deliberate. Users can open subfolders; local search only covers items currently loaded. The UI reports the cap rather than implying that the entire folder was loaded.
 - Transfer progress is based on bytes read from the content provider or response stream. If the provider/server does not supply a known total, the UI uses indeterminate progress plus a transferred-byte count.
 
 ## Verification gates
