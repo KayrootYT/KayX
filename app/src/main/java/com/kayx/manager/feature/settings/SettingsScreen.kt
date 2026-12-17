@@ -7,6 +7,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -69,6 +71,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var sectionQuery by rememberSaveable { mutableStateOf("") }
+    var selectedSettingsCategory by rememberSaveable { mutableStateOf("All") }
     var rootStatus by remember { mutableStateOf<String?>(null) }
     var checkingRoot by remember { mutableStateOf(false) }
     var shizukuState by remember { mutableStateOf(runCatching { ShizukuShell.state(ctx) }.getOrDefault(ShizukuShell.State.NOT_RUNNING)) }
@@ -133,32 +136,39 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            KayXPageHeader(
-                title = "Settings",
-                eyebrow = "KAYX CONTROL CENTER",
-                subtitle = "Personalize the way your file workspace looks and behaves",
-                modifier = Modifier.padding(horizontal = 20.dp),
-                actions = {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 46.dp, contentDescription = "Settings controls")
+            KayXPageHeader(title = "Settings", eyebrow = "KAYX WORKSPACE",
+                subtitle = "Personalise and control every part of your file workspace")
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), tint = p.accent.copy(alpha = .07f)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 52.dp, contentDescription = "Settings")
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Control center", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.fg)
+                        Text("Personalise your KayX workspace", style = MaterialTheme.typography.bodySmall, color = p.muted)
+                        Text("17 groups · Appearance, Files, Editors, Storage and System", style = MaterialTheme.typography.labelSmall, color = p.accent)
+                    }
                 }
-            )
-            OutlinedTextField(
-                value = sectionQuery,
-                onValueChange = { sectionQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                placeholder = { Text("Search settings…") },
+            }
+            OutlinedTextField(value = sectionQuery, onValueChange = { sectionQuery = it },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
+                placeholder = { Text("Search settings and categories…") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search settings") },
                 trailingIcon = {
                     if (sectionQuery.isNotEmpty()) IconButton(onClick = { sectionQuery = "" }) {
                         Icon(Icons.Default.Close, contentDescription = "Clear settings search")
                     }
+                })
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Appearance", "Files", "Editors", "Storage", "System").forEach { category ->
+                    FilterChip(selected = selectedSettingsCategory == category,
+                        onClick = { selectedSettingsCategory = category }, label = { Text(category) },
+                        leadingIcon = if (selectedSettingsCategory == category) ({ Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }) else null)
                 }
-            )
+            }
             if (sectionQuery.isNotBlank() && !settingsSectionIndex.any { it.contains(sectionQuery.trim(), ignoreCase = true) }) {
                 GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -170,7 +180,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Appearance ----------------
-            SettingsSection(sectionQuery, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
+            SettingsSection(sectionQuery, selectedSettingsCategory, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
                 val modes = ThemeMode.values()
                 IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
                 IosDivider()
@@ -536,6 +546,7 @@ private val settingsSectionIndex = listOf(
 @Composable
 private fun SettingsSection(
     query: String,
+    selectedCategory: String,
     header: String? = null,
     footer: String? = null,
     collapsible: Boolean = true,
@@ -561,13 +572,70 @@ private fun SettingsSection(
         "Maintenance" -> settingsSectionIndex[16]
         else -> header.orEmpty()
     }
-    val visible = query.isBlank() || searchable.contains(query.trim(), ignoreCase = true) ||
-        footer?.contains(query.trim(), ignoreCase = true) == true
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(150)) + expandVertically(tween(190)),
-        exit = fadeOut(tween(110)) + shrinkVertically(tween(150))
-    ) {
-        IosSection(header = header, footer = footer, collapsible = collapsible, content = content)
+    val group = when (header) {
+        "Appearance", "Design theme", "Accent & background" -> "Appearance"
+        "File manager", "File search", "Bookmarks", "Home folder", "Default file actions" -> "Files"
+        "Settings backup", "Text editor", "Hex editor", "Image viewer", "HTML preview" -> "Editors"
+        "Storage access" -> "Storage"
+        "Advanced access", "About", "Maintenance" -> "System"
+        else -> "All"
+    }
+    val visible = (selectedCategory == "All" || selectedCategory == group) &&
+        (query.isBlank() || searchable.contains(query.trim(), ignoreCase = true) || footer?.contains(query.trim(), ignoreCase = true) == true)
+    val p = LocalPalette.current
+    val sectionIcon = when (header) {
+        "Appearance", "Design theme", "Accent & background" -> Icons.Default.Palette
+        "File manager" -> Icons.Default.Folder
+        "File search" -> Icons.Default.Search
+        "Bookmarks" -> Icons.Default.Bookmark
+        "Home folder" -> Icons.Default.Home
+        "Default file actions" -> Icons.Default.OpenInNew
+        "Settings backup" -> Icons.Default.Backup
+        "Text editor" -> Icons.Default.Edit
+        "Hex editor" -> Icons.Default.Memory
+        "Image viewer" -> Icons.Default.Image
+        "HTML preview" -> Icons.Default.Language
+        "Storage access" -> Icons.Default.Storage
+        "Advanced access" -> Icons.Default.AdminPanelSettings
+        "About" -> Icons.Default.Info
+        else -> Icons.Default.Tune
+    }
+    val sectionTint = when (group) {
+        "Appearance" -> Color(0xFFAA8BFF)
+        "Files" -> Color(0xFF4D9EFF)
+        "Editors" -> Color(0xFFE879A8)
+        "Storage" -> Color(0xFF38BFC4)
+        else -> Color(0xFFFFA34D)
+    }
+    var expanded by rememberSaveable(header) { mutableStateOf(!collapsible || header == "Appearance") }
+    AnimatedVisibility(visible = visible, enter = fadeIn(tween(150)) + expandVertically(tween(190)),
+        exit = fadeOut(tween(110)) + shrinkVertically(tween(150))) {
+        GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize()) {
+                Row(Modifier.fillMaxWidth().clickable(enabled = collapsible) { expanded = !expanded }.padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(sectionIcon, sectionTint, size = 38.dp, contentDescription = header ?: "Settings")
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(header.orEmpty(), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.fg)
+                        Text(footer ?: "$group settings and preferences", style = MaterialTheme.typography.labelSmall, color = p.muted, maxLines = 2)
+                    }
+                    Surface(color = sectionTint.copy(alpha = .12f), shape = RoundedCornerShape(9.dp)) {
+                        Text("Settings", Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall, color = sectionTint, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    }
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Collapse " + header.orEmpty() else "Expand " + header.orEmpty(),
+                        tint = p.muted, modifier = Modifier.padding(start = 5.dp).size(22.dp))
+                }
+                Column(Modifier.fillMaxWidth().animateContentSize()) {
+                    if (!collapsible || expanded) {
+                        HorizontalDivider(color = p.muted.copy(alpha = .16f))
+                        Spacer(Modifier.height(8.dp))
+                        content()
+                    }
+                }
+            }
+        }
     }
 }
