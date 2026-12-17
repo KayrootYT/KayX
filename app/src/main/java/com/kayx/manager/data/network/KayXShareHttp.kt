@@ -18,8 +18,11 @@ import java.net.Socket
 internal class KayXShareHttpResponse internal constructor(
     private val socket: Socket,
     private val source: BufferedInputStream,
-    val contentLength: Long
+    val contentLength: Long,
+    private val headers: Map<String, String>
 ) : Closeable {
+    fun header(name: String): String? = headers[name.lowercase()]
+
     val body: InputStream = object : InputStream() {
         private var remaining = contentLength
 
@@ -104,7 +107,7 @@ internal fun openKayXShareHttp(host: String, port: Int, path: String): KayXShare
         val length = headers["content-length"]?.toLongOrNull()
             ?: throw IllegalArgumentException("KayX Share response has no valid content length")
         require(length >= 0L) { "Invalid KayX Share content length" }
-        return KayXShareHttpResponse(socket, source, length)
+        return KayXShareHttpResponse(socket, source, length, headers)
     } catch (failure: Throwable) {
         runCatching { socket.close() }
         throw failure
