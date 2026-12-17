@@ -85,7 +85,7 @@ dashes.forEach((d,i)=>d.position.x=i*.74-3.35);
 bot.position.x=x;bot.rotation.y=running?1.15:.25;body.position.y=Math.abs(step)*.12;body.rotation.x=running?.14:0;
 legs[0].rotation.x=step*.95;legs[1].rotation.x=-step*.95;
 const lift=ease(cl(t/.16))*(1-ease(cl((t-.7)/.2)));
-arms[0].rotation.x=running?step*.72:0;arms[0].rotation.z=.12;arms[1].rotation.x=-.92*lift;arms[1].rotation.z=-.18*lift;
+arms[0].rotation.x=running?step*.35:0;arms[0].rotation.z=running?step*.42:.08;arms[1].rotation.x=-.18*lift;arms[1].rotation.z=.42*lift;
 head.rotation.x=drop*.2;
 const handX=x+.24,handY=.30,k=ease(cl(t/.16));
 // Keep the packet locked to the right gripper while the courier walks; release only at the destination.
