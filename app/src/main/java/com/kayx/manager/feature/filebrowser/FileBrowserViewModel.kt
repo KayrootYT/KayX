@@ -128,6 +128,19 @@ data class RetryTransfer(
 
 internal enum class NavMove { PUSH, BACK, FORWARD }
 
+internal fun isBrowserReloadSnapshotCurrent(current: BrowserState, snapshot: BrowserState): Boolean =
+    current.dir == snapshot.dir &&
+        current.secondaryDir == snapshot.secondaryDir &&
+        current.query == snapshot.query &&
+        current.searching == snapshot.searching &&
+        current.showHidden == snapshot.showHidden &&
+        current.grep == snapshot.grep &&
+        current.searchCategory == snapshot.searchCategory &&
+        current.sort == snapshot.sort &&
+        current.dualPane == snapshot.dualPane &&
+        current.activePane == snapshot.activePane &&
+        current.activeTab == snapshot.activeTab
+
 internal fun updateBrowserTabPath(tabs: List<BrowserTab>, index: Int, path: String): List<BrowserTab> {
     if (tabs.isEmpty()) return listOf(BrowserTab(path))
     val safeIndex = index.coerceIn(0, tabs.lastIndex)
@@ -667,9 +680,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 if (d.isDirectory && d.listFiles() == null) _s.update { it.copy(message = "Permission denied: this folder can't be read") }
             }
             _s.update { current ->
-                if (current.dir != snapshot.dir || current.secondaryDir != snapshot.secondaryDir ||
-                    current.query != snapshot.query || current.searching != snapshot.searching ||
-                    current.showHidden != snapshot.showHidden || current.grep != snapshot.grep || current.searchCategory != snapshot.searchCategory || current.sort != snapshot.sort || current.dualPane != snapshot.dualPane) current
+                if (!isBrowserReloadSnapshotCurrent(current, snapshot)) current
                 else current.copy(items = main, secondaryItems = secondary)
             }
             } finally {
