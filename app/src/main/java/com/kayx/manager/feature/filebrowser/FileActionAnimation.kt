@@ -47,9 +47,13 @@ data class FileActionVisualState(
     val complete: Boolean = false
 )
 
+/** Active courier position loops independently from byte/item progress; completed actions settle at destination. */
+internal fun fileActionCourierPosition(phase: Float, complete: Boolean): Float =
+    if (complete) 1f else phase.coerceIn(0f, 1f)
+
 /**
- * Compact, video-style courier card. The 3D scene owns the moving robot and runway;
- * Compose overlays the live operation label and percentage without a second progress bar.
+ * Compact courier card. The runway reports actual transfer progress while the robot keeps moving
+ * until the operation reaches a terminal state.
  */
 @Composable
 internal fun FileActionAnimationCard(
@@ -67,6 +71,9 @@ internal fun FileActionAnimationCard(
         label = "kayx-file-action-fallback-phase"
     )
     val progress = state.progress?.coerceIn(0f, 1f)
+    // Courier motion is deliberately independent of transfer percentage: slow finalization
+    // must not leave the robot parked at the edge while the operation is still active.
+    val courierTravel = fileActionCourierPosition(phase, state.complete)
     val percent = when {
         progress != null -> "${(progress * 100f).toInt()}%"
         state.complete -> "100%"
@@ -105,7 +112,7 @@ internal fun FileActionAnimationCard(
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val travel = progress ?: phase
+                    val progressTravel = progress ?: phase
                     val roadY = h * .79f
                     drawRoundRect(
                         color = Color.White.copy(alpha = .18f),
@@ -118,7 +125,7 @@ internal fun FileActionAnimationCard(
                             listOf(Color(0xFF68D8FF), Color(0xFF9D83FF))
                         ),
                         topLeft = Offset(w * .06f, roadY),
-                        size = Size(w * (.04f + .88f * travel), h * .075f),
+                        size = Size(w * (.04f + .88f * progressTravel), h * .075f),
                         cornerRadius = CornerRadius(h * .04f)
                     )
                     // Source and destination pads
@@ -131,7 +138,7 @@ internal fun FileActionAnimationCard(
                         )
                     }
                     val drift = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 5.dp.toPx()
-                    val robotX = w * (.12f + .76f * travel) + drift
+                    val robotX = w * (.12f + .76f * courierTravel) + drift
                     val bob = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 3.5f
                     val robotY = roadY - 23.dp.toPx() + bob
                     // Premium courier silhouette: shaded helmet, articulated limbs and a document gripped in its right hand.
