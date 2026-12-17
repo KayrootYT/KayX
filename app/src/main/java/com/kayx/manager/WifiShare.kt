@@ -256,7 +256,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         val connection = openShareConnection(uri, i.toString())
         try {
             check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
-            val expectedSha256 = connection.getHeaderField("X-KayX-SHA256")?.lowercase()
+            val expectedSha256 = connection.header("X-KayX-SHA256")?.lowercase()
             check(expectedSha256?.matches(Regex("[a-f0-9]{64}")) == true) {
                 "$name के लिए sender ने valid SHA-256 checksum नहीं दिया"
             }
