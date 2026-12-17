@@ -240,10 +240,12 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                     com.kayx.manager.data.filesystem.StorageTransferWorker.shouldFinalizeCancelBeforeStart(
                         operation.state, commands.command(operation.id)
                     )
-                if (!cancelBeforeStart) operation else operation.copy(
-                    state = TransferOperationStore.OperationState.CANCELLED
-                ).also { cancelled ->
-                    if (store.update(cancelled)) commands.clear(operation.id)
+                if (!cancelBeforeStart) operation else {
+                    val cancelled = operation.copy(state = TransferOperationStore.OperationState.CANCELLED)
+                    if (store.update(cancelled)) {
+                        commands.clear(operation.id)
+                        cancelled
+                    } else operation
                 }
             }
             reconciled.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
