@@ -99,10 +99,9 @@ internal fun FileActionAnimationCard(
                 )
             }
 
-            // Native low-cost fallback while WebGL initializes or if the device cannot render it.
-            // Always draw the native courier on top of WebGL. WebView may report ready
-            // before its first stable frame, or lose its GL surface while progress continues.
-            run {
+            // Native courier is a complete fallback only. Once the packaged 3D scene
+            // has rendered its first stable frame, hide it to prevent two robots overlapping.
+            if (!sceneReady || sceneFailed) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
@@ -135,32 +134,66 @@ internal fun FileActionAnimationCard(
                     val robotX = w * (.12f + .76f * travel) + drift
                     val bob = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat() * 3.5f
                     val robotY = roadY - 23.dp.toPx() + bob
-                    // Glossy courier head, visor, body and limbs
-                    drawLine(Color.White.copy(alpha = .9f), Offset(robotX, robotY - 22.dp.toPx()), Offset(robotX, robotY - 28.dp.toPx()), 2.dp.toPx())
-                    drawCircle(Color(0xFF8DEBFF), 3.dp.toPx(), Offset(robotX, robotY - 29.dp.toPx()))
-                    drawRoundRect(
-                        Brush.linearGradient(listOf(Color.White, Color(0xFF80CFFF), Color(0xFFB69BFF))),
-                        Offset(robotX - 8.dp.toPx(), robotY - 21.dp.toPx()),
-                        Size(16.dp.toPx(), 14.dp.toPx()),
-                        CornerRadius(5.dp.toPx())
-                    )
-                    drawRoundRect(Color(0xFF233C68), Offset(robotX - 6.dp.toPx(), robotY - 17.dp.toPx()), Size(12.dp.toPx(), 6.dp.toPx()), CornerRadius(3.dp.toPx()))
-                    drawRoundRect(
-                        Color.White.copy(alpha = .95f),
-                        Offset(robotX - 7.dp.toPx(), robotY - 5.dp.toPx()),
-                        Size(14.dp.toPx(), 13.dp.toPx()),
-                        CornerRadius(4.dp.toPx())
-                    )
-                    drawRoundRect(
-                        Color(0xFFBDEBFF),
-                        Offset(robotX + 8.dp.toPx(), robotY - 11.dp.toPx()),
-                        Size(10.dp.toPx(), 13.dp.toPx()),
-                        CornerRadius(2.dp.toPx())
-                    )
-                    drawLine(Color.White, Offset(robotX - 5.dp.toPx(), robotY + 7.dp.toPx()), Offset(robotX - 8.dp.toPx(), robotY + 13.dp.toPx()), 2.dp.toPx())
-                    drawLine(Color.White, Offset(robotX + 5.dp.toPx(), robotY + 7.dp.toPx()), Offset(robotX + 8.dp.toPx(), robotY + 13.dp.toPx()), 2.dp.toPx())
-                    drawLine(Color.White.copy(alpha = .9f), Offset(robotX - 7.dp.toPx(), robotY), Offset(robotX - 12.dp.toPx(), robotY + 4.dp.toPx()), 2.dp.toPx())
-                    drawLine(Color.White.copy(alpha = .9f), Offset(robotX + 7.dp.toPx(), robotY), Offset(robotX + 12.dp.toPx(), robotY - 3.dp.toPx()), 2.dp.toPx())
+                    // Premium courier silhouette: shaded helmet, articulated limbs and a document gripped in its right hand.
+                    val unit = 1.dp.toPx()
+                    val gait = if (paused) 0f else kotlin.math.sin(phase * Math.PI * 2).toFloat()
+                    val stride = gait * 5.5f * unit
+                    val bodyBob = kotlin.math.abs(gait) * 1.6f * unit
+                    val shadowY = roadY - 1.5f * unit
+                    drawOval(Color.Black.copy(alpha = .24f), Offset(robotX - 13f * unit, shadowY - 1f * unit),
+                        Size(26f * unit, 4f * unit))
+                    // Walking legs and metallic joints.
+                    drawLine(Color(0xFFB8C7DA), Offset(robotX - 4f * unit, robotY + 10f * unit),
+                        Offset(robotX - 7f * unit - stride, robotY + 20f * unit), 4f * unit)
+                    drawLine(Color(0xFFE8F2FF), Offset(robotX + 4f * unit, robotY + 10f * unit),
+                        Offset(robotX + 7f * unit + stride, robotY + 20f * unit), 4f * unit)
+                    drawCircle(Color(0xFFDAE8F8), 2.8f * unit, Offset(robotX - 7f * unit - stride, robotY + 20f * unit))
+                    drawCircle(Color(0xFFDAE8F8), 2.8f * unit, Offset(robotX + 7f * unit + stride, robotY + 20f * unit))
+                    drawRoundRect(Color(0xFF91A8C2), Offset(robotX - 12f * unit - stride, robotY + 21f * unit),
+                        Size(10f * unit, 4f * unit), CornerRadius(2f * unit))
+                    drawRoundRect(Color(0xFF91A8C2), Offset(robotX + 3f * unit + stride, robotY + 21f * unit),
+                        Size(10f * unit, 4f * unit), CornerRadius(2f * unit))
+                    // Left arm swings naturally; right arm stays forward to support the carried file.
+                    drawLine(Color(0xFFB9CBE0), Offset(robotX - 10f * unit, robotY - 5f * unit),
+                        Offset(robotX - 16f * unit, robotY + 2f * unit + stride * .45f), 4f * unit)
+                    drawCircle(Color(0xFFEAF4FF), 2.4f * unit,
+                        Offset(robotX - 16f * unit, robotY + 2f * unit + stride * .45f))
+                    drawLine(Color(0xFFB9CBE0), Offset(robotX + 10f * unit, robotY - 5f * unit),
+                        Offset(robotX + 16f * unit, robotY - 1f * unit), 4f * unit)
+                    drawCircle(Color(0xFFEAF4FF), 2.4f * unit, Offset(robotX + 16f * unit, robotY - 1f * unit))
+                    // Shoulder and torso have layered metallic highlights.
+                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFFF5FAFF), Color(0xFF8FAAC8), Color(0xFFD9E8F8))),
+                        Offset(robotX - 10f * unit, robotY - 8f * unit + bodyBob), Size(20f * unit, 20f * unit),
+                        CornerRadius(6f * unit))
+                    drawRoundRect(Color(0xFF263B59), Offset(robotX - 6f * unit, robotY - 3f * unit + bodyBob),
+                        Size(12f * unit, 7f * unit), CornerRadius(3f * unit))
+                    drawRoundRect(Color(0xFF69E4F3), Offset(robotX - 3.5f * unit, robotY - 1f * unit + bodyBob),
+                        Size(7f * unit, 2f * unit), CornerRadius(1f * unit))
+                    // Helmet shell and dark glass visor.
+                    drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFFB9D8F5), Color(0xFF627F9F)),
+                        center = Offset(robotX - 2f * unit, robotY - 20f * unit), radius = 12f * unit),
+                        9f * unit, Offset(robotX, robotY - 19f * unit + bodyBob))
+                    drawRoundRect(Color(0xFF1C314B), Offset(robotX - 6f * unit, robotY - 22f * unit + bodyBob),
+                        Size(12f * unit, 5f * unit), CornerRadius(2.5f * unit))
+                    drawCircle(Color(0xFF7EF4FF), 1.2f * unit, Offset(robotX - 2.5f * unit, robotY - 19.5f * unit + bodyBob))
+                    drawCircle(Color(0xFF7EF4FF), 1.2f * unit, Offset(robotX + 2.5f * unit, robotY - 19.5f * unit + bodyBob))
+                    // File packet sits between the gripper fingers, not floating beside the courier.
+                    val packetX = robotX + 19f * unit
+                    val packetY = robotY - 3f * unit + bodyBob
+                    drawRoundRect(Color(0xFF172A45), Offset(packetX - 5f * unit, packetY - 7f * unit),
+                        Size(11f * unit, 15f * unit), CornerRadius(2f * unit))
+                    drawRoundRect(Brush.linearGradient(listOf(Color.White, Color(0xFFD7E8FA))),
+                        Offset(packetX - 4f * unit, packetY - 8f * unit), Size(9f * unit, 13f * unit),
+                        CornerRadius(1.5f * unit))
+                    drawRoundRect(Color(0xFF62C9F1), Offset(packetX - 2.5f * unit, packetY - 5f * unit),
+                        Size(6f * unit, 1.5f * unit), CornerRadius(1f * unit))
+                    repeat(3) { line ->
+                        drawRoundRect(Color(0xFF9BAFC5), Offset(packetX - 2.5f * unit,
+                            packetY - 2f * unit + line * 2.2f * unit), Size(5.5f * unit, .8f * unit),
+                            CornerRadius(.4f * unit))
+                    }
+                    drawCircle(Color(0xFFEAF4FF), 2.1f * unit, Offset(packetX - 5f * unit, packetY + 1f * unit))
+
                 }
             }
 

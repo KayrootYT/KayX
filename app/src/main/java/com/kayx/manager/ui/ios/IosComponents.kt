@@ -205,7 +205,13 @@ fun IosRow(
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     else modifier
     Row(
-        base.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        base.fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.groupFill.copy(alpha = if (p.dark) .54f else .72f))
+            .border(1.dp, p.separator.copy(alpha = .85f), RoundedCornerShape(16.dp))
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -282,10 +288,16 @@ fun IosSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
 @Composable
 fun IosSegmentedRow(title: String, options: List<String>, selected: Int, subtitle: String? = null, onSelect: (Int) -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
-        Text(title, fontSize = 17.sp, color = p.fg)
-        if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = p.muted)
-        Spacer(Modifier.height(9.dp))
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.groupFill.copy(alpha = if (p.dark) .54f else .72f))
+            .border(1.dp, p.separator.copy(alpha = .85f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(title, fontSize = 16.sp, color = p.fg, fontWeight = FontWeight.Medium)
+        if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = p.muted)
         IosSegmented(options, selected, onSelect)
     }
 }
