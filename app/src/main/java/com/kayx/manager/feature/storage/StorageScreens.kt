@@ -669,11 +669,11 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                     Triple("Archives", Icons.Default.Archive, Category.ARCHIVES)
                 )
                 tiles.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { (name, icon, category) ->
                             val files = a?.of(category).orEmpty()
                             CleanupTile(
-                                modifier = Modifier.weight(1f).padding(6.dp),
+                                modifier = Modifier.weight(1f).padding(2.dp),
                                 icon = icon,
                                 title = name,
                                 subtitle = "${files.size} files",
@@ -686,7 +686,7 @@ fun CleanupScreen(onBack: () -> Unit, onOpenTool: (String, Tool) -> Unit) {
                 }
                 val large = a?.large.orEmpty()
                 CleanupTile(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
                     icon = Icons.Default.Folder,
                     title = "Large files · 100 MB+",
                     subtitle = "${large.size} files",
@@ -925,10 +925,10 @@ private fun CleanupTile(
         onClick = onClick
     ) {
         Column(
-            Modifier.fillMaxWidth().height(172.dp).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            Modifier.fillMaxWidth().height(136.dp).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            com.kayx.manager.ui.Icon3D(icon, Accent, size = 40.dp, contentDescription = title)
+            com.kayx.manager.ui.Icon3D(icon, Accent, size = 34.dp, contentDescription = title)
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
