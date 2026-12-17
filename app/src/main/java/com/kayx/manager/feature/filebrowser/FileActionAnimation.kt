@@ -99,10 +99,9 @@ internal fun FileActionAnimationCard(
                 )
             }
 
-            // Native low-cost fallback while WebGL initializes or if the device cannot render it.
-            // Always draw the native courier on top of WebGL. WebView may report ready
-            // before its first stable frame, or lose its GL surface while progress continues.
-            run {
+            // Native courier is a complete fallback only. Once the packaged 3D scene
+            // has rendered its first stable frame, hide it to prevent two robots overlapping.
+            if (!sceneReady || sceneFailed) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
