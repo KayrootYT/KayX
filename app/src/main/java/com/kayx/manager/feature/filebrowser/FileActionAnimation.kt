@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,8 +50,11 @@ data class FileActionVisualState(
 )
 
 /** Active courier position loops independently from byte/item progress; completed actions settle at destination. */
-internal fun fileActionCourierPosition(phase: Float, complete: Boolean): Float =
-    if (complete) 1f else phase.coerceIn(0f, 1f)
+internal fun fileActionCourierPosition(phase: Float, complete: Boolean, paused: Boolean, lastPosition: Float): Float = when {
+    complete -> 1f
+    paused -> lastPosition.coerceIn(0f, 1f)
+    else -> phase.coerceIn(0f, 1f)
+}
 
 /**
  * Compact courier card. The runway reports actual transfer progress while the robot keeps moving
@@ -62,6 +67,7 @@ internal fun FileActionAnimationCard(
     paused: Boolean = false
 ) {
     var sceneReady by remember(state.id) { mutableStateOf(false) }
+    var lastCourierPosition by remember(state.id) { mutableFloatStateOf(0f) }
     var sceneFailed by remember(state.id) { mutableStateOf(false) }
     val loop = rememberInfiniteTransition(label = "kayx-file-action-fallback")
     val phase by loop.animateFloat(
@@ -71,9 +77,12 @@ internal fun FileActionAnimationCard(
         label = "kayx-file-action-fallback-phase"
     )
     val progress = state.progress?.coerceIn(0f, 1f)
-    // Courier motion is deliberately independent of transfer percentage: slow finalization
-    // must not leave the robot parked at the edge while the operation is still active.
-    val courierTravel = fileActionCourierPosition(phase, state.complete)
+    LaunchedEffect(phase, paused, state.complete) {
+        if (!paused && !state.complete) lastCourierPosition = phase.coerceIn(0f, 1f)
+    }
+    // Courier motion is deliberately independent of transfer percentage and freezes on pause.
+    // Slow finalization must not leave the robot parked at the edge while the operation is active.
+    val courierTravel = fileActionCourierPosition(phase, state.complete, paused, lastCourierPosition)
     val percent = when {
         progress != null -> "${(progress * 100f).toInt()}%"
         state.complete -> "100%"
