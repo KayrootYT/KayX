@@ -1,6 +1,5 @@
 package com.kayx.manager.data.storage
 
-import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -10,6 +9,25 @@ import android.net.Uri
 import com.kayx.manager.data.filesystem.SafRepository
 import com.kayx.manager.data.filesystem.StorageLocation
 import java.util.ArrayDeque
+
+internal class LimitedSnapshotOutputStream(
+    output: java.io.OutputStream,
+    private val limit: Long
+) : java.io.FilterOutputStream(output) {
+    private var written = 0L
+    override fun write(value: Int) {
+        check(written < limit) { "Inventory snapshot exceeds its safety limit" }
+        out.write(value)
+        written++
+    }
+    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+        require(length >= 0 && written <= limit - length.toLong()) {
+            "Inventory snapshot exceeds its safety limit"
+        }
+        out.write(buffer, offset, length)
+        written += length
+    }
+}
 
 /**
  * Bounded app-private snapshot of the last completed inventory.
@@ -26,31 +44,25 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
     @Synchronized
     fun save(result: OfflineStorageInventory.Result): Boolean = runCatching {
         require(result.entries.size <= MAX_ENTRIES)
-        val bytes = java.io.ByteArrayOutputStream().use { buffer ->
-            DataOutputStream(buffer).use { output ->
-                output.writeInt(MAGIC)
-                output.writeInt(VERSION)
-                output.writeInt(result.scannedRoots)
-                output.writeInt(result.inaccessibleRoots)
-                output.writeBoolean(result.truncated)
-                output.writeInt(result.entries.size)
-                result.entries.forEach { entry ->
-                    output.writeUTF(entry.key)
-                    output.writeUTF(entry.path)
-                    output.writeUTF(entry.name)
-                    output.writeLong(entry.size)
-                    output.writeLong(entry.modified)
-                    output.writeInt(entry.category?.ordinal ?: -1)
-                    output.writeBoolean(entry.saf)
-                }
-            }
-            buffer.toByteArray()
-        }
-        require(bytes.size <= MAX_BYTES) { "Inventory snapshot exceeds its safety limit" }
         directory.mkdirs()
         FileOutputStream(temp).use { stream ->
-            stream.write(bytes)
-            stream.flush()
+            val output = DataOutputStream(LimitedSnapshotOutputStream(stream, MAX_BYTES.toLong()))
+            output.writeInt(MAGIC)
+            output.writeInt(VERSION)
+            output.writeInt(result.scannedRoots)
+            output.writeInt(result.inaccessibleRoots)
+            output.writeBoolean(result.truncated)
+            output.writeInt(result.entries.size)
+            result.entries.forEach { entry ->
+                output.writeUTF(entry.key)
+                output.writeUTF(entry.path)
+                output.writeUTF(entry.name)
+                output.writeLong(entry.size)
+                output.writeLong(entry.modified)
+                output.writeInt(entry.category?.ordinal ?: -1)
+                output.writeBoolean(entry.saf)
+            }
+            output.flush()
             stream.fd.sync()
         }
         backup.delete()
@@ -70,9 +82,8 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
     fun load(nowMillis: Long = System.currentTimeMillis()): OfflineStorageInventory.Result? {
         fun read(file: File): OfflineStorageInventory.Result? {
             if (!file.isFile || file.length() !in 1..MAX_BYTES.toLong()) return null
-            val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
             return runCatching {
-                DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+                DataInputStream(file.inputStream().buffered()).use { input ->
                     require(input.readInt() == MAGIC && input.readInt() == VERSION)
                     val roots = input.readInt().also { require(it >= 0) }
                     val inaccessible = input.readInt().also { require(it >= 0) }
@@ -102,7 +113,7 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                         }
                         if (valid) entries += OfflineStorageInventory.Entry(key, path, name, size, modified, category, saf)
                     }
-                    require(input.available() == 0) { "Trailing inventory snapshot data" }
+                    require(input.read() == -1) { "Trailing inventory snapshot data" }
                     val oldCutoff = nowMillis - DEFAULT_OLD_AGE_DAYS * 24L * 60L * 60L * 1000L
                     val large = entries.filter { it.size >= DEFAULT_LARGE_BYTES }.sortedByDescending { it.size }.take(100)
                     val old = entries.filter { it.modified in 1 until oldCutoff }.sortedBy { it.modified }.take(100)
@@ -187,22 +198,32 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                         if (canonical.path != directory.absolutePath || !visited.add(canonical.path) ||
                             java.nio.file.Files.isSymbolicLink(directory.toPath())) continue
                         if (++visitedDirectories > MAX_REFRESH_DIRECTORIES) { truncated = true; break }
-                        for (child in directory.listFiles() ?: emptyArray()) {
-                            if (java.nio.file.Files.isSymbolicLink(child.toPath())) continue
-                            if (child.isDirectory) {
-                                if (recursive && depth < 24 && !(directory.name == "Android" && child.name in setOf("data", "obb"))) {
-                                    if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
-                                        truncated = true
-                                        break
+                        val children = runCatching {
+                            java.nio.file.Files.newDirectoryStream(directory.toPath())
+                        }.getOrNull()
+                        if (children == null) {
+                            truncated = true
+                            break
+                        }
+                        children.use { stream ->
+                            for (childPath in stream) {
+                                if (java.nio.file.Files.isSymbolicLink(childPath)) continue
+                                val child = childPath.toFile()
+                                if (child.isDirectory) {
+                                    if (recursive && depth < 24 && !(directory.name == "Android" && child.name in setOf("data", "obb"))) {
+                                        if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
+                                            truncated = true
+                                            break
+                                        }
+                                        queue.add(child to depth + 1)
                                     }
-                                    queue.add(child to depth + 1)
+                                } else if (child.isFile && child.canRead()) {
+                                    if (++visitedFiles > 5_000) { truncated = true; break }
+                                    val path = runCatching { child.canonicalPath }.getOrNull() ?: continue
+                                    val key = child.absolutePath
+                                    refreshed[key] = OfflineStorageInventory.Entry(key, path, child.name, child.length().coerceAtLeast(0L),
+                                        child.lastModified().coerceAtLeast(0L), Category.of(child.name), saf = false)
                                 }
-                            } else if (child.isFile && child.canRead()) {
-                                if (++visitedFiles > 5_000) { truncated = true; break }
-                                val path = runCatching { child.canonicalPath }.getOrNull() ?: continue
-                                val key = child.absolutePath
-                                refreshed[key] = OfflineStorageInventory.Entry(key, path, child.name, child.length().coerceAtLeast(0L),
-                                    child.lastModified().coerceAtLeast(0L), Category.of(child.name), saf = false)
                             }
                         }
                         if (truncated) break
@@ -212,32 +233,45 @@ internal class OfflineStorageInventorySnapshotStore(private val directory: File)
                     val tree = Uri.parse(root.treeUri)
                     if (tree !in SafRepository.persistedTrees(context)) continue
                     val start = SafRepository.findByRelativePath(context, tree, root.relativePath)?.takeIf { it.isDirectory } ?: continue
-                    val queue = ArrayDeque<Triple<androidx.documentfile.provider.DocumentFile, String, Int>>()
-                    queue.add(Triple(start, root.relativePath, 0))
+                    data class PendingSafRefresh(val uri: Uri, val relative: String, val depth: Int, val name: String)
+                    val queue = ArrayDeque<PendingSafRefresh>()
+                    queue.add(PendingSafRefresh(start.uri, root.relativePath, 0, start.name ?: ""))
                     val visited = HashSet<String>()
                     while (queue.isNotEmpty()) {
-                        val (directory, relative, depth) = queue.removeFirst()
+                        val directory = queue.removeFirst()
                         if (!visited.add(directory.uri.toString())) continue
                         if (++visitedDirectories > MAX_REFRESH_DIRECTORIES) { truncated = true; break }
-                        for (child in runCatching { directory.listFiles().toList() }.getOrDefault(emptyList())) {
-                            val name = child.name ?: continue
-                            if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) continue
-                            val childPath = if (relative.isBlank()) name else "$relative/$name"
-                            if (child.isDirectory) {
-                                if (recursive && depth < 24 && !(directory.name == "Android" && name in setOf("data", "obb"))) {
-                                    if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
+                        val complete = visitSafInventoryChildren(context, tree, directory.uri) { child ->
+                            val name = child.name
+                            if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\')) {
+                                true
+                            } else {
+                                val childPath = if (directory.relative.isBlank()) name else "${directory.relative}/$name"
+                                if (child.isDirectory) {
+                                    if (recursive && directory.depth < 24 &&
+                                        !(directory.name == "Android" && name in setOf("data", "obb"))) {
+                                        if (!inventoryCanQueueDirectory(visitedDirectories, queue.size, MAX_REFRESH_DIRECTORIES)) {
+                                            truncated = true
+                                            false
+                                        } else {
+                                            queue.add(PendingSafRefresh(child.uri, childPath, directory.depth + 1, name))
+                                            true
+                                        }
+                                    } else true
+                                } else {
+                                    if (++visitedFiles > 5_000) {
                                         truncated = true
-                                        break
+                                        false
+                                    } else {
+                                        val key = StorageLocation.Saf(root.treeUri, childPath).stableKey()
+                                        refreshed[key] = OfflineStorageInventory.Entry(key, root.treeUri + "/" + childPath, name,
+                                            child.size, child.modified, Category.of(name), saf = true)
+                                        true
                                     }
-                                    queue.add(Triple(child, childPath, depth + 1))
                                 }
-                            } else if (child.isFile) {
-                                if (++visitedFiles > 5_000) { truncated = true; break }
-                                val key = StorageLocation.Saf(root.treeUri, childPath).stableKey()
-                                refreshed[key] = OfflineStorageInventory.Entry(key, root.treeUri + "/" + childPath, name,
-                                    child.length().coerceAtLeast(0L), child.lastModified().coerceAtLeast(0L), Category.of(name), saf = true)
                             }
                         }
+                        if (!complete && !truncated) truncated = true
                         if (truncated) break
                     }
                 }

@@ -2,6 +2,10 @@ package com.kayx.manager.data.storage
 
 import android.content.Context
 import java.io.File
+import java.io.BufferedWriter
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.io.FileOutputStream
 import java.util.Base64
 
 /**
@@ -31,51 +35,54 @@ internal object OfflineStorageScanCheckpoint {
         val backup = File(target.parentFile, target.name + ".bak")
         fun readCandidate(candidate: File): State? {
             if (!candidate.isFile || candidate.length() > MAX_CHECKPOINT_BYTES) return null
-            val lines = candidate.readLines(Charsets.UTF_8)
-            val header = lines.firstOrNull()?.split('\t') ?: return null
-            if (header.size != 6 || header[0] != VERSION || header[5] != "checkpoint") return null
-            val savedRoot = decode(header[1])
-            if (savedRoot != root.canonicalPath || header[2].toIntOrNull() != maxEntries ||
-                header[3].toIntOrNull() != maxDepth) return null
-            val complete = header[4] == "1"
-            val pending = ArrayList<PendingDirectory>()
-            val entries = ArrayList<OfflineStorageInventory.Entry>()
-            for (line in lines.drop(1)) {
-                val parts = line.split('\t')
-                when (parts.firstOrNull()) {
-                    "D" -> if (parts.size == 3) {
-                        val depth = parts[1].toIntOrNull()?.takeIf { it in 0..maxDepth } ?: return null
-                        pending += PendingDirectory(decode(parts[2]), depth)
+            candidate.bufferedReader(Charsets.UTF_8).use { reader ->
+                val header = reader.readLine()?.split('\t') ?: return null
+                if (header.size != 6 || header[0] != VERSION || header[5] != "checkpoint") return null
+                val savedRoot = decode(header[1])
+                if (savedRoot != root.canonicalPath || header[2].toIntOrNull() != maxEntries ||
+                    header[3].toIntOrNull() != maxDepth) return null
+                val complete = header[4] == "1"
+                val pending = ArrayList<PendingDirectory>()
+                val entries = ArrayList<OfflineStorageInventory.Entry>()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val parts = line.split('\t')
+                    when (parts.firstOrNull()) {
+                        "D" -> if (parts.size == 3) {
+                            if (pending.size >= maxEntries) return null
+                            val depth = parts[1].toIntOrNull()?.takeIf { it in 0..maxDepth } ?: return null
+                            pending += PendingDirectory(decode(parts[2]), depth)
+                        }
+                        "F" -> if (parts.size == 6) {
+                            if (entries.size >= maxEntries) return null
+                            val size = parts[1].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+                            val modified = parts[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+                            val category = parts[3].takeIf { it != "-" }?.let { Category.valueOf(it) }
+                            val path = decode(parts[4])
+                            val name = decode(parts[5])
+                            entries += OfflineStorageInventory.Entry(path, path, name, size, modified, category, saf = false)
+                        }
+                        else -> return null
                     }
-                    "F" -> if (parts.size == 6) {
-                        val size = parts[1].toLongOrNull()?.takeIf { it >= 0L } ?: return null
-                        val modified = parts[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null
-                        val category = parts[3].takeIf { it != "-" }?.let { Category.valueOf(it) }
-                        val path = decode(parts[4])
-                        val name = decode(parts[5])
-                        entries += OfflineStorageInventory.Entry(path, path, name, size, modified, category, saf = false)
-                    }
-                    else -> return null
                 }
+                val rootPrefix = savedRoot.trimEnd(File.separatorChar) + File.separator
+                val safePending = pending.filter { item ->
+                    val directory = File(item.path)
+                    runCatching {
+                        !java.nio.file.Files.isSymbolicLink(directory.toPath()) &&
+                            (directory.canonicalFile.path == savedRoot || directory.canonicalFile.path.startsWith(rootPrefix)) && directory.isDirectory
+                    }.getOrDefault(false)
+                }
+                val safeEntries = entries.filter { entry ->
+                    val source = File(entry.path)
+                    runCatching {
+                        !java.nio.file.Files.isSymbolicLink(source.toPath()) &&
+                            source.canonicalFile.path == entry.path && source.canonicalFile.path.startsWith(rootPrefix) && source.isFile && source.canRead() &&
+                            source.length() == entry.size && source.lastModified() == entry.modified
+                    }.getOrDefault(false)
+                }
+                return State(savedRoot, maxEntries, maxDepth, complete, safePending, safeEntries)
             }
-            if (entries.size > maxEntries || pending.size > maxEntries) return null
-            val rootPrefix = savedRoot.trimEnd(File.separatorChar) + File.separator
-            val safePending = pending.filter { item ->
-                val directory = File(item.path)
-                runCatching {
-                    !java.nio.file.Files.isSymbolicLink(directory.toPath()) &&
-                        (directory.canonicalFile.path == savedRoot || directory.canonicalFile.path.startsWith(rootPrefix)) && directory.isDirectory
-                }.getOrDefault(false)
-            }
-            val safeEntries = entries.filter { entry ->
-                val source = File(entry.path)
-                runCatching {
-                    !java.nio.file.Files.isSymbolicLink(source.toPath()) &&
-                        source.canonicalFile.path == entry.path && source.canonicalFile.path.startsWith(rootPrefix) && source.isFile && source.canRead() &&
-                        source.length() == entry.size && source.lastModified() == entry.modified
-                }.getOrDefault(false)
-            }
-            return State(savedRoot, maxEntries, maxDepth, complete, safePending, safeEntries)
         }
 
         val primary = readCandidate(target)
@@ -100,20 +107,25 @@ internal object OfflineStorageScanCheckpoint {
 
     internal fun saveFile(target: File, state: State) {
         val temp = File(target.parentFile, target.name + ".tmp")
-        val text = buildString {
-            append(VERSION).append('\t').append(encode(state.root)).append('\t')
-                .append(state.maxEntries).append('\t').append(state.maxDepth).append('\t')
+        require(state.maxEntries in 1..OfflineStorageInventory.DEFAULT_MAX_ENTRIES)
+        require(state.pending.size <= state.maxEntries && state.entries.size <= state.maxEntries)
+        FileOutputStream(temp).use { fileStream ->
+            val limited = LimitedOutputStream(fileStream, MAX_CHECKPOINT_BYTES)
+            val writer = BufferedWriter(OutputStreamWriter(limited, Charsets.UTF_8))
+            writer.append(VERSION).append('\t').append(encode(state.root)).append('\t')
+                .append(state.maxEntries.toString()).append('\t').append(state.maxDepth.toString()).append('\t')
                 .append(if (state.localComplete) "1" else "0").append("\tcheckpoint\n")
-            state.pending.forEach { append("D\t").append(it.depth).append('\t').append(encode(it.path)).append('\n') }
+            state.pending.forEach {
+                writer.append("D\t").append(it.depth.toString()).append('\t').append(encode(it.path)).append('\n')
+            }
             state.entries.forEach { entry ->
-                append("F\t").append(entry.size).append('\t').append(entry.modified).append('\t')
+                writer.append("F\t").append(entry.size.toString()).append('\t').append(entry.modified.toString()).append('\t')
                     .append(entry.category?.name ?: "-").append('\t').append(encode(entry.path)).append('\t')
                     .append(encode(entry.name)).append('\n')
             }
+            writer.flush()
+            fileStream.fd.sync()
         }
-        val encoded = text.toByteArray(Charsets.UTF_8)
-        require(encoded.size.toLong() <= MAX_CHECKPOINT_BYTES) { "Scan checkpoint exceeds the 64 MiB safety limit" }
-        FileOutputStreamSync.write(temp, encoded)
         val backup = File(target.parentFile, target.name + ".bak")
         backup.delete()
         val hadCheckpoint = target.exists()
@@ -139,13 +151,22 @@ internal object OfflineStorageScanCheckpoint {
     private fun decode(value: String): String =
         String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
 
-    private object FileOutputStreamSync {
-        fun write(file: File, value: ByteArray) {
-            java.io.FileOutputStream(file).use { stream ->
-                stream.write(value)
-                stream.flush()
-                stream.fd.sync()
+    private class LimitedOutputStream(
+        output: OutputStream,
+        private val limit: Long
+    ) : java.io.FilterOutputStream(output) {
+        private var written = 0L
+        override fun write(value: Int) {
+            check(written < limit) { "Scan checkpoint exceeds the 64 MiB safety limit" }
+            out.write(value)
+            written++
+        }
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            require(length >= 0 && written <= limit - length.toLong()) {
+                "Scan checkpoint exceeds the 64 MiB safety limit"
             }
+            out.write(buffer, offset, length)
+            written += length
         }
     }
 }
