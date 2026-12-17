@@ -221,6 +221,7 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
         viewModelScope.launch(Dispatchers.IO) {
             val store = transferOperationStore ?: return@launch
             val manager = androidx.work.WorkManager.getInstance(app)
+            val commands = transferCommandStore ?: return@launch
             val operations = store.list()
             val activeWork = operations.associate { operation ->
                 val infos = runCatching {
@@ -230,8 +231,23 @@ class FileBrowserViewModel(private val repo: FileRepository = FileRepository(), 
                 }.getOrDefault(emptyList())
                 operation.id to infos.any { !it.state.isFinished }
             }
-            operations.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
-                activeWork[it.id] != true
+
+            // If the app restarted after the user cancelled a queued transfer but before
+            // WorkManager ever started it, settle that explicit intent here. Do not enqueue
+            // it again and do not let the generic recovery marker produce a false warning.
+            val reconciled = operations.map { operation ->
+                val cancelBeforeStart = activeWork[operation.id] != true &&
+                    com.kayx.manager.data.filesystem.StorageTransferWorker.shouldFinalizeCancelBeforeStart(
+                        operation.state, commands.command(operation.id)
+                    )
+                if (!cancelBeforeStart) operation else operation.copy(
+                    state = TransferOperationStore.OperationState.CANCELLED
+                ).also { cancelled ->
+                    if (store.update(cancelled)) commands.clear(operation.id)
+                }
+            }
+            reconciled.filter { it.state == TransferOperationStore.OperationState.QUEUED &&
+                activeWork[it.id] != true && commands.command(it.id) != TransferCommandStore.Command.CANCEL
             }.forEach {
                 com.kayx.manager.data.filesystem.StorageTransferWorker.enqueue(app, it.id)
             }
