@@ -180,7 +180,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
 
             // ---------------- Appearance ----------------
-            SettingsSection(sectionQuery, selectedSettingsCategory, selectedSettingsCategory, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
+            SettingsSection(sectionQuery, selectedSettingsCategory, "Appearance", "AMOLED uses a pure black background — saves battery on OLED screens.", collapsible = true) {
                 val modes = ThemeMode.values()
                 IosSegmentedRow("Appearance mode", modes.map { it.label }, modes.indexOf(SettingsStore.themeMode)) { SettingsStore.updateThemeMode(modes[it]) }
                 IosDivider()
