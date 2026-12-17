@@ -133,22 +133,25 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
             }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            KayXPageHeader(
-                title = "Settings",
-                eyebrow = "KAYX CONTROL CENTER",
-                subtitle = "Personalize the way your file workspace looks and behaves",
-                modifier = Modifier.padding(horizontal = 20.dp),
-                actions = {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 46.dp, contentDescription = "Settings controls")
+            // Match the Tools tab's hero-card hierarchy, inset spacing and category-first layout.
+            GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), tint = p.accent.copy(alpha = .07f)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.kayx.manager.ui.Icon3D(Icons.Default.Tune, p.accent, size = 52.dp, contentDescription = "Settings")
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Control center", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.fg)
+                        Text("Personalize your KayX workspace", style = MaterialTheme.typography.bodySmall, color = p.muted)
+                        Text("17 settings groups · Appearance, Files, Security and more", style = MaterialTheme.typography.labelSmall, color = p.accent)
+                    }
                 }
-            )
+            }
             OutlinedTextField(
                 value = sectionQuery,
                 onValueChange = { sectionQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 placeholder = { Text("Search settings…") },
@@ -160,7 +163,7 @@ fun SettingsScreen(storageGranted: Boolean, onManageStorage: () -> Unit, onBack:
                 }
             )
             if (sectionQuery.isNotBlank() && !settingsSectionIndex.any { it.contains(sectionQuery.trim(), ignoreCase = true) }) {
-                GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp), shape = RoundedCornerShape(20.dp)) {
+                GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.SearchOff, contentDescription = null, tint = p.muted, modifier = Modifier.size(28.dp))
                         Text("No matching settings group", color = p.fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
