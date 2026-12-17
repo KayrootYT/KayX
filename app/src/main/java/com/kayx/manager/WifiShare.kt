@@ -429,7 +429,11 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 status = "Receive cancelled; incomplete temporary file removed"
                 throw cancelled
             } catch (error: Exception) {
-                status = error.message ?: "Receive failed"
+                status = if (receiveJob?.isCancelled == true) {
+                    "Receive cancelled; incomplete temporary file removed"
+                } else {
+                    error.message ?: "Receive failed"
+                }
             } finally {
                 busy = false
                 receiveJob = null
