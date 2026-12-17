@@ -263,6 +263,9 @@ private class GoogleDrive(private val context: Context, private val accessToken:
                         transferred += count
                         onProgress(transferred, length)
                     }
+                    if (length >= 0L) check(transferred == length) {
+                        "Selected file changed or ended before the upload completed"
+                    }
                 } ?: error("Selected file could not be read")
             }
         }
@@ -326,6 +329,9 @@ private fun saveDownload(
                         output.write(buffer, 0, count)
                         transferred += count
                         onProgress(transferred, total)
+                    }
+                    if (total >= 0L) check(transferred == total) {
+                        "Google Drive download ended before the expected file size"
                     }
                 }
             }
