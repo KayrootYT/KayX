@@ -77,8 +77,8 @@ internal fun FileActionAnimationCard(
         label = "kayx-file-action-fallback-phase"
     )
     val progress = state.progress?.coerceIn(0f, 1f)
-    LaunchedEffect(phase, paused, state.complete) {
-        if (!paused && !state.complete) lastCourierPosition = phase.coerceIn(0f, 1f)
+    LaunchedEffect(paused, state.id) {
+        if (paused && !state.complete) lastCourierPosition = phase.coerceIn(0f, 1f)
     }
     // Courier motion is deliberately independent of transfer percentage and freezes on pause.
     // Slow finalization must not leave the robot parked at the edge while the operation is active.
