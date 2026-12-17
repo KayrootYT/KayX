@@ -409,7 +409,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
         }
-        status = if (provider.listingTruncated) "Showing first $MAX_DRIVE_LIST_ITEMS items in this folder. Open a subfolder to narrow the list."
+        status = if (provider.listingTruncated) "Showing first $INITIAL_DRIVE_LIST_ITEMS items. Use Load more to continue."
             else "Synced just now"
     }
     fun finishAuthorization(token: String) {
@@ -427,7 +427,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             total = data.second.second
             folderStack = listOf("root")
             folderNames = listOf("Google Drive")
-            status = if (provider.listingTruncated) "Showing first $MAX_DRIVE_LIST_ITEMS items in this folder. Open a subfolder to narrow the list."
+            status = if (provider.listingTruncated) "Showing first $INITIAL_DRIVE_LIST_ITEMS items. Use Load more to continue."
                 else "Synced just now"
         }
     }
@@ -479,7 +479,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
             }
             val refreshed = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
             items = refreshed.first; used = refreshed.second.first; total = refreshed.second.second
-            status = if (provider.listingTruncated) "Uploaded $name. Showing first $MAX_DRIVE_LIST_ITEMS items."
+            status = if (provider.listingTruncated) "Uploaded $name. Use Load more to see the rest of the folder."
                 else "Uploaded $name"
         }
     }
@@ -546,8 +546,13 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                         contentDescription = "Google Drive")
                     Text("Google Drive", style = MaterialTheme.typography.headlineSmall,
                         color = com.kayx.manager.ui.theme.Fg, fontWeight = FontWeight.Bold)
-                    Text(if (account.isNotBlank()) "Saved account: $account. Reconnect manually whenever you want to use Drive." else "Connect your Google account to browse, upload and manage Drive files.",
-                        style = MaterialTheme.typography.bodyMedium, color = com.kayx.manager.ui.theme.TextMuted)
+                    Text(
+                        status.ifBlank {
+                            if (account.isNotBlank()) "Saved account: $account. Reconnect manually whenever you want to use Drive."
+                            else "Connect your Google account to browse, upload and manage Drive files."
+                        },
+                        style = MaterialTheme.typography.bodyMedium, color = com.kayx.manager.ui.theme.TextMuted
+                    )
                     Button(onClick = { authorize() }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp)) {
                         Text(if (account.isNotBlank()) "Reconnect Google Drive" else "Connect Google Drive")
@@ -732,6 +737,27 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                                 tint = com.kayx.manager.ui.theme.TextMuted, modifier = Modifier.size(21.dp))
                         }
                     }
+                }
+                if (drive?.hasMoreItems == true) item(key = "cloud-load-more") {
+                    OutlinedButton(
+                        onClick = {
+                            val provider = drive ?: return@OutlinedButton
+                            runTask {
+                                val more = withContext(Dispatchers.IO) {
+                                    provider.loadNextPage(folderStack.last(), items)
+                                }
+                                items = more
+                                status = when {
+                                    provider.listingLimitReached -> "Reached the $MAX_DRIVE_LIST_ITEMS item safety limit. Open a subfolder or narrow your search."
+                                    provider.hasMoreItems -> "Loaded more files. Continue with Load more."
+                                    else -> "All files in this folder are loaded."
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text("Load 500 more files") }
                 }
                 if (visible.isEmpty()) item {
                     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
