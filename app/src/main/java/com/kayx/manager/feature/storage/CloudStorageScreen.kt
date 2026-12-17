@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -55,6 +56,7 @@ import kotlinx.coroutines.CancellationException
 import okhttp3.Call
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -371,6 +373,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var cancelRequested by remember { mutableStateOf(false) }
     var activeCallAvailable by remember { mutableStateOf(false) }
     val activeCloudCall = remember { AtomicReference<Call?>(null) }
+    val lastProgressUpdateAt = remember { AtomicLong(0L) }
     DisposableEffect(activeCloudCall) {
         onDispose { activeCloudCall.getAndSet(null)?.cancel() }
     }
@@ -404,6 +407,10 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     }
 
     fun reportTransferProgress(done: Long, totalBytes: Long) {
+        val now = SystemClock.elapsedRealtime()
+        val previous = lastProgressUpdateAt.get()
+        if (now - previous < 120L && !(totalBytes > 0L && done >= totalBytes)) return
+        if (!lastProgressUpdateAt.compareAndSet(previous, now)) return
         scope.launch {
             transferBytes = done
             transferTotal = totalBytes
@@ -415,6 +422,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
         transferLabel = label
         transferBytes = 0L
         transferTotal = -1L
+        lastProgressUpdateAt.set(0L)
         cancelRequested = false
     }
     fun load(provider: GoogleDrive, folder: String, resetStack: Boolean = false) = runTask {
