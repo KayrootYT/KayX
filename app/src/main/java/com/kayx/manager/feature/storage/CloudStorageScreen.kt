@@ -189,6 +189,9 @@ private class GoogleDrive(private val context: Context, private val accessToken:
     fun list(directory: String): List<CloudItem> {
         val output = ArrayList<CloudItem>(INITIAL_DRIVE_LIST_ITEMS)
         var page: String? = null
+        nextListPageToken = null
+        hasMoreItems = false
+        listingTruncated = false
         listingLimitReached = false
         do {
             val json = JSONObject(request(pageUrl(directory, page)).readCloudText())
