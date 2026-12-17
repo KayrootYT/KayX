@@ -116,6 +116,12 @@ private fun Request.readCloudText(): String = cloudHttp.newCall(this).execute().
     body
 }
 private fun gb(bytes: Long) = "%.2f GB".format(bytes / 1073741824.0)
+private fun formatCloudTransferBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "%.1f KB".format(bytes / 1024.0)
+    bytes < 1024L * 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
+    else -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
+}
 
 /** OAuth values are encrypted at rest with a non-exportable Android Keystore key. */
 private class CloudVault(context: Context) {
@@ -373,7 +379,7 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 items = emptyList()
                 status = "Google Drive authorization expired. Reconnect manually to continue."
             } catch (e: Exception) {
-                status = if (cancelRequested) "Cloud transfer cancelled. Incomplete download was removed."
+                status = if (cancelRequested) "Cloud transfer cancelled. Incomplete temporary data was discarded."
                     else e.message ?: "Google Drive operation failed"
             } finally {
                 activeCloudCall.getAndSet(null)?.cancel()
@@ -495,6 +501,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                 runTask {
                     val data = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
                     items = data.first; used = data.second.first; total = data.second.second
+                    status = if (provider.listingTruncated) "Showing first $INITIAL_DRIVE_LIST_ITEMS items. Use Load more to continue."
+                        else "Synced just now"
                 }
             }
             else -> onBack()
@@ -674,11 +682,11 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             val fraction = (transferBytes.toFloat() / transferTotal.toFloat()).coerceIn(0f, 1f)
                             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(),
                                 color = com.kayx.manager.ui.theme.Accent)
-                            Text("${gb(transferBytes)} / ${gb(transferTotal)}",
+                            Text("${formatCloudTransferBytes(transferBytes)} / ${formatCloudTransferBytes(transferTotal)}",
                                 color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.labelSmall)
                         } else {
                             LinearProgressIndicator(Modifier.fillMaxWidth(), color = com.kayx.manager.ui.theme.Accent)
-                            Text("${gb(transferBytes)} transferred",
+                            Text("${formatCloudTransferBytes(transferBytes)} transferred",
                                 color = com.kayx.manager.ui.theme.TextMuted, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -699,6 +707,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                             runTask {
                                 val data = withContext(Dispatchers.IO) { provider.list(item.id) to provider.quota() }
                                 items = data.first; used = data.second.first; total = data.second.second
+                                status = if (provider.listingTruncated) "Showing first $INITIAL_DRIVE_LIST_ITEMS items. Use Load more to continue."
+                                    else "Synced just now"
                             }
                         } else runTask {
                             status = "Downloading ${item.name}…"
@@ -807,7 +817,8 @@ fun CloudStorageScreen(onBack: () -> Unit) {
                     withContext(Dispatchers.IO) { provider.createFolder(name, folderStack.last()) }
                     val refreshed = withContext(Dispatchers.IO) { provider.list(folderStack.last()) to provider.quota() }
                     items = refreshed.first; used = refreshed.second.first; total = refreshed.second.second
-                    status = "Folder created: $name"
+                    status = if (provider.listingTruncated) "Folder created: $name. Use Load more to see the rest of the folder."
+                        else "Folder created: $name"
                     newFolderName = ""; folderDialog = false
                 }
             }, enabled = newFolderName.isNotBlank() && !busy) { Text("Create") }
