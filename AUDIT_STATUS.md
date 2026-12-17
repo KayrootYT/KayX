@@ -102,15 +102,15 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Android 16 physical-device validation, real network-server protocol matrix, SAF provider matrix, root/Shizuku lifecycle, TalkBack/font scaling/reduced-motion, and sustained memory/performance profiling remain unverified until executed on hardware or test servers.
 - A green CI run does not close those runtime gates.
 
-## Phase 18 — Google Drive reliability (pending CI and device verification)
+## Phase 18 — Google Drive reliability (CI verified; device verification pending)
 
 - Google Drive listing now pages in 500-item requests, initially retains at most 5,000 entries, and exposes a Load more action up to a 50,000-entry safety ceiling.
 - A 401 authorization response returns KayX to the disconnected screen with the saved account label and a manual reconnect prompt; automatic reconnect remains disabled.
 - Upload and download stream in bounded 128 KiB chunks and report transferred bytes. The active OkHttp call is cancellable; incomplete pending downloads are deleted on failure/cancel.
 - JVM tests cover page-limit arithmetic and invalid pagination inputs.
-- Still required: full CI on the final PR head and Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
+- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.\n- Still required: Android 16 device tests for expired authorization, slow/cancelled transfers, large files and folders exceeding 5,000 entries.
 
-## Phase 18 — Storage inventory memory safety (implementation pending CI/device verification)
+## Phase 18 — Storage inventory memory safety (merged; CI verified; device verification pending)
 
 - Local inventory scans and local post-mutation refreshes now use incremental `Files.newDirectoryStream` iteration rather than materializing whole-directory `File.listFiles()` arrays.
 - SAF inventory scans and post-mutation refreshes now read child documents from `DocumentsContract` cursors and enforce the existing scan/refresh budgets row-by-row.
@@ -118,4 +118,20 @@ No release-ready claim is made until the fresh CI run and physical-device tests 
 - Inventory snapshot serialization/loading is streamed; the existing 16 MiB cap and recoverable backup behavior remain.
 - Added regression tests for checkpoint entry/pending budget rejection and snapshot writer byte-limit enforcement.
 - See `docs/PHASE18_STORAGE_INVENTORY_MEMORY_SAFETY.md` for scope and validation gates.
-- Still pending: CI on the final PR head and Android 16 stress testing across wide folders, large nested trees, removable storage and multiple SAF providers. Provider implementations may still buffer internally behind their cursor API.
+- CI verified: final PR head Build and Test run `50071353894` and Security Scan run `50071353329` succeeded; the merged `main` push Build and Test run `50169788983` and Security Scan run `50169788584` also succeeded.\n- Still pending: Android 16 stress testing across wide folders, large nested trees, removable storage and multiple SAF providers. Provider implementations may still buffer internally behind their cursor API.
+
+
+## Verification update — 2026-12-18
+
+- Phase 18 Google Drive and Storage Inventory changes are merged on `main` at `1f01cb8a41577a2aba2e6792395d4908451daf7f`.
+- Build and Test passed on the final Phase 18 PR head (run `50071353894`) and on the merged `main` push (run `50169788983`).
+- Security Scan passed on the final Phase 18 PR head (run `50071353329`) and on the merged `main` push (run `50169788584`).
+- These CI results do not close Android 16 physical-device, SAF-provider, network-server, accessibility, or sustained-performance validation.
+
+## Phase 19 — File-operation courier progress reliability
+
+- The bottom courier card now uses a separate animation phase for the courier's position; the actual transfer percentage remains on the runway and in the percentage label.
+- This prevents the courier from racing to the far edge merely because byte/item progress advanced quickly while the operation is still finalizing.
+- A pure position helper has JVM tests for active animation bounds and the completed destination state.
+- Repository asset inspection found `FileActionScene3D.kt` loads `file:///android_asset/fileop/three.min.js`, but the packaged `app/src/main/assets/fileop/` directory currently contains only `index.html`. The WebGL scene therefore cannot be considered verified; the native Canvas courier fallback remains the reliable renderer. A bundled 3D runtime/asset is still needed before claiming the 3D scene works.
+- CI and device verification for Phase 19 are pending until its PR workflow completes.
