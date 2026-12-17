@@ -63,6 +63,7 @@ import com.kayx.manager.data.filesystem.RecycleBin
 import com.kayx.manager.data.filesystem.ExternalOps
 import com.kayx.manager.data.network.openKayXShareHttp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ import java.net.ServerSocket
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
+import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
@@ -93,6 +95,19 @@ private fun readKayXShareLine(reader: java.io.BufferedReader, limit: Int): Strin
         if (line.length >= limit) throw java.io.IOException("KayX Share request header is too long")
         line.append(value.toChar())
     }
+}
+
+internal fun calculateKayXShareSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
 private class KayXShareServer(private val files: List<File>, private val onFileSent: (File) -> Unit = {}) {
@@ -154,9 +169,12 @@ private class KayXShareServer(private val files: List<File>, private val onFileS
                 val file = index?.let { files.getOrNull(it) }?.takeIf { it.isFile && it.canRead() }
                 if (file == null) respond("404 Not Found", "text/plain", 0)
                 else {
+                    val initialLength = file.length()
+                    val sha256 = calculateKayXShareSha256(file)
+                    check(file.length() == initialLength) { "File changed while preparing transfer" }
                     val encodedName = Uri.encode(file.name)
-                    respond("200 OK", "application/octet-stream", file.length(),
-                        "Content-Disposition: attachment; filename*=UTF-8''$encodedName\r\n")
+                    respond("200 OK", "application/octet-stream", initialLength,
+                        "Content-Disposition: attachment; filename*=UTF-8''$encodedName\r\nX-KayX-SHA256: $sha256\r\n")
                     file.inputStream().use { it.copyTo(out, 64 * 1024) }
                     out.flush()
                     onFileSent(file)
@@ -227,6 +245,11 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
         val connection = openShareConnection(uri, i.toString())
         try {
             check(connection.contentLength == total) { "$name का sender size और response size मेल नहीं खाते" }
+            val expectedSha256 = connection.getHeaderField("X-KayX-SHA256")?.lowercase()
+            check(expectedSha256?.matches(Regex("[a-f0-9]{64}")) == true) {
+                "$name के लिए sender ने valid SHA-256 checksum नहीं दिया"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var shown = -1
             val startedAt = SystemClock.elapsedRealtime()
@@ -239,6 +262,7 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                         done += count
                         val percent = (done * 100 / maxOf(total, 1)).toInt().coerceAtMost(100)
                         val now = SystemClock.elapsedRealtime()
@@ -255,6 +279,8 @@ private suspend fun receiveKayXShare(link: String, progress: (String) -> Unit, o
                 }
             }
             check(done == total) { "$name अधूरी receive हुई" }
+            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            check(actualSha256 == expectedSha256) { "$name का SHA-256 checksum मेल नहीं खाता; corrupted file हटाई गई" }
             check(part.renameTo(target)) { "$name save नहीं हुई" }
             receivedFiles += target
             onReceived(target)
@@ -304,6 +330,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
     }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var receiveJob by remember { mutableStateOf<Job?>(null) }
     var copied by remember { mutableStateOf(false) }
     val history = remember { androidx.compose.runtime.mutableStateListOf<WifiShareHistoryEntry>() }
     fun refreshHistory() {
@@ -371,7 +398,7 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
         if (busy) return@rememberLauncherForActivityResult
         busy = true
         status = "Connecting to sender…"
-        scope.launch {
+        receiveJob = scope.launch {
             try {
                 val received = receiveKayXShare(link, progress = { status = it }, onReceived = {
                     historyStore.add(it, "received")
@@ -379,10 +406,14 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                 refreshHistory()
                 status = "${received.size} file(s) received successfully"
             } catch (cancelled: CancellationException) {
+                status = "Receive cancelled; incomplete temporary file removed"
                 throw cancelled
             } catch (error: Exception) {
                 status = error.message ?: "Receive failed"
-            } finally { busy = false }
+            } finally {
+                busy = false
+                receiveJob = null
+            }
         }
     }
 
@@ -562,7 +593,17 @@ fun WifiShareScreen(selected: List<File>, onBack: () -> Unit = {}) {
                         Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp))
                         Text(if (busy) "Receiving…" else "Scan QR & Receive")
                     }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        OutlinedButton(
+                            onClick = {
+                                status = "Cancelling receive…"
+                                receiveJob?.cancel()
+                            },
+                            enabled = receiveJob?.isActive == true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Cancel receive") }
+                    }
                     if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall)
                 }
