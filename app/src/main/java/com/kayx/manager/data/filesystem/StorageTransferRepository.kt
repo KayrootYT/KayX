@@ -23,6 +23,7 @@ internal fun boundedLocalSizeEstimate(
     pending.addLast(root)
     var visited = 0
     var total = 0L
+    var truncated = false
     while (pending.isNotEmpty() && visited < maxEntries) {
         checkActive()
         val current = pending.removeFirst()
@@ -34,12 +35,17 @@ internal fun boundedLocalSizeEstimate(
             val children = current.listFiles() ?: continue
             for (child in children) {
                 checkActive()
-                if (visited + pending.size >= maxEntries || pending.size >= maxPending) break
+                if (visited + pending.size >= maxEntries || pending.size >= maxPending) {
+                    truncated = true
+                    break
+                }
                 if (!java.nio.file.Files.isSymbolicLink(child.toPath())) pending.addLast(child)
             }
         }
     }
-    return total
+    if (pending.isNotEmpty()) truncated = true
+    // A partial size is misleading for percentage/ETA; use item-count progress instead.
+    return if (truncated) 0L else total
 }
 
 /** Cross-provider transfer dispatcher. SAF keys are resolved via DocumentFile only. */
@@ -259,6 +265,7 @@ class StorageTransferRepository {
                 if (!root.isDirectory) return root.length().coerceAtLeast(0L)
                 var total = 0L
                 var visited = 0
+                var truncated = false
                 val queue = java.util.ArrayDeque<DocumentFile>()
                 val seen = HashSet<String>()
                 queue.addLast(root)
@@ -271,14 +278,18 @@ class StorageTransferRepository {
                         for (child in item.listFiles()) {
                             await(control)
                             if (visited + queue.size >= MAX_TRANSFER_SIZE_ESTIMATE_ENTRIES ||
-                                queue.size >= MAX_TRANSFER_SIZE_ESTIMATE_PENDING) break
+                                queue.size >= MAX_TRANSFER_SIZE_ESTIMATE_PENDING) {
+                                truncated = true
+                                break
+                            }
                             if (child.uri.toString() !in seen) queue.addLast(child)
                         }
                     } else {
                         total = (total + item.length().coerceAtLeast(0L)).coerceAtLeast(total)
                     }
                 }
-                total
+                if (queue.isNotEmpty()) truncated = true
+                if (truncated) 0L else total
             }
         }
     }
