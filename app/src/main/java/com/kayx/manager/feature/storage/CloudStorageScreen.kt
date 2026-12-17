@@ -371,6 +371,9 @@ fun CloudStorageScreen(onBack: () -> Unit) {
     var cancelRequested by remember { mutableStateOf(false) }
     var activeCallAvailable by remember { mutableStateOf(false) }
     val activeCloudCall = remember { AtomicReference<Call?>(null) }
+    DisposableEffect(activeCloudCall) {
+        onDispose { activeCloudCall.getAndSet(null)?.cancel() }
+    }
     var folderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
