@@ -215,9 +215,9 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 StorageLocation.fromStableKey(s.selected.first()) !is StorageLocation.Saf &&
                 ExternalOps.isOfficeOrPdf(File(s.selected.first()))
             val headerMaxHeight = when {
-                s.searching -> 260.dp
-                officeSelection -> 224.dp
-                else -> 184.dp
+                s.searching -> 256.dp
+                officeSelection -> 208.dp
+                else -> 160.dp
             }
             Column(
                 Modifier.statusBarsPadding()
