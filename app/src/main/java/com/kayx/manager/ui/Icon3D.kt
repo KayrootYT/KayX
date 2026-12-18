@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+val LocalIcon3DPressed = staticCompositionLocalOf { false }
 
 /**
  * Single-source Crystal Glass tile.
@@ -209,15 +212,16 @@ fun Icon3D(
     size: Dp = 40.dp,
     flip: Boolean = false,
     contentDescription: String? = null,
-    pressed: Boolean = false
+    pressed: Boolean? = null
 ) {
+    val isPressed = pressed ?: LocalIcon3DPressed.current
     val rotation by animateFloatAsState(
         targetValue = if (flip) 360f else 0f,
         animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessMedium),
         label = "crystal-glyph-rotation"
     )
     val scale by animateFloatAsState(
-        targetValue = if (pressed) .94f else 1f,
+        targetValue = if (isPressed) .94f else 1f,
         animationSpec = spring(dampingRatio = .58f, stiffness = Spring.StiffnessHigh),
         label = "crystal-glyph-press"
     )
@@ -226,7 +230,7 @@ fun Icon3D(
         color = color,
         corner = size * .29f,
         rotationY = rotation,
-        pressed = pressed
+        pressed = isPressed
     ) {
         RaisedGlyph3D(
             icon = icon,
