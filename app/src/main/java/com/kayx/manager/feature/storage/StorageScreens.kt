@@ -885,7 +885,7 @@ private fun CleanRow(
             .clickable(interactionSource = interaction, indication = null, onClick = onClean),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = name)
+        com.kayx.manager.ui.Icon3D(icon, Accent, size = 42.dp, contentDescription = name, pressed = pressed)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
