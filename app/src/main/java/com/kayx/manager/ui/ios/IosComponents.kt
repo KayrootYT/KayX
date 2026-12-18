@@ -309,8 +309,8 @@ fun IosSegmentedRow(title: String, options: List<String>, selected: Int, subtitl
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(p.groupFill.copy(alpha = if (p.dark) .54f else .72f))
-            .border(1.dp, p.separator.copy(alpha = .85f), RoundedCornerShape(16.dp))
+            .background(settingsTileBrush(p))
+            .border(1.dp, p.separator.copy(alpha = if (SettingsStore.glassMaterial == GlassMaterial.TRANSPARENT) .58f else .78f), RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
