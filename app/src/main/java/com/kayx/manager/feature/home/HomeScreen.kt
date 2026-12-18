@@ -399,52 +399,15 @@ fun HomeScreen(onSettings: () -> Unit, onApps: () -> Unit = {}, onTool: (Tool) -
                 HorizontalDivider(color = Fg.copy(.08f))
                 StorageRow("Root directory", Icons.Default.Folder, Color(0xFFFFC928), "/") { onOpen("/") }
                 HorizontalDivider(color = Fg.copy(.08f))
-                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.FTP) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF35A9F5), size = 52.dp, contentDescription = "Cross-device services")
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Cross-device services", style = MaterialTheme.typography.titleSmall)
-                        Text("FTP and network file transfer", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
-                }
+                HomeServiceRow("Cross-device services", "FTP and network file transfer", Icons.Default.SwapHoriz, Color(0xFF35A9F5)) { onTool(Tool.FTP) }
                 HorizontalDivider(color = Fg.copy(.08f))
-                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.CLOUD) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Cloud, Color(0xFF4C9BEE), size = 52.dp, contentDescription = "Cloud storage")
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Cloud storage", style = MaterialTheme.typography.titleSmall)
-                        Text("Google Drive · Dropbox · WebDAV", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
-                }
+                HomeServiceRow("Cloud storage", "Google Drive · Dropbox · WebDAV", Icons.Default.Cloud, Color(0xFF4C9BEE)) { onTool(Tool.CLOUD) }
                 HorizontalDivider(color = Fg.copy(.08f))
-                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.WIFI_SHARE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.Wifi, Color(0xFF38A8F2), size = 52.dp, contentDescription = "Wi-Fi Share")
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Wi-Fi Share", style = MaterialTheme.typography.titleSmall)
-                        Text("Send or receive files with a QR code", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
-                }
+                HomeServiceRow("Wi-Fi Share", "Send or receive files with a QR code", Icons.Default.Wifi, Color(0xFF38A8F2)) { onTool(Tool.WIFI_SHARE) }
                 HorizontalDivider(color = Fg.copy(.08f))
-                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.TRANSFERS) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.SwapHoriz, Color(0xFF6C9CF8), size = 52.dp, contentDescription = "Transfer history")
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Transfer history", style = MaterialTheme.typography.titleSmall)
-                        Text("Background copy and move status", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
-                }
+                HomeServiceRow("Transfer history", "Background copy and move status", Icons.Default.SwapHoriz, Color(0xFF6C9CF8)) { onTool(Tool.TRANSFERS) }
                 HorizontalDivider(color = Fg.copy(.08f))
-                Row(Modifier.fillMaxWidth().clickable { onTool(Tool.RECYCLE) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(Icons.Default.DeleteOutline, Color(0xFFFF735F), size = 52.dp, contentDescription = "Recently deleted")
-                    Spacer(Modifier.width(14.dp))
-                    Text("Recently deleted", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
-                }
+                HomeServiceRow("Recently deleted", null, Icons.Default.DeleteOutline, Color(0xFFFF735F)) { onTool(Tool.RECYCLE) }
             }
         }
 
@@ -572,6 +535,38 @@ private fun CategoryTileView(
         if (t.count.isNotEmpty()) {
             Text(t.count, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1)
         }
+    }
+}
+
+
+@Composable
+private fun HomeServiceRow(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    iconColor: Color,
+    onClick: () -> Unit
+) {
+    val interaction = remember(title) { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) .985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "home-service-row-press"
+    )
+    Row(
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        com.kayx.manager.ui.Icon3D(icon, iconColor, size = 52.dp, contentDescription = title, pressed = pressed)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = TextMuted)
     }
 }
 
