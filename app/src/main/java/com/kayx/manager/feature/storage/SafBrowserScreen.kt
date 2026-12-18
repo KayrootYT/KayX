@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -297,13 +299,15 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
             }
             items(visibleEntries, key = { it.uri.toString() }) { entry ->
                 var menu by remember(entry.uri) { mutableStateOf(false) }
+                val rowInteraction = remember(entry.uri) { MutableInteractionSource() }
+                val rowPressed by rowInteraction.collectIsPressedAsState()
                 GlassCard(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(18.dp),
                     tint = if (entry.uri.toString() in selectedUris) MaterialTheme.colorScheme.primary else Color.Unspecified
                 ) {
                 Row(
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().clickable(interactionSource = rowInteraction, indication = null) {
                         if (entry.isDirectory) {
                             relativePath = listOf(relativePath, entry.name).filter { it.isNotBlank() }.joinToString("/")
                         } else {
@@ -328,7 +332,8 @@ fun SafBrowserScreen(treeUri: Uri, onBack: () -> Unit) {
                         if (entry.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
                         if (entry.isDirectory) Color(0xFFFFB85C) else MaterialTheme.colorScheme.primary,
                         size = 38.dp,
-                        contentDescription = if (entry.isDirectory) "Folder" else "File"
+                        contentDescription = if (entry.isDirectory) "Folder" else "File",
+                        pressed = rowPressed
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
