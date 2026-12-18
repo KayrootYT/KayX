@@ -231,7 +231,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 label = "search-glass-glow"
             )
             GlassCard(
-                Modifier.fillMaxWidth().requiredHeightIn(max = headerMaxHeight).border(
+                Modifier.fillMaxWidth().requiredHeight(headerMaxHeight).border(
                     androidx.compose.foundation.BorderStroke(1.dp, searchGlow),
                     RoundedCornerShape(26.dp)
                 ),
@@ -275,12 +275,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         val activePath = if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir
                         val shownItems = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
                         val folders = remember(shownItems) { shownItems.count { it.isDir } }
-                        val disk = remember(activePath) {
-                            if (StorageLocation.fromStableKey(activePath) is StorageLocation.Saf) null
-                            else runCatching { android.os.StatFs(activePath).let { it.totalBytes to (it.totalBytes - it.availableBytes) } }
-                                .recoverCatching { android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).let { it.totalBytes to (it.totalBytes - it.availableBytes) } }
-                                .getOrNull()
-                        }
                         if (s.selected.isNotEmpty()) {
                             Text("${s.selected.size} selected", maxLines = 1, style = MaterialTheme.typography.titleMedium)
                         } else {
@@ -326,15 +320,6 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.68f), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("${shownItems.size - folders} files", style = MaterialTheme.typography.labelSmall, color = Fg)
-                                }
-                            }
-                            if (disk != null) {
-                                Surface(color = Fg.copy(.055f), shape = RoundedCornerShape(9.dp)) {
-                                    Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Storage, null, tint = Accent, modifier = Modifier.size(13.dp))
-                                        Spacer(Modifier.width(5.dp))
-                                        Text("${fmtSize(disk.second)} / ${fmtSize(disk.first)}", style = MaterialTheme.typography.labelSmall, color = Fg)
-                                    }
                                 }
                             }
                         }
