@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import com.kayx.manager.data.settings.BgStyle
 import com.kayx.manager.data.settings.SettingsStore
 import com.kayx.manager.data.settings.GlassMaterial
 import com.kayx.manager.ui.theme.LocalPalette
+import com.kayx.manager.ui.LocalIcon3DPressed
 
 /**
  * KayX Liquid Glass surface system.
