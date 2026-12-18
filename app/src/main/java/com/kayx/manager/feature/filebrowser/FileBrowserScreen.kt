@@ -209,7 +209,22 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         modifier = Modifier.glassBackground(), containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
-            Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // Keep the single-pane header content-sized. A previous layout allowed the
+            // header surface to consume most of the viewport, leaving only a few file rows visible.
+            val officeSelection = s.selected.size == 1 &&
+                StorageLocation.fromStableKey(s.selected.first()) !is StorageLocation.Saf &&
+                ExternalOps.isOfficeOrPdf(File(s.selected.first()))
+            val headerMaxHeight = when {
+                s.searching -> 256.dp
+                officeSelection -> 208.dp
+                else -> 160.dp
+            }
+            Column(
+                Modifier.statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .heightIn(max = headerMaxHeight)
+                    .wrapContentHeight(Alignment.Top)
+            ) {
             val searchGlow by animateColorAsState(
                 targetValue = if (s.searching) Accent.copy(alpha = if (s.query.isNotEmpty()) .34f else .20f) else Fg.copy(.08f),
                 label = "search-glass-glow"
