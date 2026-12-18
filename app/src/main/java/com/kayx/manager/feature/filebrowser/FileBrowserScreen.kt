@@ -209,21 +209,18 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
         modifier = Modifier.glassBackground(), containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
-            // Keep the single-pane header content-sized. A previous layout allowed the
-            // header surface to consume most of the viewport, leaving only a few file rows visible.
+            // Compact browser header: preserve 48dp touch targets while reducing
+            // the surrounding glass card and count-chip vertical padding.
             val officeSelection = s.selected.size == 1 &&
                 StorageLocation.fromStableKey(s.selected.first()) !is StorageLocation.Saf &&
                 ExternalOps.isOfficeOrPdf(File(s.selected.first()))
-            // Constrain the glass surface itself. Constraining only the parent Column
-            // allowed Scaffold's incoming minimum height to stretch the entire card.
-            val headerMaxHeight = when {
-                s.searching -> 216.dp
-                officeSelection -> 160.dp
-                else -> 112.dp
+            val headerHeight = when {
+                officeSelection -> 96.dp
+                else -> 80.dp
             }
             Column(
                 Modifier.statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                     .padding(horizontal = 12.dp, vertical = 4.dp)
                     .wrapContentHeight(Alignment.Top)
             ) {
             val searchGlow by animateColorAsState(
@@ -231,14 +228,14 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 label = "search-glass-glow"
             )
             GlassCard(
-                Modifier.fillMaxWidth().requiredHeight(headerMaxHeight).border(
+                Modifier.fillMaxWidth().requiredHeight(headerHeight).border(
                     androidx.compose.foundation.BorderStroke(1.dp, searchGlow),
                     RoundedCornerShape(26.dp)
                 ),
                 shape = RoundedCornerShape(26.dp),
                 tint = if (s.searching) Accent else Fg
             ) {
-                Row(Modifier.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ if (!vm.up()) onExit() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                     if (s.searching) TextField(
                         value = s.query,
@@ -290,26 +287,26 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                 Modifier.horizontalScroll(rememberScrollState()).animateContentSize(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("⌂", Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.openActive("/") }.padding(horizontal = 6.dp, vertical = 5.dp),
+                                Text("⌂", Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.openActive("/") }.padding(horizontal = 6.dp, vertical = 2.dp),
                                     color = Accent, style = MaterialTheme.typography.titleMedium)
                                 val parts = activePath.split('/').filter { it.isNotBlank() }
                                 parts.forEachIndexed { index, part ->
                                     val target = "/" + parts.take(index + 1).joinToString("/")
                                     Text("›", color = Fg.copy(.38f), style = MaterialTheme.typography.titleSmall)
                                     Text(part, Modifier.clip(RoundedCornerShape(7.dp)).clickable { vm.openActive(target) }
-                                        .padding(horizontal = 5.dp, vertical = 5.dp), maxLines = 1, softWrap = false,
+                                        .padding(horizontal = 5.dp, vertical = 2.dp), maxLines = 1, softWrap = false,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (index == parts.lastIndex) Fg else Accent)
                                 }
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().padding(top = 5.dp),
+                            Modifier.fillMaxWidth().padding(top = 3.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(color = Accent.copy(.11f), shape = RoundedCornerShape(9.dp)) {
-                                Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Folder, null, tint = Accent, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("$folders folders", style = MaterialTheme.typography.labelSmall, color = Fg)
