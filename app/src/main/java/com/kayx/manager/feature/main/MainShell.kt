@@ -455,14 +455,16 @@ private fun ToolsTab(onPush: (String, Tool) -> Unit) {
             filtered.forEach { category ->
                 val categoryExpanded = expandedCategory == category.title || query.isNotBlank() || selectedCategory != "All"
                 GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    val categoryInteraction = remember(category.title) { MutableInteractionSource() }
+                    val categoryPressed by categoryInteraction.collectIsPressedAsState()
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable { expandedCategory = if (categoryExpanded) "" else category.title }
+                                .clickable(interactionSource = categoryInteraction, indication = null) { expandedCategory = if (categoryExpanded) "" else category.title }
                                 .padding(vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 38.dp, contentDescription = category.title)
+                            com.kayx.manager.ui.Icon3D(category.icon, category.tint, size = 38.dp, contentDescription = category.title, pressed = categoryPressed)
                             Spacer(Modifier.width(11.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(category.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

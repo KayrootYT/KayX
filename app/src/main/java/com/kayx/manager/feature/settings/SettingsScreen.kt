@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -607,14 +609,16 @@ private fun SettingsSection(
         "Storage" -> Color(0xFF38BFC4)
         else -> Color(0xFFFFA34D)
     }
+    val headerInteraction = remember(header) { MutableInteractionSource() }
+    val headerPressed by headerInteraction.collectIsPressedAsState()
     var expanded by rememberSaveable(header) { mutableStateOf(!collapsible || header == "Appearance") }
     AnimatedVisibility(visible = visible, enter = fadeIn(tween(150)) + expandVertically(tween(190)),
         exit = fadeOut(tween(110)) + shrinkVertically(tween(150))) {
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize()) {
-                Row(Modifier.fillMaxWidth().clickable(enabled = collapsible) { expanded = !expanded }.padding(vertical = 7.dp),
+                Row(Modifier.fillMaxWidth().clickable(interactionSource = headerInteraction, indication = null, enabled = collapsible) { expanded = !expanded }.padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    com.kayx.manager.ui.Icon3D(sectionIcon, sectionTint, size = 38.dp, contentDescription = header ?: "Settings")
+                    com.kayx.manager.ui.Icon3D(sectionIcon, sectionTint, size = 38.dp, contentDescription = header ?: "Settings", pressed = headerPressed)
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(header.orEmpty(), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.fg)
