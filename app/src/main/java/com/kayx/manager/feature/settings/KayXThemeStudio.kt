@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,6 +13,7 @@ import com.kayx.manager.data.settings.SettingsStore
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kayx.manager.ui.ios.IosSegmented
 
 @Composable
 internal fun KayXThemeStudio() {
@@ -30,14 +28,11 @@ internal fun KayXThemeStudio() {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            GlassMaterial.values().forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = SettingsStore.glassMaterial == option,
-                    onClick = { SettingsStore.updateGlassMaterial(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index, GlassMaterial.values().size)
-                ) { Text(option.label, maxLines = 1) }
-            }
-        }
+        val options = GlassMaterial.values()
+        IosSegmented(
+            options = options.map { it.label },
+            selected = options.indexOf(SettingsStore.glassMaterial).coerceAtLeast(0),
+            onSelect = { index -> SettingsStore.updateGlassMaterial(options[index]) }
+        )
     }
 }
