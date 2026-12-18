@@ -144,9 +144,14 @@ fun GlassCard(
     val customTint = tint != Color.Unspecified && tint != p.fg
     val fill = remember(customTint, tint, material, p.dark, p.amoled, p.surface, p.groupFill) {
         when {
-            customTint -> Brush.verticalGradient(
-                listOf(tint.copy(alpha = if (p.dark) .12f else .075f), tint.copy(alpha = .025f))
-            )
+            customTint -> {
+                val topAlpha = when (material) {
+                    GlassMaterial.TRANSPARENT -> if (p.dark) .045f else .07f
+                    GlassMaterial.DARK -> if (p.dark) .16f else .20f
+                    GlassMaterial.LIGHT -> if (p.amoled) .07f else if (p.dark) .12f else .075f
+                }
+                Brush.verticalGradient(listOf(tint.copy(alpha = topAlpha), tint.copy(alpha = topAlpha * .28f)))
+            }
             material == GlassMaterial.TRANSPARENT -> Brush.verticalGradient(
                 listOf(p.surface.copy(alpha = if (p.dark) .09f else .18f), p.groupFill.copy(alpha = if (p.dark) .035f else .07f))
             )
