@@ -282,5 +282,9 @@ fun GlassCard(
         )
     } else base
 
-    Box(clickable, content = content)
+    Box(clickable) {
+        CompositionLocalProvider(LocalIcon3DPressed provides (pressed && (onClick != null || onLongClick != null))) {
+            content()
+        }
+    }
 }
