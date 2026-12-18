@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayx.manager.ui.glass.GlassCard
 import com.kayx.manager.ui.theme.LocalPalette
+import com.kayx.manager.data.settings.SettingsStore
+import com.kayx.manager.data.settings.GlassMaterial
 
 /**
  * Shared KayX page heading. Keeps title hierarchy and action alignment consistent
@@ -180,6 +183,20 @@ fun IosDivider(inset: Dp = 16.dp) {
     Box(Modifier.padding(start = inset).fillMaxWidth().height(0.5.dp).background(LocalPalette.current.separator))
 }
 
+private fun settingsTileBrush(p: com.kayx.manager.ui.theme.KayXPalette): Brush = when (SettingsStore.glassMaterial) {
+    GlassMaterial.TRANSPARENT -> Brush.verticalGradient(
+        listOf(p.surface.copy(alpha = if (p.dark) .075f else .12f), p.groupFill.copy(alpha = .025f))
+    )
+    GlassMaterial.DARK -> Brush.verticalGradient(
+        listOf(p.surface.copy(alpha = if (p.dark) .48f else .56f), p.groupFill.copy(alpha = if (p.dark) .27f else .34f))
+    )
+    GlassMaterial.LIGHT -> when {
+        p.amoled -> Brush.verticalGradient(listOf(Color.White.copy(.065f), Color.White.copy(.025f)))
+        p.dark -> Brush.verticalGradient(listOf(p.surface.copy(alpha = .24f), p.groupFill.copy(alpha = .13f)))
+        else -> Brush.verticalGradient(listOf(p.surface.copy(alpha = .48f), p.groupFill.copy(alpha = .24f)))
+    }
+}
+
 @Composable
 fun IosRow(
     title: String,
@@ -208,8 +225,8 @@ fun IosRow(
         base.fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(p.groupFill.copy(alpha = if (p.dark) .54f else .72f))
-            .border(1.dp, p.separator.copy(alpha = .85f), RoundedCornerShape(16.dp))
+            .background(settingsTileBrush(p))
+            .border(1.dp, p.separator.copy(alpha = if (SettingsStore.glassMaterial == GlassMaterial.TRANSPARENT) .58f else .78f), RoundedCornerShape(16.dp))
             .heightIn(min = 56.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -219,7 +236,8 @@ fun IosRow(
                 icon,
                 iconBg,
                 size = 34.dp,
-                contentDescription = title
+                contentDescription = title,
+                pressed = pressed
             )
             Spacer(Modifier.width(13.dp))
         }
