@@ -313,7 +313,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                 }
                             }
                             Surface(color = Fg.copy(.055f), shape = RoundedCornerShape(9.dp)) {
-                                Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.68f), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("${shownItems.size - folders} files", style = MaterialTheme.typography.labelSmall, color = Fg)
