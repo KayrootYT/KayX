@@ -214,15 +214,16 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
             val officeSelection = s.selected.size == 1 &&
                 StorageLocation.fromStableKey(s.selected.first()) !is StorageLocation.Saf &&
                 ExternalOps.isOfficeOrPdf(File(s.selected.first()))
+            // Constrain the glass surface itself. Constraining only the parent Column
+            // allowed Scaffold's incoming minimum height to stretch the entire card.
             val headerMaxHeight = when {
-                s.searching -> 256.dp
-                officeSelection -> 208.dp
-                else -> 160.dp
+                s.searching -> 216.dp
+                officeSelection -> 160.dp
+                else -> 112.dp
             }
             Column(
                 Modifier.statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .heightIn(max = headerMaxHeight)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .wrapContentHeight(Alignment.Top)
             ) {
             val searchGlow by animateColorAsState(
@@ -230,7 +231,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                 label = "search-glass-glow"
             )
             GlassCard(
-                Modifier.fillMaxWidth().border(
+                Modifier.fillMaxWidth().requiredHeightIn(max = headerMaxHeight).border(
                     androidx.compose.foundation.BorderStroke(1.dp, searchGlow),
                     RoundedCornerShape(26.dp)
                 ),
