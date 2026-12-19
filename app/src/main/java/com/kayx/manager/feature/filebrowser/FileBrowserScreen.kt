@@ -272,6 +272,16 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                         val activePath = if (s.dualPane && s.activePane == 1) s.secondaryDir else s.dir
                         val shownItems = if (s.dualPane && s.activePane == 1) s.secondaryItems else s.items
                         val folders = remember(shownItems) { shownItems.count { it.isDir } }
+                        val diskSpace = remember(activePath) {
+                            if (StorageLocation.fromStableKey(activePath) is StorageLocation.Saf) null
+                            else runCatching {
+                                android.os.StatFs(activePath).let { stats ->
+                                    val total = stats.totalBytes
+                                    val used = (total - stats.availableBytes).coerceAtLeast(0L)
+                                    used to total
+                                }
+                            }.getOrNull()
+                        }
                         if (s.selected.isNotEmpty()) {
                             Text("${s.selected.size} selected", maxLines = 1, style = MaterialTheme.typography.titleMedium)
                         } else {
@@ -301,7 +311,7 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().padding(top = 3.dp),
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 3.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -317,6 +327,15 @@ fun FileBrowserScreen(startPath: String, onExit: () -> Unit, onOpenFile: (String
                                     Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Fg.copy(.68f), modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("${shownItems.size - folders} files", style = MaterialTheme.typography.labelSmall, color = Fg)
+                                }
+                            }
+                            diskSpace?.let { (usedBytes, totalBytes) ->
+                                Surface(color = Fg.copy(.055f), shape = RoundedCornerShape(9.dp)) {
+                                    Row(Modifier.padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Storage, null, tint = Accent, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("${fmtSize(usedBytes)} / ${fmtSize(totalBytes)}", style = MaterialTheme.typography.labelSmall, color = Fg, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
